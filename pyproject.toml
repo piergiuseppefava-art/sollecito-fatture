@@ -20,6 +20,7 @@ addopts = "-q"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["alembic/versions"]  # migrazioni generate, congelate
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

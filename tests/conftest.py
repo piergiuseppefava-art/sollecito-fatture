@@ -1,0 +1,158 @@
+"""Fixture comuni: database di test ricreato dalla migrazione, una transazione per test."""
+
+from collections.abc import Callable, Iterator
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from itertools import count
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from alembic import command
+from app.db import database_url
+from app.models import Allocation, BankTransaction, Customer, Installment, Invoice, Tenant
+from app.models.enums import AllocationMethod, AllocationStatus, DueDateSource
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def alembic_config(url: str) -> Config:
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes["database_url"] = url
+    return config
+
+
+@pytest.fixture(scope="session")
+def test_url() -> str:
+    url = database_url(test=True)
+    # Protezione: lo schema viene distrutto, quindi solo su un database *_test.
+    assert make_url(url).database.endswith("_test"), "TEST_DATABASE_URL deve puntare a *_test"
+    return url
+
+
+@pytest.fixture(scope="session")
+def engine(test_url: str) -> Iterator[Engine]:
+    engine = create_engine(test_url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    command.upgrade(alembic_config(test_url), "head")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session(engine: Engine) -> Iterator[Session]:
+    connection = engine.connect()
+    transaction = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    yield session
+    session.close()
+    transaction.rollback()
+    connection.close()
+
+
+def assert_rejected(session: Session, action: Callable[[], object], match: str | None = None):
+    """L'azione deve essere rifiutata dal database; la sessione resta utilizzabile."""
+    with pytest.raises(IntegrityError, match=match):
+        with session.begin_nested():
+            action()
+            session.flush()
+
+
+_seq = count(1)
+
+
+class Factory:
+    """Crea righe minime valide; ogni metodo accetta override dei campi."""
+
+    def __init__(self, session: Session):
+        self.session = session
+
+    def _add(self, obj):
+        self.session.add(obj)
+        self.session.flush()
+        return obj
+
+    def tenant(self, **kw) -> Tenant:
+        n = next(_seq)
+        fields = dict(slug=f"tenant-{n}", legal_name=f"Azienda {n}", vat_number=f"{n:011d}")
+        return self._add(Tenant(**fields | kw))
+
+    def customer(self, tenant: Tenant, **kw) -> Customer:
+        n = next(_seq)
+        fields = dict(
+            tenant_id=tenant.id,
+            legal_name=f"Cliente {n}",
+            vat_country="IT",
+            vat_number=f"{n:011d}",
+        )
+        return self._add(Customer(**fields | kw))
+
+    def invoice(self, customer: Customer, *amounts: str, **kw) -> Invoice:
+        """Fattura con una rata per ogni importo; totale = somma delle rate."""
+        fields = dict(
+            tenant_id=customer.tenant_id,
+            customer_id=customer.id,
+            document_type="TD01",
+            number=f"{next(_seq)}/2026",
+            issue_date=date(2026, 3, 15),
+            total_amount=sum((Decimal(a) for a in amounts), Decimal("0")),
+        )
+        invoice = Invoice(**fields | kw)
+        invoice.installments = [
+            Installment(
+                tenant_id=customer.tenant_id,
+                seq=i,
+                due_date=date(2026, 4, 30),
+                due_date_source=DueDateSource.XML,
+                amount=Decimal(a),
+            )
+            for i, a in enumerate(amounts, start=1)
+        ]
+        return self._add(invoice)
+
+    def credit_note(self, customer: Customer, amount: str, **kw) -> Invoice:
+        fields = dict(
+            tenant_id=customer.tenant_id,
+            customer_id=customer.id,
+            document_type="TD04",
+            number=f"NC{next(_seq)}/2026",
+            issue_date=date(2026, 4, 10),
+            total_amount=Decimal(amount),
+        )
+        return self._add(Invoice(**fields | kw))
+
+    def payment(self, tenant: Tenant, amount: str, **kw) -> BankTransaction:
+        fields = dict(
+            tenant_id=tenant.id,
+            account_iban="IT60X0542811101000000123456",
+            booking_date=date(2026, 5, 4),
+            amount=Decimal(amount),
+            dedup_key=f"tx-{next(_seq)}",
+        )
+        return self._add(BankTransaction(**fields | kw))
+
+    def allocation(
+        self, installment: Installment, amount: str, *, confirmed: bool = True, **kw
+    ) -> Allocation:
+        fields = dict(
+            tenant_id=installment.tenant_id,
+            installment_id=installment.id,
+            amount=Decimal(amount),
+            method=AllocationMethod.MANUAL,
+            status=AllocationStatus.CONFIRMED if confirmed else AllocationStatus.PROPOSED,
+            confirmed_at=datetime.now(UTC) if confirmed else None,
+            confirmed_by="test" if confirmed else None,
+        )
+        return self._add(Allocation(**fields | kw))
+
+
+@pytest.fixture
+def make(session: Session) -> Factory:
+    return Factory(session)
