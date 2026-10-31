@@ -37,4 +37,13 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - Importazioni idempotenti: reimportare lo stesso file non crea duplicati.
 
 ## Comandi utili
-(da compilare man mano: avvio database, migrazioni, test, generatore dati, dashboard)
+- Database: `brew services start postgresql@17` (stop: `brew services stop postgresql@17`)
+- psql: `/opt/homebrew/opt/postgresql@17/bin/psql -h localhost -U sollecito sollecito`
+- Dipendenze: `uv sync`
+- Migrazioni: `uv run alembic upgrade head` · nuova: `uv run alembic revision --autogenerate -m "..."`
+  · verifica allineamento modelli/schema: `uv run alembic check`
+  (vista e trigger sono scritti a mano nella migrazione, non da autogenerate)
+- Test: `uv run pytest` (usa `TEST_DATABASE_URL`, ricrea lo schema del database `*_test`)
+- Lint e formattazione: `uv run ruff check . && uv run ruff format .`
+- Verifica Fase 1: `uv run python -m scripts.demo_fase1` (`--commit` per salvare i dati)
+- (da compilare: generatore dati, dashboard)
