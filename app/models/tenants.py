@@ -29,13 +29,14 @@ class Tenant(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("slug ~ '^[a-z0-9][a-z0-9_-]*$'", name="slug_format"),
         CheckConstraint("vat_country ~ '^[A-Z]{2}$'", name="vat_country_format"),
+        UniqueConstraint("vat_country", "vat_number"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     slug: Mapped[str] = mapped_column(String(50), unique=True)
     legal_name: Mapped[str] = mapped_column(String(200))
     vat_country: Mapped[str] = mapped_column(String(2), server_default="IT")
-    vat_number: Mapped[str] = mapped_column(String(28), unique=True)
+    vat_number: Mapped[str] = mapped_column(String(28))
 
 
 class SourceFile(TenantScoped, Base):
