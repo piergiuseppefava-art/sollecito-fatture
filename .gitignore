@@ -1,0 +1,21 @@
+# Segreti: mai nel repository
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Dati reali o generati (i dati sintetici si rigenerano dal seed)
+data/
+synthetic/output/
+*.p7m
+
+# Sistema
+.DS_Store
+.idea/
+.vscode/
