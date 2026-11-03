@@ -248,11 +248,12 @@ def store_documents(
 
 
 def link_credit_note(session: Session, note: Invoice) -> bool:
-    """Collega la nota di credito alla fattura rettificata, se c'è e se è una sola."""
+    """Collega la nota di credito alla fattura rettificata dello stesso cliente, se è una sola."""
     if note.related_invoice_id or not note.related_document_number:
         return bool(note.related_invoice_id)
     query = select(Invoice.id).where(
         Invoice.tenant_id == note.tenant_id,
+        Invoice.customer_id == note.customer_id,  # una nota non rettifica fatture di altri
         Invoice.number == note.related_document_number,
         Invoice.document_type.not_in(CREDIT_NOTE_TYPES),
         Invoice.id != note.id,

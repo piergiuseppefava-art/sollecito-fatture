@@ -25,6 +25,7 @@ from app.importers.invoices import handle_fatturapa, link_pending_credit_notes
 from app.importers.invoices_csv import handle_invoices_csv
 from app.models import Tenant
 from app.models.enums import SourceKind
+from app.scheduling.apply import update_schedule
 
 ROOT = Path(__file__).resolve().parents[2]
 INVOICE_SUFFIXES = (".xml", ".p7m")
@@ -79,6 +80,9 @@ def import_dataset(session: Session, cfg: TenantConfig, tenant: Tenant, folder: 
     results += import_invoices(session, cfg, tenant, targets)
     for path in sorted(folder.glob("estratto_conto_*.csv")):
         results.append(import_bank(session, cfg, tenant, path))
+    # Scadenze mancanti e note di credito (idempotente: rilanciato non cambia nulla).
+    update_schedule(session, cfg, tenant)
+    session.commit()
     return results
 
 
