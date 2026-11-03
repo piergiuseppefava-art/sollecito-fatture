@@ -1,0 +1,140 @@
+"""Generatore del dataset sintetico.
+
+    uv run python -m synthetic.generate --seed 42 --out data/synthetic/seed-42 [--small] [--force]
+
+Stesso seed e stessi parametri => file identici byte per byte (vedi manifest.json).
+"""
+
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+from dataclasses import asdict
+from pathlib import Path
+from random import Random
+
+import yaml
+
+from synthetic import customers as customers_mod
+from synthetic import hard_cases, invoices, noise
+from synthetic.params import HARD_CASES, Params
+from synthetic.payments import Ledger, PaymentSimulator
+from synthetic.writers import csv_files, fatturapa_xml, truth
+
+ROOT = Path(__file__).resolve().parent.parent
+GENERATOR_VERSION = "1"
+MANIFEST = "manifest.json"
+
+
+def load_tenant(slug: str) -> dict:
+    with (ROOT / "config" / "tenants" / f"{slug}.yaml").open(encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def _rng(seed: int, stage: str) -> Random:
+    """Un generatore per fase: cambiare una fase non sposta i numeri casuali delle altre."""
+    return Random(f"{seed}:{stage}")
+
+
+def generate(seed: int, params: Params, out_dir: Path) -> dict:
+    tenant = load_tenant(params.tenant)
+
+    customers = customers_mod.build_customers(_rng(seed, "customers"), params, tenant)
+    docs = invoices.build_invoices(_rng(seed, "invoices"), params, customers)
+    forced_notes, scenarios = hard_cases.assign_cases(
+        _rng(seed, "hard_cases"), params, customers, docs
+    )
+    random_notes = invoices.add_random_credit_notes(_rng(seed, "credit_notes"), params, docs)
+    credit_notes = forced_notes + random_notes
+    all_docs = docs + credit_notes
+    invoices.assign_numbers(all_docs, tenant, params)
+
+    led = PaymentSimulator(_rng(seed, "payments"), params, tenant).run(docs, credit_notes)
+    noise.add_noise(_rng(seed, "noise"), params, led)
+    led.scenarios.extend(scenarios)
+    _assign_refs(led)
+
+    _write(out_dir, tenant, params, customers, docs, all_docs, led)
+    manifest = _manifest(seed, params, out_dir, customers, docs, credit_notes, led)
+    (out_dir / MANIFEST).write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
+
+
+def _assign_refs(led: Ledger) -> None:
+    """Ordina i movimenti per conto e data e assegna il riferimento univoco della banca."""
+    keys = list(led.accounts)
+    order = {id(tx): i for i, tx in enumerate(led.txs)}
+    led.txs.sort(key=lambda t: (keys.index(t.account), t.booking_date, order[id(t)]))
+    for n, tx in enumerate(led.txs, start=1):
+        tx.ref = f"{keys.index(tx.account) + 1}{tx.booking_date:%y%m%d}{n:06d}"
+
+
+def _write(out_dir, tenant, params, customers, docs, all_docs, led) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fatturapa_xml.write_all(out_dir / "fatture", tenant, all_docs)
+    for key in led.accounts:
+        txs = [tx for tx in led.txs if tx.account == key]
+        csv_files.write_bank_statement(out_dir / f"estratto_conto_{key}.csv", txs)
+    csv_files.write_customers(out_dir / "anagrafica_clienti.csv", customers)
+    truth.write_truth(out_dir / "verita", led, customers, docs, params.reference_date)
+
+
+def _manifest(seed, params, out_dir, customers, docs, credit_notes, led) -> dict:
+    files = {}
+    for path in sorted(out_dir.rglob("*")):
+        if path.is_file() and path.name != MANIFEST:
+            rel = path.relative_to(out_dir).as_posix()
+            files[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+    case_counts = {case: 0 for case in HARD_CASES}
+    for s in led.scenarios:
+        case_counts[s.case] = case_counts.get(s.case, 0) + 1
+    return {
+        "generator_version": GENERATOR_VERSION,
+        "seed": seed,
+        "params": json.loads(json.dumps(asdict(params), default=str)),
+        "reference_date": params.reference_date.isoformat(),
+        "counts": {
+            "clienti": len(customers),
+            "fatture": len(docs),
+            "note_credito": len(credit_notes),
+            "rate": sum(len(d.installments) for d in docs),
+            "movimenti": len(led.txs),
+            "allocazioni": len(led.allocations),
+        },
+        "casi": case_counts,
+        "files": files,
+    }
+
+
+def _prepare_out_dir(out_dir: Path, force: bool) -> None:
+    if out_dir.exists() and any(out_dir.iterdir()):
+        if not force:
+            sys.exit(f"{out_dir} non è vuota: usa --force per rigenerare")
+        if not (out_dir / MANIFEST).exists():
+            sys.exit(f"{out_dir} non contiene {MANIFEST}: non la cancello")
+        shutil.rmtree(out_dir)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Genera il dataset sintetico")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--small", action="store_true", help="scenario ridotto (test)")
+    parser.add_argument("--force", action="store_true", help="rigenera una cartella esistente")
+    args = parser.parse_args(argv)
+    params = Params.small() if args.small else Params()
+    out_dir = args.out or ROOT / "data" / "synthetic" / f"seed-{args.seed}"
+    _prepare_out_dir(out_dir, args.force)
+    manifest = generate(args.seed, params, out_dir)
+    print(f"Dataset in {out_dir}")
+    for k, v in manifest["counts"].items():
+        print(f"  {k}: {v}")
+    print("  casi difficili:", ", ".join(f"{k}={v}" for k, v in manifest["casi"].items()))
+
+
+if __name__ == "__main__":
+    main()
