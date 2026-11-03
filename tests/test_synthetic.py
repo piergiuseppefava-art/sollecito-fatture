@@ -64,8 +64,8 @@ def test_partite_iva_ue_esempi_pubblicati():
         ("30DF", date(2026, 1, 31), [date(2026, 3, 2)]),
         ("30DF", date(2028, 1, 31), [date(2028, 3, 1)]),  # anno bisestile
         ("60FM", date(2026, 3, 15), [date(2026, 5, 31)]),
-        # data + 60 giorni = 1/3/2027, poi fine mese. Con l'altra convenzione (fine mese
-        # della fattura + 60 giorni) sarebbe il 28/2: da verificare con ogni azienda.
+        # data + 60 giorni = 1/3/2027, poi fine mese. Con l'altra convenzione (2 mesi
+        # commerciali dopo il mese della fattura, poi fine mese) sarebbe il 28/2.
         ("60FM", date(2026, 12, 31), [date(2027, 3, 31)]),
         ("90FM", date(2026, 11, 30), [date(2027, 2, 28)]),
         ("60-120FM", date(2026, 3, 15), [date(2026, 5, 31), date(2026, 7, 31)]),
