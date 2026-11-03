@@ -48,6 +48,17 @@ class Customer(SourceTracked, TenantScoped, Base):
     vat_number: Mapped[str | None] = mapped_column(String(28))
     tax_code: Mapped[str | None] = mapped_column(String(16), index=True)
     erp_code: Mapped[str | None] = mapped_column(String(50))
+    # Codice di pagamento come lo esporta il gestionale (es. BB60FM). La traduzione in
+    # termini (60FM) sta in configurazione: cambiarla non richiede di reimportare.
+    erp_payment_code: Mapped[str | None] = mapped_column(String(20))
+    # Sede (serve per la messa in mora) e recapiti fiscali.
+    street: Mapped[str | None] = mapped_column(String(200))
+    postal_code: Mapped[str | None] = mapped_column(String(10))
+    city: Mapped[str | None] = mapped_column(String(100))
+    province: Mapped[str | None] = mapped_column(String(2))
+    country: Mapped[str | None] = mapped_column(String(2))
+    pec: Mapped[str | None] = mapped_column(String(320))
+    recipient_code: Mapped[str | None] = mapped_column(String(7))  # CodiceDestinatario SdI
 
     contacts: Mapped[list["Contact"]] = relationship(back_populates="customer")
 
@@ -63,6 +74,16 @@ class Contact(SourceTracked, TenantScoped, Base):
         check_in("role", ContactRole),
         CheckConstraint("email ~ '^[^@\\s]+@[^@\\s]+$'", name="email_format"),
         CheckConstraint("num_nonnulls(email, phone) >= 1", name="has_channel"),
+        # Reimportare l'anagrafica non duplica i referenti (email salvate in minuscolo).
+        Index(
+            "uq_contacts_customer_role_email",
+            "tenant_id",
+            "customer_id",
+            "role",
+            "email",
+            unique=True,
+            postgresql_where=text("email IS NOT NULL"),
+        ),
     )
 
     customer_id: Mapped[int] = mapped_column(index=True)

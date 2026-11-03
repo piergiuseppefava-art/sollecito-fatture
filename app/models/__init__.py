@@ -5,6 +5,7 @@ from app.models.base import Base
 from app.models.customers import Contact, Customer
 from app.models.dunning import DunningCase, Hold, Promise
 from app.models.events import Event
+from app.models.imports import ImportIssue
 from app.models.invoices import Installment, Invoice
 from app.models.messages import Message
 from app.models.tenants import SourceFile, Tenant
@@ -19,6 +20,7 @@ __all__ = [
     "DunningCase",
     "Event",
     "Hold",
+    "ImportIssue",
     "Installment",
     "Invoice",
     "Message",

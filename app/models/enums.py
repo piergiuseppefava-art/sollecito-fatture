@@ -13,6 +13,12 @@ class SourceKind(StrEnum):
     BANK_STATEMENT_CSV = "bank_statement_csv"
 
 
+class IssueSeverity(StrEnum):
+    ERROR = "error"  # dato non importato o inutilizzabile senza intervento
+    WARNING = "warning"  # importato, ma da verificare (es. scadenza scartata)
+    INFO = "info"
+
+
 class ContactRole(StrEnum):
     ADMINISTRATION = "administration"
     SALES = "sales"

@@ -38,6 +38,7 @@ class BankTransaction(SourceTracked, TenantScoped, Base):
     value_date: Mapped[date | None] = mapped_column(Date)
     amount: Mapped[Decimal]
     currency: Mapped[str] = mapped_column(String(3), server_default="EUR")
+    operation: Mapped[str | None] = mapped_column(String(200))  # tipo operazione della banca
     description: Mapped[str | None] = mapped_column(Text)  # causale
     payer_name: Mapped[str | None] = mapped_column(String(200))  # ordinante
     payer_iban: Mapped[str | None] = mapped_column(String(34), index=True)

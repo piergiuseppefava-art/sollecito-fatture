@@ -47,6 +47,10 @@ class Invoice(SourceTracked, TenantScoped, Base):
     currency: Mapped[str] = mapped_column(String(3), server_default="EUR")
     # Per note di credito/debito: documento rettificato (DatiFattureCollegate).
     related_invoice_id: Mapped[int | None] = mapped_column(index=True)
+    # Riferimento come scritto nel documento: serve a collegarlo anche se la fattura
+    # rettificata viene importata dopo.
+    related_document_number: Mapped[str | None] = mapped_column(String(20))
+    related_document_date: Mapped[date | None] = mapped_column(Date)
 
     installments: Mapped[list["Installment"]] = relationship(
         back_populates="invoice",
