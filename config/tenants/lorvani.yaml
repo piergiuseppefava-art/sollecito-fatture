@@ -40,3 +40,96 @@ bank_accounts:
 numbering:
   invoice: "{n}/{year}"
   credit_note: "NC{n}/{year}"
+
+# --- Importazione -------------------------------------------------------------------
+# Per ogni sorgente: formato del file e nome della colonna per ogni campo.
+imports:
+  fatturapa:
+    # Scadenza XML considerata plausibile se tra la data fattura e N giorni dopo;
+    # altrimenti la rata resta senza scadenza (la calcola lo scadenzario dai termini).
+    due_date_max_days: 365
+
+  customers_csv:
+    delimiter: ";"
+    encoding: utf-8
+    columns:
+      erp_code: codice_cliente
+      legal_name: ragione_sociale
+      vat_country: paese
+      vat_number: partita_iva
+      tax_code: codice_fiscale
+      street: indirizzo
+      postal_code: cap
+      city: comune
+      province: provincia
+      country: paese
+      erp_payment_code: cod_pagamento
+      recipient_code: codice_destinatario
+      pec: pec
+    contacts:
+      - role: administration
+        primary: true
+        name: referente_amministrativo
+        email: email_amministrazione
+        phone: telefono_amministrazione
+      - role: sales
+        email: email_commerciale
+
+  # Scadenzario esportato dal gestionale: una riga per rata (una per nota di credito).
+  invoices_csv:
+    delimiter: ","
+    encoding: latin-1
+    date_format: "%Y-%m-%d"
+    decimal_separator: "."
+    thousands_separator: ""
+    columns:
+      document_type: TipoDoc
+      number: NumDoc
+      issue_date: DataDoc
+      customer_erp_code: CodCliente
+      customer_vat_country: Paese
+      customer_vat_number: PartitaIVA
+      customer_name: RagioneSociale
+      total: TotaleDoc
+      installment_seq: NumRata
+      due_date: Scadenza
+      installment_amount: ImportoRata
+      payment_method: ModPag
+      iban: IBAN
+      related_number: RifDocNumero
+      related_date: RifDocData
+    document_types: {FT: TD01, NC: TD04}
+    payment_methods: {BB: MP05, RB: MP12}
+
+  bank_statement_csv:
+    delimiter: ";"
+    encoding: utf-8
+    date_format: "%d/%m/%Y"
+    decimal_separator: ","
+    thousands_separator: "."
+    columns:
+      booking_date: Data contabile
+      value_date: Data valuta
+      debit: Dare
+      credit: Avere
+      currency: Divisa
+      operation: Descrizione operazione
+      description: Causale
+      payer_name: Ordinante/Beneficiario
+      payer_iban: IBAN controparte
+      bank_reference: Riferimento banca
+    # Conto dell'azienda riconosciuto dal nome del file (chiave di bank_accounts).
+    accounts:
+      "estratto_conto_orobica*.csv": orobica
+      "estratto_conto_padano*.csv": padano
+
+# Codici di pagamento del gestionale -> termini e modalità (usati dallo scadenzario, Fase 4).
+payment_terms:
+  BB30DF: {terms: 30DF, method: MP05}
+  BB60FM: {terms: 60FM, method: MP05}
+  BB90FM: {terms: 90FM, method: MP05}
+  BB60120FM: {terms: 60-120FM, method: MP05}
+  RB30DF: {terms: 30DF, method: MP12}
+  RB60FM: {terms: 60FM, method: MP12}
+  RB90FM: {terms: 90FM, method: MP12}
+  RB60120FM: {terms: 60-120FM, method: MP12}
