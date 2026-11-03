@@ -143,6 +143,8 @@ contro lo schema XSD ufficiale FatturaPA 1.2.3. Stesso seed ⇒ file identici by
 ### Cosa resta aperto
 - **Convenzione fine mese da verificare con l'azienda:** su una fattura del 31/12 a 60FM
   la nostra regola dà il 31/03, l'altra convenzione diffusa il 28/02 (vedi test).
+  *Corretto in Fase 4:* l'altra convenzione non è "fine mese + 60 giorni" (darebbe l'1/3) ma
+  "2 mesi commerciali dopo il mese della fattura, poi fine mese".
 - Lo scenario ridotto (`--small`) con alcuni seed (1 su 200 provati) non trova un mese con
   4 fatture dello stesso cliente per il caso cumulativo: si ferma con un messaggio chiaro.
   I test usano un seed fisso; lo scenario completo non ha mai fallito.
@@ -215,3 +217,62 @@ Il database di sviluppo contiene ora il dataset seed-42 importato.
   il movimento risulterebbe doppio: da verificare con gli estratti reali del pilota.
 - Cambio legittimo di P.IVA di un cliente (fusioni): oggi richiede un intervento manuale.
 - Nessun endpoint API per caricare i file: solo comando da terminale.
+
+## Fase 4 — Scadenzario (completata, 2026-11-03)
+
+**Criterio "Finita quando" soddisfatto:** i test coprono tutti i codici di termine (DF, FM,
+rate multiple, giorno fisso, rimessa diretta, mesi esclusi, due convenzioni di fine mese) e i
+casi limite: 31 gennaio a 30 giorni (anche bisestile), 31/12 a 60FM, Ferragosto 2025/2026/2027,
+Natale, Capodanno, Pasquetta, San Francesco (festa nazionale dal 2026). Le scadenze calcolate
+coincidono con quelle del generatore per ogni giorno dal 2025 al 2028. Sul dataset seed-42 tutte
+le 2.484 rate (scadenze e importi) e le 45 applicazioni delle note di credito coincidono con la
+verità. Test: 149 passati (63 nuovi). Verificato con mutazioni che i test colgono gli errori
+(un caso scoperto così è stato aggiunto: nota di credito parziale).
+
+### Fatto
+- `app/scheduling/terms.py`: sintassi `<giorni>[-<giorni>...]<DF|FM>[+<giorno fisso>]`, rate di
+  pari importo (resto sull'ultima), mesi esclusi con slittamento al giorno N del mese dopo.
+- `calendar.py`: giorni lavorativi con festivi nazionali; patrono solo se configurato
+  (`scheduling.holidays_subdivision`). Scadenza utile = primo lavorativo uguale o successivo.
+- `apply.py` (idempotente, un evento per ogni modifica, nessuna scrittura se non c'è nulla da fare):
+  - scadenze mancanti dai termini: eccezione per cliente (`payment_terms_overrides`) >
+    codice del gestionale (`payment_terms`) > `scheduling.default_terms`;
+  - la "rata unica da calcolare" creata dall'importazione (riconosciuta dall'anomalia
+    `senza_dati_pagamento` / `rate_non_quadrano`) si divide secondo i termini;
+  - note di credito collegate → allocazione confermata `credit_note` dalla rata più vecchia.
+- `aging.py`: rate e saldi a una data qualsiasi (`as_of`): contano le fatture emesse entro la
+  data e le allocazioni confermate con origine (data contabile o data della nota) entro la data.
+  Giorni di ritardo dalla scadenza utile, fasce configurabili, per cliente: scaduto per fascia,
+  a scadere, senza scadenza, rata più vecchia, credito disponibile, saldo netto, abbinamenti
+  in attesa.
+- Report: `rata_senza_scadenza` (avviso) e `scadenza_xml_diversa_dai_termini` (informativo,
+  per l'onboarding). Sul dataset sintetico entrambi a zero.
+- Comandi: `app.scheduling.cli aggiorna` e `scadenzario [--al] [--csv]` (CSV rate e saldi in
+  `data/reports/`); `dataset` dell'importazione esegue anche l'aggiornamento.
+
+### Decisioni prese (confermate)
+- Giorni di ritardo dalla scadenza utile, sia per le fasce sia per il sollecito.
+- Festivi solo nazionali per default; patrono opzionale (la libreria lo applica alla provincia).
+- Divisione della rata unica solo se creata dall'importazione come "da calcolare" e senza
+  allocazioni. Una rata unica con importo esplicito e data scartata, con termini a più rate,
+  resta senza scadenza (quale data a quale rata è incerto) e il report la segnala.
+- Note di credito dalla rata più vecchia; credito che avanza e note non collegate restano
+  credito disponibile del cliente, non attribuito a rate.
+- Mesi esclusi aggiunti ora come opzione (generale, per codice gestionale o per cliente).
+- **Correzione rispetto al piano:** la seconda convenzione di fine mese è
+  `add_months_then_eom` (N/30 mesi commerciali dopo il mese della fattura, poi fine mese: 31/12
+  a 60FM → 28/02), non "fine mese + N giorni" (darebbe l'01/03). Ammessa solo con giorni
+  multipli di 30.
+- Una nota di credito si collega solo a una fattura dello stesso cliente (prima bastava il numero).
+
+### Cosa resta aperto
+- **Convenzione di fine mese da verificare con il pilota:** la guida indica come più diffusa
+  "data + N giorni, poi fine mese"; molti gestionali usano invece i mesi commerciali. La
+  differenza è grande (fattura del 31/01 a 30FM: 31/03 contro 28/02). Il controllo
+  `scadenza_xml_diversa_dai_termini` del report lo rivelerà sui dati reali.
+- Le cifre dello scadenzario nel database di sviluppo sono gonfiate (tutto risulta scaduto)
+  finché la Fase 5 non abbina gli incassi alle rate.
+- Calcolo a una data passata: un'allocazione annullata (es. RiBa insoluta) non conta nemmeno
+  nei giorni prima dell'annullamento. Da rivedere se la simulazione della Fase 6 ne ha bisogno.
+- Le anomalie d'importazione sulle rate (`senza_dati_pagamento` ecc.) restano nel report anche
+  dopo il calcolo della scadenza: andranno segnate come risolte dalla dashboard (Fase 10).

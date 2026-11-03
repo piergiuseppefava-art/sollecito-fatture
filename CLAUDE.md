@@ -51,4 +51,6 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · verifica: `uv run python -m synthetic.validate data/synthetic/seed-42`
 - Importazione: `uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-42`
   (anche `tenant`, `fatture`, `anagrafica`, `estratto-conto [--conto KEY]`, `report [--csv ...]`)
+- Scadenzario: `uv run python -m app.scheduling.cli aggiorna --tenant lorvani`
+  · `... scadenzario --tenant lorvani --al 2026-10-31 [--csv cartella]`
 - (da compilare: dashboard)
