@@ -17,7 +17,9 @@ from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
 from app.models import Contact, Customer, ImportIssue, Installment, Invoice, SourceFile, Tenant
-from app.models.enums import CREDIT_NOTE_TYPES, ContactRole, IssueSeverity
+from app.models.enums import CREDIT_NOTE_TYPES, ContactRole, DueDateSource, IssueSeverity
+from app.scheduling.apply import terms_for_customer
+from app.scheduling.terms import due_dates
 
 SEVERITY_ORDER = {IssueSeverity.ERROR: 0, IssueSeverity.WARNING: 1, IssueSeverity.INFO: 2}
 
@@ -110,6 +112,8 @@ def build_report(session: Session, cfg: TenantConfig, tenant: Tenant) -> list[Re
                 )
             )
 
+    lines += _schedule_checks(session, cfg, t)
+
     for note, c in session.execute(
         select(Invoice, Customer)
         .join(Customer, (Customer.tenant_id == t) & (Customer.id == Invoice.customer_id))
@@ -133,6 +137,62 @@ def build_report(session: Session, cfg: TenantConfig, tenant: Tenant) -> list[Re
 
     lines.sort(key=lambda r: (SEVERITY_ORDER[r.severity], r.code, r.customer_code, r.document))
     return lines
+
+
+def _schedule_checks(session: Session, cfg: TenantConfig, t: int) -> list[ReportLine]:
+    """Rate ancora senza scadenza e scadenze XML diverse da quelle dei termini del cliente.
+
+    La seconda è informativa e serve all'onboarding: se è frequente, l'azienda usa un'altra
+    convenzione di fine mese o termini diversi da quelli dell'anagrafica.
+    """
+    out = []
+    rows = session.execute(
+        select(Invoice, Customer)
+        .join(Customer, (Customer.tenant_id == t) & (Customer.id == Invoice.customer_id))
+        .where(Invoice.tenant_id == t, Invoice.document_type.not_in(CREDIT_NOTE_TYPES))
+        .order_by(Invoice.issue_date, Invoice.number)
+    )
+    for inv, c in rows:
+        doc = f"{inv.document_type}:{inv.number}"
+        insts = list(inv.installments)
+        missing = [i.seq for i in insts if i.due_date is None]
+        if missing:
+            out.append(
+                ReportLine(
+                    IssueSeverity.WARNING,
+                    "rata_senza_scadenza",
+                    f"rate {missing} senza scadenza: non sollecitabili finché non si "
+                    "indicano i termini del cliente",
+                    c.erp_code or "",
+                    c.legal_name,
+                    doc,
+                )
+            )
+            continue
+        resolved = terms_for_customer(cfg, c)
+        xml = [i for i in insts if i.due_date_source == DueDateSource.XML]
+        if resolved is None or not xml:
+            continue
+        expected = due_dates(resolved[0], inv.issue_date)
+        if len(expected) != len(insts):
+            continue
+        diffs = [
+            f"rata {i.seq}: XML {i.due_date.isoformat()}, termini {e.isoformat()}"
+            for i, e in zip(insts, expected, strict=True)
+            if i.due_date_source == DueDateSource.XML and i.due_date != e
+        ]
+        if diffs:
+            out.append(
+                ReportLine(
+                    IssueSeverity.INFO,
+                    "scadenza_xml_diversa_dai_termini",
+                    f"{resolved[0].terms.code}: " + "; ".join(diffs),
+                    c.erp_code or "",
+                    c.legal_name,
+                    doc,
+                )
+            )
+    return out
 
 
 def _customer_line(severity: str, code: str, message: str, c: Customer) -> ReportLine:
