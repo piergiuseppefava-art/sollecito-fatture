@@ -133,3 +133,18 @@ payment_terms:
   RB60FM: {terms: 60FM, method: MP12}
   RB90FM: {terms: 90FM, method: MP12}
   RB60120FM: {terms: 60-120FM, method: MP12}
+
+# Eccezioni per singolo cliente (per codice gestionale): stringa o
+# {terms: ..., excluded_months: [...]}. Prevalgono su payment_terms.
+payment_terms_overrides: {}
+
+# --- Scadenzario ----------------------------------------------------------------------
+scheduling:
+  # Fine mese: add_days_then_eom = data fattura + N giorni, poi fine mese;
+  # add_months_then_eom = N/30 mesi dopo il mese della fattura, poi fine mese.
+  end_of_month: add_days_then_eom
+  holidays_subdivision: null     # es. BG per aggiungere il patrono (solo festivi nazionali se vuoto)
+  aging_buckets: [30, 60, 90]    # fasce: non scaduto, 1-30, 31-60, 61-90, oltre 90
+  default_terms: null            # termini per i clienti senza codice (vuoto = non calcolare)
+  excluded_months: []            # es. [8, 12]: scadenze di agosto e dicembre slittano
+  excluded_shift_day: 10         # ... al 10 del mese successivo
