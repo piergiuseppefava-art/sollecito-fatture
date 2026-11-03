@@ -46,4 +46,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - Test: `uv run pytest` (usa `TEST_DATABASE_URL`, ricrea lo schema del database `*_test`)
 - Lint e formattazione: `uv run ruff check . && uv run ruff format .`
 - Verifica Fase 1: `uv run python -m scripts.demo_fase1` (`--commit` per salvare i dati)
-- (da compilare: generatore dati, dashboard)
+- Dataset sintetico: `uv run python -m synthetic.generate` (seed 42 in `data/synthetic/seed-42`;
+  `--seed N`, `--small` per lo scenario ridotto, `--force` per rigenerare)
+  · verifica: `uv run python -m synthetic.validate data/synthetic/seed-42`
+- (da compilare: dashboard)
