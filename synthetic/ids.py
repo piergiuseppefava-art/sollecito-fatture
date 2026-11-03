@@ -2,28 +2,37 @@
 
 I numeri sono inventati: hanno solo il formato e i controlli corretti. Una P.IVA
 inventata può coincidere per caso con quella di un'azienda reale; i dati restano locali.
+I controlli di validità stanno in app.identifiers (li usa anche l'importazione).
 """
 
 from random import Random
 from string import ascii_uppercase
 
+from app.identifiers import (
+    de_vat_check_digit,
+    is_valid_iban,
+    is_valid_piva,
+    is_valid_vat,
+    luhn_check_digit,
+    piva_check_digit,
+)
+
+__all__ = [
+    "iban_de",
+    "iban_fr",
+    "iban_it",
+    "is_valid_iban",
+    "is_valid_piva",
+    "is_valid_vat",
+    "random_iban_de",
+    "random_iban_fr",
+    "random_iban_it",
+    "random_piva",
+    "random_vat_de",
+    "random_vat_fr",
+]
+
 # --- Partita IVA italiana ---------------------------------------------------------
-
-
-def piva_check_digit(first10: str) -> str:
-    total = 0
-    for i, ch in enumerate(first10):
-        d = int(ch)
-        if i % 2 == 1:
-            d *= 2
-            if d > 9:
-                d -= 9
-        total += d
-    return str((10 - total % 10) % 10)
-
-
-def is_valid_piva(value: str) -> bool:
-    return len(value) == 11 and value.isdigit() and piva_check_digit(value[:10]) == value[10]
 
 
 def random_piva(rng: Random) -> str:
@@ -40,18 +49,6 @@ def _iban_check_digits(country: str, bban: str) -> str:
     rearranged = bban + country + "00"
     numeric = "".join(str(int(ch, 36)) for ch in rearranged)
     return f"{98 - int(numeric) % 97:02d}"
-
-
-def is_valid_iban(iban: str) -> bool:
-    iban = iban.replace(" ", "").upper()
-    if len(iban) < 15 or not iban[:2].isalpha() or not iban[2:4].isdigit():
-        return False
-    rearranged = iban[4:] + iban[:4]
-    try:
-        numeric = "".join(str(int(ch, 36)) for ch in rearranged)
-    except ValueError:
-        return False
-    return int(numeric) % 97 == 1
 
 
 # CIN italiano: valori per le posizioni dispari (cifre 0-9 e lettere A-Z).
@@ -107,34 +104,9 @@ def random_iban_fr(rng: Random) -> str:
 # --- Partite IVA UE (Germania, Francia) --------------------------------------------
 
 
-def de_vat_check_digit(first8: str) -> str:
-    product = 10
-    for ch in first8:
-        s = (int(ch) + product) % 10 or 10
-        product = (2 * s) % 11
-    check = 11 - product
-    return "0" if check == 10 else str(check % 10)
-
-
 def random_vat_de(rng: Random) -> str:
     first8 = f"{rng.randrange(10**7, 10**8)}"
     return first8 + de_vat_check_digit(first8)
-
-
-def luhn_check_digit(body: str) -> str:
-    total = 0
-    for i, ch in enumerate(reversed(body)):
-        d = int(ch)
-        if i % 2 == 0:
-            d *= 2
-            if d > 9:
-                d -= 9
-        total += d
-    return str((10 - total % 10) % 10)
-
-
-def is_valid_luhn(value: str) -> bool:
-    return luhn_check_digit(value[:-1]) == value[-1]
 
 
 def random_vat_fr(rng: Random) -> str:
@@ -142,19 +114,3 @@ def random_vat_fr(rng: Random) -> str:
     siren = body + luhn_check_digit(body)
     key = (12 + 3 * (int(siren) % 97)) % 97
     return f"{key:02d}{siren}"
-
-
-def is_valid_vat(country: str, number: str) -> bool:
-    if country == "IT":
-        return is_valid_piva(number)
-    if country == "DE":
-        return len(number) == 9 and number.isdigit() and de_vat_check_digit(number[:8]) == number[8]
-    if country == "FR":
-        siren = number[2:]
-        return (
-            len(number) == 11
-            and number.isdigit()
-            and is_valid_luhn(siren)
-            and int(number[:2]) == (12 + 3 * (int(siren) % 97)) % 97
-        )
-    return False
