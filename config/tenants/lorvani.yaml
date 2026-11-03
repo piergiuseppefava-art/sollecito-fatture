@@ -1,0 +1,42 @@
+# Azienda di fantasia usata per il dataset sintetico e la demo.
+# Lo slug dell'azienda è il nome del file (lorvani).
+# Dati identificativi inventati: P.IVA e IBAN hanno solo il formato e le cifre di controllo validi.
+
+company:
+  legal_name: "Officine Metalliche Lorvani S.r.l."
+  country: IT
+  vat_number: "20726040288"
+  tax_code: "20726040288"
+  fiscal_regime: RF01          # regime ordinario
+  address:
+    street: "Via dell'Artigianato"
+    number: "18"
+    postal_code: "24040"
+    city: "Ciserano"
+    province: BG
+    country: IT
+  rea:
+    office: BG
+    number: "312845"
+    share_capital: "500000.00"
+    sole_shareholder: SM       # più soci
+    liquidation: LN            # non in liquidazione
+  phone: "035 4821190"
+  email: "amministrazione@lorvani.example"
+
+# Conti su cui i clienti pagano. Il primo è il conto principale per i bonifici;
+# le RiBa vengono presentate sul conto con riba: true.
+bank_accounts:
+  - key: orobica
+    bank_name: "Banca Orobica di Credito"
+    iban: "IT79J0351211102000483908741"
+    riba: false
+  - key: padano
+    bank_name: "Credito Padano"
+    iban: "IT98A0889953210000455006550"
+    riba: true
+
+# Numerazione dei documenti emessi ({n} = progressivo annuale, {year} = anno).
+numbering:
+  invoice: "{n}/{year}"
+  credit_note: "NC{n}/{year}"

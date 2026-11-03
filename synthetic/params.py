@@ -1,0 +1,76 @@
+"""Parametri dello scenario sintetico. Il seed si passa a parte."""
+
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from decimal import Decimal
+
+from synthetic.util import add_months
+
+PROFILES = ("puntuale", "lieve", "cronico", "problematico")
+
+# Casi difficili iniettati apposta: ciascuno compare almeno `hard_case_min` volte.
+PAYMENT_CASES = (
+    "cumulativo_mese",  # un bonifico per 4+ fatture, causale "saldo fatture <mese>"
+    "parziale_senza_causale",
+    "numero_scritto_male",
+    "pagatore_gruppo",  # paga una società del gruppo con P.IVA e IBAN diversi
+    "riba_insoluta",
+    "nc_su_scaduta",  # nota di credito su una fattura già scaduta
+    "spese_trattenute",  # importo ridotto di qualche euro
+    "pagamento_doppio",
+)
+DOCUMENT_CASES = (
+    "senza_dati_pagamento",  # XML senza DatiPagamento
+    "scadenza_non_plausibile",  # DataScadenzaPagamento sbagliata nell'XML
+    "rate_non_quadrano",  # somma ImportoPagamento diversa dal totale documento
+)
+CUSTOMER_CASES = ("senza_email_amministrativa",)
+HARD_CASES = PAYMENT_CASES + DOCUMENT_CASES + CUSTOMER_CASES
+
+
+@dataclass(frozen=True)
+class Params:
+    tenant: str = "lorvani"
+    start: date = date(2025, 11, 1)
+    months: int = 12
+    n_customers: int = 40
+    n_foreign: int = 2
+    profile_shares: dict[str, float] = field(
+        default_factory=lambda: {
+            "puntuale": 0.50,
+            "lieve": 0.25,
+            "cronico": 0.15,
+            "problematico": 0.10,
+        }
+    )
+    # Termini assegnati ai clienti italiani (gli esteri pagano 30DF a bonifico).
+    terms_mix: dict[str, float] = field(
+        default_factory=lambda: {"30DF": 0.20, "60FM": 0.35, "90FM": 0.30, "60-120FM": 0.15}
+    )
+    riba_share: float = 0.35
+    invoices_per_month: tuple[int, int] = (150, 250)
+    annual_revenue: Decimal = Decimal("15000000")  # imponibile annuo indicativo
+    credit_note_share: float = 0.02
+    hard_case_min: int = 4
+
+    @property
+    def end(self) -> date:
+        """Ultimo giorno del periodo (incluso)."""
+        return add_months(self.start, self.months) - timedelta(days=1)
+
+    @property
+    def reference_date(self) -> date:
+        """Data di riferimento: l'estratto conto arriva fin qui."""
+        return self.end
+
+    @classmethod
+    def small(cls) -> "Params":
+        """Scenario ridotto per i test automatici."""
+        return cls(
+            months=6,
+            n_customers=15,
+            n_foreign=1,
+            invoices_per_month=(40, 60),
+            annual_revenue=Decimal("3000000"),
+            hard_case_min=1,
+        )
