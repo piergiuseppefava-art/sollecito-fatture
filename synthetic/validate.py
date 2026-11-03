@@ -111,6 +111,15 @@ def validate_dataset(out_dir: Path) -> list[str]:
             errors.append(f"{path.name}: documento duplicato {key}")
         doc_keys.add(key)
 
+    # 1b. Scadenzario del gestionale: stessi documenti e totali degli XML
+    schedule_path = out_dir / "scadenzario_gestionale.csv"
+    if schedule_path.exists():
+        types = {"FT": "TD01", "NC": "TD04"}
+        with schedule_path.open(encoding="latin-1", newline="") as f:
+            schedule = {(types[r["TipoDoc"]], r["NumDoc"], r["DataDoc"]) for r in csv.DictReader(f)}
+        if schedule != doc_keys:
+            errors.append("scadenzario_gestionale.csv: documenti diversi dagli XML")
+
     # 2. Anagrafica
     for row in _read_csv(out_dir / "anagrafica_clienti.csv", ";"):
         if not is_valid_vat(row["paese"], row["partita_iva"]):

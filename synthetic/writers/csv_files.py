@@ -3,7 +3,7 @@
 import csv
 from pathlib import Path
 
-from synthetic.model import BankTx, Customer
+from synthetic.model import BankTx, Customer, Document
 from synthetic.util import it_amount, it_date
 
 BANK_COLUMNS = [
@@ -97,3 +97,68 @@ def write_customers(path: Path, customers: list[Customer]) -> None:
                     (sales.email or "") if sales else "",
                 ]
             )
+
+
+ERP_SCHEDULE_COLUMNS = [
+    "TipoDoc",
+    "NumDoc",
+    "DataDoc",
+    "CodCliente",
+    "Paese",
+    "PartitaIVA",
+    "RagioneSociale",
+    "TotaleDoc",
+    "NumRata",
+    "Scadenza",
+    "ImportoRata",
+    "ModPag",
+    "IBAN",
+    "RifDocNumero",
+    "RifDocData",
+]
+
+
+def write_erp_schedule(path: Path, tenant: dict, documents: list[Document]) -> None:
+    """Scadenzario come lo esporterebbe un gestionale: una riga per rata (una per nota di
+    credito), virgola come separatore, punto decimale, date ISO, codifica latin-1.
+
+    Contiene le stesse informazioni degli XML (anche le stesse anomalie), così importare
+    l'uno o l'altro deve dare lo stesso risultato.
+    """
+    ibans = {a["key"]: a["iban"] for a in tenant["bank_accounts"]}
+    with path.open("w", newline="", encoding="latin-1") as f:
+        w = csv.writer(f, delimiter=",", lineterminator="\n")
+        w.writerow(ERP_SCHEDULE_COLUMNS)
+        for doc in sorted(documents, key=lambda d: (d.issue_date, d.doc_type, d.number)):
+            c = doc.customer
+            head = [
+                "NC" if doc.is_credit_note else "FT",
+                doc.number,
+                doc.issue_date.isoformat(),
+                c.code,
+                c.country,
+                c.vat_number,
+                c.legal_name,
+                f"{doc.total:.2f}",
+            ]
+            related = (
+                [doc.related.number, doc.related.issue_date.isoformat()]
+                if doc.related
+                else ["", ""]
+            )
+            if doc.is_credit_note or not doc.with_payment_data:
+                w.writerow(head + ["", "", "", "", ""] + related)
+                continue
+            riba = c.method == "MP12"
+            for inst in doc.installments:
+                w.writerow(
+                    head
+                    + [
+                        inst.seq,
+                        inst.xml_due_date.isoformat(),
+                        f"{inst.xml_amount:.2f}",
+                        "RB" if riba else "BB",
+                        "" if riba else ibans[c.company_account],
+                    ]
+                    + related
+                )

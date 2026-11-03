@@ -23,7 +23,7 @@ from synthetic.payments import Ledger, PaymentSimulator
 from synthetic.writers import csv_files, fatturapa_xml, truth
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATOR_VERSION = "1"
+GENERATOR_VERSION = "2"  # 2: aggiunto scadenzario_gestionale.csv
 MANIFEST = "manifest.json"
 
 
@@ -80,6 +80,7 @@ def _write(out_dir, tenant, params, customers, docs, all_docs, led) -> None:
         txs = [tx for tx in led.txs if tx.account == key]
         csv_files.write_bank_statement(out_dir / f"estratto_conto_{key}.csv", txs)
     csv_files.write_customers(out_dir / "anagrafica_clienti.csv", customers)
+    csv_files.write_erp_schedule(out_dir / "scadenzario_gestionale.csv", tenant, all_docs)
     truth.write_truth(out_dir / "verita", led, customers, docs, params.reference_date)
 
 
