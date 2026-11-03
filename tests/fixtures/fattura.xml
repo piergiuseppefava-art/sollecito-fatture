@@ -1,0 +1,111 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<p:FatturaElettronica xmlns:p="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" versione="FPR12">
+  <FatturaElettronicaHeader>
+    <DatiTrasmissione>
+      <IdTrasmittente>
+        <IdPaese>IT</IdPaese>
+        <IdCodice>20726040288</IdCodice>
+      </IdTrasmittente>
+      <ProgressivoInvio>001KR</ProgressivoInvio>
+      <FormatoTrasmissione>FPR12</FormatoTrasmissione>
+      <CodiceDestinatario>0XPDUMT</CodiceDestinatario>
+    </DatiTrasmissione>
+    <CedentePrestatore>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IT</IdPaese>
+          <IdCodice>20726040288</IdCodice>
+        </IdFiscaleIVA>
+        <CodiceFiscale>20726040288</CodiceFiscale>
+        <Anagrafica>
+          <Denominazione>Officine Metalliche Lorvani S.r.l.</Denominazione>
+        </Anagrafica>
+        <RegimeFiscale>RF01</RegimeFiscale>
+      </DatiAnagrafici>
+      <Sede>
+        <Indirizzo>Via dell'Artigianato</Indirizzo>
+        <NumeroCivico>18</NumeroCivico>
+        <CAP>24040</CAP>
+        <Comune>Ciserano</Comune>
+        <Provincia>BG</Provincia>
+        <Nazione>IT</Nazione>
+      </Sede>
+      <IscrizioneREA>
+        <Ufficio>BG</Ufficio>
+        <NumeroREA>312845</NumeroREA>
+        <CapitaleSociale>500000.00</CapitaleSociale>
+        <SocioUnico>SM</SocioUnico>
+        <StatoLiquidazione>LN</StatoLiquidazione>
+      </IscrizioneREA>
+      <Contatti>
+        <Telefono>035 4821190</Telefono>
+        <Email>amministrazione@lorvani.example</Email>
+      </Contatti>
+    </CedentePrestatore>
+    <CessionarioCommittente>
+      <DatiAnagrafici>
+        <IdFiscaleIVA>
+          <IdPaese>IT</IdPaese>
+          <IdCodice>08055330529</IdCodice>
+        </IdFiscaleIVA>
+        <CodiceFiscale>08055330529</CodiceFiscale>
+        <Anagrafica>
+          <Denominazione>Agazzi &amp; Valsecchi Montaggi S.p.A.</Denominazione>
+        </Anagrafica>
+      </DatiAnagrafici>
+      <Sede>
+        <Indirizzo>Via dell'Industria</Indirizzo>
+        <NumeroCivico>8</NumeroCivico>
+        <CAP>25038</CAP>
+        <Comune>Rovato</Comune>
+        <Provincia>BS</Provincia>
+        <Nazione>IT</Nazione>
+      </Sede>
+    </CessionarioCommittente>
+  </FatturaElettronicaHeader>
+  <FatturaElettronicaBody>
+    <DatiGenerali>
+      <DatiGeneraliDocumento>
+        <TipoDocumento>TD01</TipoDocumento>
+        <Divisa>EUR</Divisa>
+        <Data>2025-11-03</Data>
+        <Numero>2003/2025</Numero>
+        <ImportoTotaleDocumento>16207.58</ImportoTotaleDocumento>
+      </DatiGeneraliDocumento>
+    </DatiGenerali>
+    <DatiBeniServizi>
+      <DettaglioLinee>
+        <NumeroLinea>1</NumeroLinea>
+        <Descrizione>Grigliati elettrosaldati zincati</Descrizione>
+        <Quantita>290.00</Quantita>
+        <UnitaMisura>MQ</UnitaMisura>
+        <PrezzoUnitario>45.81</PrezzoUnitario>
+        <PrezzoTotale>13284.90</PrezzoTotale>
+        <AliquotaIVA>22.00</AliquotaIVA>
+      </DettaglioLinee>
+      <DatiRiepilogo>
+        <AliquotaIVA>22.00</AliquotaIVA>
+        <ImponibileImporto>13284.90</ImponibileImporto>
+        <Imposta>2922.68</Imposta>
+        <EsigibilitaIVA>I</EsigibilitaIVA>
+      </DatiRiepilogo>
+    </DatiBeniServizi>
+    <DatiPagamento>
+      <CondizioniPagamento>TP01</CondizioniPagamento>
+      <DettaglioPagamento>
+        <ModalitaPagamento>MP05</ModalitaPagamento>
+        <DataScadenzaPagamento>2026-01-31</DataScadenzaPagamento>
+        <ImportoPagamento>8103.79</ImportoPagamento>
+        <IstitutoFinanziario>Banca Orobica di Credito</IstitutoFinanziario>
+        <IBAN>IT79J0351211102000483908741</IBAN>
+      </DettaglioPagamento>
+      <DettaglioPagamento>
+        <ModalitaPagamento>MP05</ModalitaPagamento>
+        <DataScadenzaPagamento>2026-03-31</DataScadenzaPagamento>
+        <ImportoPagamento>8103.79</ImportoPagamento>
+        <IstitutoFinanziario>Banca Orobica di Credito</IstitutoFinanziario>
+        <IBAN>IT79J0351211102000483908741</IBAN>
+      </DettaglioPagamento>
+    </DatiPagamento>
+  </FatturaElettronicaBody>
+</p:FatturaElettronica>

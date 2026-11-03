@@ -156,3 +156,14 @@ class Factory:
 @pytest.fixture
 def make(session: Session) -> Factory:
     return Factory(session)
+
+
+@pytest.fixture(scope="session")
+def small_dataset(tmp_path_factory) -> Path:
+    """Dataset sintetico ridotto (6 mesi, 15 clienti), generato una volta per sessione."""
+    from synthetic.generate import generate
+    from synthetic.params import Params
+
+    out = tmp_path_factory.mktemp("dataset") / "seed-11"
+    generate(11, Params.small(), out)
+    return out

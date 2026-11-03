@@ -14,6 +14,8 @@ __pycache__/
 data/
 synthetic/output/
 *.p7m
+# Campioni firmati con un certificato di prova, contenuto sintetico
+!tests/fixtures/*.p7m
 
 # Sistema
 .DS_Store
