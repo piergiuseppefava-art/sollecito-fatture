@@ -150,3 +150,68 @@ contro lo schema XSD ufficiale FatturaPA 1.2.3. Stesso seed ⇒ file identici by
   clienti ditte individuali con codice fiscale personale, bonifici con causale SEPA
   strutturata (RF). Da aggiungere se le interviste mostrano che servono.
 - Le banche dei clienti e i loro ABI sono inventati; i comuni e i CAP sono reali.
+
+## Fase 3 — Importazione (completata, 2026-11-03)
+
+**Criterio "Finita quando" soddisfatto:** `uv run python -m app.importers.cli dataset --tenant
+lorvani data/synthetic/seed-42` importa tutto il dataset senza errori (40 clienti, 77 referenti,
+2.141 fatture con 2.484 rate, 45 note di credito tutte collegate, 2.049 movimenti) in ~25 s.
+Rilanciato, salta tutti i 2.190 file e lascia identico il contenuto di ogni tabella (verificato
+con un'impronta md5 delle righe, `updated_at` compreso). Il report elenca le anomalie e trova
+**tutte e sole** quelle iniettate nella Fase 2 (4 per tipo). Test: 86 passati (37 nuovi).
+Il database di sviluppo contiene ora il dataset seed-42 importato.
+
+### Fatto
+- **Configurazione** (`app/config.py`): carica e controlla `config/tenants/<slug>.yaml`
+  (P.IVA e IBAN validi, colonne obbligatorie, conti esistenti, ruoli dei referenti) e crea o
+  aggiorna il tenant; se la P.IVA nel database è diversa si ferma.
+  Nel YAML: mappature dei CSV (`imports`) e `payment_terms` (codice gestionale → termini).
+- **Lettura** (funzioni pure): FatturaPA con più documenti per file e namespace tolleranti;
+  buste `.p7m` DER o base64, anche annidate (firma non verificata: il file è già passato
+  dallo SdI); CSV generico con separatori, decimali, date e codifica da configurazione.
+- **Fatture** (`app/importers/invoices.py`): cliente cercato per P.IVA (poi codice gestionale,
+  poi codice fiscale) e creato se manca; rate dalle `DettaglioPagamento`; note di credito
+  collegate alla fattura rettificata, anche se arriva dopo (seconda passata).
+- **Scadenzario del gestionale** (`invoices_csv.py`): stesso formato comune dell'XML, stesse
+  regole. Il generatore ora produce anche `scadenzario_gestionale.csv` (latin-1, virgola,
+  date ISO; versione generatore 2): importare XML o CSV dà lo stesso stato del database.
+- **Anagrafica** (`customers.py`): clienti e referenti senza doppioni; i referenti spariti
+  dall'anagrafica vengono segnalati, non cancellati.
+- **Estratto conto** (`bank.py`): Dare/Avere → importo con segno, conto dal nome del file
+  o da `--conto`, tipo operazione salvato a parte dalla causale.
+- **Anomalie**: tabella `import_issues` (impronta univoca: reimportare non le duplica) più
+  controlli calcolati sui dati attuali nel report (`report.py`): a video per tipo e in CSV in
+  `data/reports/`. Ogni file importato lascia un evento `file_imported` con i conteggi.
+- **Comando** `app/importers/cli.py`: `tenant`, `fatture`, `anagrafica`, `estratto-conto`,
+  `dataset`, `report`.
+- Controlli di P.IVA e IBAN spostati in `app/identifiers.py` (il generatore li riusa).
+
+### Decisioni prese
+- **Rate inaffidabili** (confermato): senza `DatiPagamento` o con rate che non sommano al
+  totale → una rata pari al totale senza scadenza; scadenza fuori da [data fattura, +365 gg]
+  → rata con l'importo dell'XML ma senza scadenza. La scadenza la calcolerà la Fase 4.
+- **XSD non valido** → importato con un avviso, se i dati necessari ci sono (confermato).
+- **Rifiutati** (nulla di parziale nel database, solo l'anomalia): emittente diverso
+  dall'azienda, XML/p7m/CSV illeggibile, colonne mancanti, conto non riconosciuto.
+- **Documento già presente** (stessa chiave tipo + numero + data): saltato se uguale; se
+  diverso, anomalia e **nessuna sovrascrittura** (un documento emesso non si modifica).
+- **Clienti**: i documenti creano il cliente ma non lo modificano; l'anagrafica prevale
+  (i valori vuoti non cancellano). Un codice gestionale con P.IVA diversa non abbina: anomalia
+  (nel dubbio non si collega). Email dei referenti salvate in minuscolo.
+- **Movimenti**: `dedup_key` = hash del contenuto + numero di occorrenza tra righe identiche
+  nello stesso file; non dipende dalla riga, quindi gli estratti sovrapposti non duplicano.
+- Dipendenza aggiunta: `asn1crypto` (approvata). Excel (`openpyxl`) rimandato al pilota.
+- Colonne aggiunte oltre al piano: `bank_transactions.operation` (tipo operazione della banca,
+  utile per riconoscere RiBa e insoluti) e `invoices.related_document_number/date`
+  (riferimento come scritto nel documento, per collegare le note di credito arrivate prima).
+- Campioni `.p7m` dei test firmati con un certificato di prova usa e getta (chiave non salvata);
+  `.gitignore` li ammette solo in `tests/fixtures/`.
+
+### Cosa resta aperto
+- **Fase 4**: le 12 rate senza scadenza vanno calcolate dai termini (`payment_terms`); la
+  riduzione delle rate da parte delle note di credito (allocazioni) non è ancora fatta.
+- Le anomalie non si possono ancora segnare come risolte (servirà la dashboard, Fase 10).
+- Se la banca cambia il testo di un movimento tra due esportazioni, la `dedup_key` cambia e
+  il movimento risulterebbe doppio: da verificare con gli estratti reali del pilota.
+- Cambio legittimo di P.IVA di un cliente (fusioni): oggi richiede un intervento manuale.
+- Nessun endpoint API per caricare i file: solo comando da terminale.
