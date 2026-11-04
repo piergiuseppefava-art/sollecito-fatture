@@ -5,6 +5,7 @@ description = "Prototipo di sollecito fatture per aziende manifatturiere"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=2.4.0",
     "asn1crypto>=1.5.1",
     "holidays>=0.108",
     "lxml>=6.1.3",

@@ -173,6 +173,7 @@ reconciliation:
   refund_max_days: 120            # restituzione di un incasso entro N giorni
   llm:
     enabled: false                # livello 4: propone (mai conferma) per le causali confuse
-    model: ""
+    model: claude-opus-5-5
+    effort: low                   # compito di scelta tra poche rate: basta lo sforzo minimo
     max_calls: 50
     max_candidates: 40

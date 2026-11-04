@@ -76,6 +76,7 @@ class OperationRule:
 class LlmConfig:
     enabled: bool = False
     model: str = ""
+    effort: str = "low"  # low / medium / high / xhigh / max
     max_calls: int = 50  # chiamate massime per esecuzione
     max_candidates: int = 40  # rate aperte passate al modello
 
@@ -314,9 +315,12 @@ def _reconciliation(raw: dict) -> ReconciliationConfig:
     llm = LlmConfig(
         enabled=bool(llm_raw.get("enabled", False)),
         model=str(llm_raw.get("model", "")),
+        effort=str(llm_raw.get("effort", "low")),
         max_calls=int(llm_raw.get("max_calls", 50)),
         max_candidates=int(llm_raw.get("max_candidates", 40)),
     )
+    if llm.effort not in ("low", "medium", "high", "xhigh", "max"):
+        raise ConfigError("reconciliation.llm.effort: low, medium, high, xhigh o max")
     if llm.enabled and not llm.model:
         raise ConfigError("reconciliation.llm.model: obbligatorio se llm.enabled")
     try:
