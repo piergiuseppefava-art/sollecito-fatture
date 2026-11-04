@@ -25,6 +25,8 @@ from app.importers.invoices import handle_fatturapa, link_pending_credit_notes
 from app.importers.invoices_csv import handle_invoices_csv
 from app.models import Tenant
 from app.models.enums import SourceKind
+from app.reconciliation.engine import reconcile
+from app.reconciliation.llm import proposer_from_config
 from app.scheduling.apply import update_schedule
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,7 +70,8 @@ def import_bank(session, cfg, tenant, path: Path, account: str | None = None) ->
 
 
 def import_dataset(session: Session, cfg: TenantConfig, tenant: Tenant, folder: Path):
-    """Ordine: anagrafica, fatture XML, scadenzario del gestionale, estratti conto."""
+    """Ordine: anagrafica, fatture XML, scadenzario del gestionale, estratti conto;
+    poi scadenzario e riconciliazione."""
     results = []
     customers = folder / "anagrafica_clienti.csv"
     if customers.exists():
@@ -80,8 +83,10 @@ def import_dataset(session: Session, cfg: TenantConfig, tenant: Tenant, folder: 
     results += import_invoices(session, cfg, tenant, targets)
     for path in sorted(folder.glob("estratto_conto_*.csv")):
         results.append(import_bank(session, cfg, tenant, path))
-    # Scadenze mancanti e note di credito (idempotente: rilanciato non cambia nulla).
+    # Scadenze mancanti e note di credito, poi riconciliazione degli incassi
+    # (entrambe idempotenti: rilanciate non cambiano nulla).
     update_schedule(session, cfg, tenant)
+    reconcile(session, cfg, tenant, llm=proposer_from_config(cfg))
     session.commit()
     return results
 
