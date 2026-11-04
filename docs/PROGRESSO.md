@@ -276,3 +276,112 @@ verità. Test: 149 passati (63 nuovi). Verificato con mutazioni che i test colgo
   nei giorni prima dell'annullamento. Da rivedere se la simulazione della Fase 6 ne ha bisogno.
 - Le anomalie d'importazione sulle rate (`senza_dati_pagamento` ecc.) restano nel report anche
   dopo il calcolo della scadenza: andranno segnate come risolte dalla dashboard (Fase 10).
+
+## Fase 5 — Riconciliazione incassi (completata, 2026-11-04)
+
+**Criterio "Finita quando" soddisfatto:** sul dataset seed-42 **zero abbinamenti automatici
+sbagliati** e **98,5%** degli incassi da clienti abbinato senza intervento manuale (1.700 su
+1.726 tra bonifici e RiBa: 1.696 identici alla verità, 4 equivalenti — vedi sotto). Il resto:
+16 proposte (tutte corrette, da confermare) e 6 in coda manuale; i 4 secondi bonifici dei
+pagamenti doppi restano non abbinati, come nella verità, e la loro restituzione è collegata.
+Su 2.484 rate, 2.422 hanno il residuo identico alla verità; le 62 diverse dipendono tutte
+dalle 16 proposte e dai 6 movimenti in coda (le chiude una persona).
+Misura riproducibile: `uv run python -m synthetic.evaluate_reconciliation data/synthetic/seed-42`.
+**Robustezza su altri dataset** (generati con altri seed, nel database di test): 5 scenari
+completi (seed 1, 2, 3, 7, 99) e 20 ridotti (seed 100-119): **zero abbinamenti automatici
+sbagliati in tutti e 25**, nessun IBAN confermato per il cliente sbagliato; senza intervento
+99,2-99,5% sui completi, 91,9-99,4% sui ridotti (i valori più bassi sono più proposte, non
+errori). Una sola proposta sbagliata su 25 dataset (vedi "Cosa resta aperto").
+Test: 200 passati (51 nuovi: lettura causali, nomi, combinazioni, livelli, trappole,
+RiBa insolute, restituzioni, comandi manuali, LLM finto, dataset ridotto). Verificato con 12
+mutazioni del codice che i test colgono la rimozione di ogni regola di sicurezza (due non
+erano colte: aggiunti i test mancanti).
+
+### Fatto
+- **Migrazione:** `customer_bank_accounts` (IBAN per cliente: confermato / suggerito /
+  rifiutato, con chi e da quale movimento) e `reconciliation_results` (un esito per movimento:
+  tipo, cliente riconosciuto e come, livello, regola, motivo della coda, movimento collegato).
+  Il movimento importato resta intatto; quanto è abbinato si calcola dalle allocazioni.
+- **Configurazione** `reconciliation:` in `lorvani.yaml`: tipo di movimento dalla descrizione
+  dell'operazione, schema della causale RiBa, tolleranza (25 €, solo per proporre), soglia di
+  somiglianza dei nomi, limiti delle combinazioni, LLM. Il formato del numero fattura viene
+  da `numbering` (già presente).
+- **Motore** (`app/reconciliation/engine.py`), movimenti in ordine di data contabile e solo
+  fatture già emesse a quella data:
+  - livello 0: giroconti (IBAN di un conto dell'azienda), spese, interessi, uscite ignorati;
+    RiBa insoluta → annulla l'allocazione dell'accredito con lo stesso numero effetto e
+    scadenza (la rata si riapre); restituzione di un incasso in coda → collegata;
+  - livello 1: numeri di fattura nel formato normale + importo uguale a una sola combinazione
+    delle loro rate → confermato; una sola fattura citata, importo minore e ordinante
+    riconosciuto come quel cliente → acconto confermato (decisione A);
+  - livello 2: nessun numero, cliente certo, importo uguale a una sola combinazione plausibile
+    (una rata, le rate con la stessa scadenza, le più vecchie in ordine, le fatture del mese
+    citato) → confermato;
+  - livello 3 (proposte): numero scritto in un altro formato, nome simile (`rapidfuzz`),
+    importo poco minore di una rata (spese trattenute), acconto da un ordinante diverso;
+  - livello 4: LLM (spento), livello 5: coda con il motivo.
+- **Comandi** `app.reconciliation.cli`: `esegui`, `coda`, `conferma`, `rifiuta`, `abbina`,
+  `ignora`, `annulla`, `iban`. Le decisioni di una persona non vengono riproposte dal motore
+  e lasciano un evento con l'autore; confermare o abbinare a mano insegna l'IBAN.
+  `dataset` dell'importazione esegue anche la riconciliazione.
+- **Valutazione** `synthetic/evaluate_reconciliation.py` (l'applicazione non legge mai la
+  verità): esito per movimento, per caso difficile e per regola; residuo di ogni rata contro
+  `rate_al_riferimento.csv`; ogni IBAN imparato contro il vero titolare.
+
+### Decisioni prese
+- **A (confermata):** acconto con numero di fattura confermato se l'ordinante è riconosciuto
+  come il cliente della fattura; dalla rata più vecchia o da quella dichiarata ("rata 2").
+- **B (confermata):** pagatore del gruppo con numero e importo esatti → confermato; IBAN solo
+  suggerito. In più: IBAN confermato in automatico **solo con nome identico** al cliente,
+  forma societaria compresa. Un nome senza forma societaria può essere troncato dalla banca:
+  nel dataset "COLOMBO IMPIANTISTICA LOMBARDA" è la holding del gruppo, non il cliente.
+- **C (confermata):** nessun abbuono. Le spese trattenute lasciano un residuo di pochi euro;
+  l'esito registra la `differenza` per la soglia della Fase 6.
+- **D (confermata):** LLM spento per default; `claude-opus-5-5`, effort `low`, output JSON a
+  schema, fallback lato server in caso di rifiuto; sceglie solo id di rate tra quelle passate,
+  confidenza massima 0,9, importi distribuiti dal codice; causale e ordinante passati come dati.
+- **Niente ricerca su qualunque sottoinsieme delle rate di un cliente** (scostamento dalla
+  guida): con 30 rate aperte un importo qualsiasi coincide al centesimo con un sottoinsieme
+  sbagliato con buona probabilità. Si cercano solo combinazioni plausibili; la ricerca libera
+  resta sulle rate delle fatture citate (fino a 16, oltre: rate più vecchie per fattura).
+- **Unicità:** si conferma solo se la combinazione è unica; rate di pari importo della stessa
+  fattura sono equivalenti → la più vecchia (art. 1193 c.c.: in mancanza di dichiarazione il
+  pagamento va al debito scaduto, poi al più antico).
+- **"Equivalenti" nella misura:** 4 acconti di un cliente cronico sono imputati dal sistema
+  alla rata più vecchia, il generatore li aveva messi su una rata successiva della stessa
+  fattura. Residuo della fattura identico; contati a parte, non come corretti.
+- **Protezioni in più:** una rata con un abbinamento proposto non si conferma con un altro
+  movimento; se la causale cita (in altro formato) una fattura diversa da quella trovata per
+  importo, diventa proposta; IBAN legato a più clienti non basta a riconoscere il cliente;
+  IBAN e nome in conflitto → cliente sconosciuto.
+- **Idempotenza:** si elaborano i movimenti nuovi e quelli in coda decisi dal sistema; i
+  movimenti in coda si riprovano nella stessa esecuzione finché qualcosa cambia, così una
+  seconda esecuzione non cambia nulla.
+- **Eventi** con identificativi, regola e importi, senza causale né nomi (dati personali).
+
+### Cosa resta aperto
+- **Metriche su dati sintetici:** il dataset l'abbiamo generato noi, conoscendo i casi
+  difficili; le percentuali sui dati reali saranno più basse (causali e gestionali diversi).
+  Vanno rimisurate sul pilota, con un campione verificato a mano.
+- **Causale troncata a 140 caratteri** (limite SEPA): 2 bonifici cumulativi di Locatelli citano
+  solo le prime fatture; vanno in coda con il motivo, e a cascata altri 2 dello stesso cliente.
+  Potrebbe aiutare l'LLM o un abbinamento manuale assistito.
+- **LLM mai provato con l'API vera** (manca la chiave): provato solo con un client finto.
+  Prima di accenderlo: chiave in `.env`, prova su un campione, costi; sui dati reali va
+  previsto nel DPA l'invio delle causali.
+- **Ordine di importazione:** un estratto conto più vecchio importato dopo uno più recente
+  verrebbe abbinato contro i residui attuali. Da gestire se il pilota lo richiede.
+- **Le proposte bloccano il sollecito** delle rate interessate finché una persona decide
+  (`coda`); senza dashboard (Fase 10) si usano i comandi.
+- Le regole del tipo di operazione e lo schema RiBa sono quelli delle banche finte: vanno
+  adattati agli estratti reali del pilota.
+- **Proposta "spese trattenute" che sbaglia per coincidenza** (1 caso su 25 dataset, seed 111
+  ridotto): un acconto senza causale differiva di 14,28 € dal residuo di un'altra fattura dello
+  stesso cliente ed è stato proposto lì. È una proposta con il motivo esplicito, non una
+  conferma. Se sui dati reali succede spesso: limitare la regola ai bonifici dall'estero
+  (dove le spese trattenute esistono davvero) o ridurre la tolleranza.
+- **Prima di pubblicare il prototipo (es. LinkedIn):** alcuni nomi e codici dei dati sintetici
+  coincidono con realtà esistenti ("Credito Padano" è una BCC di Cremona; l'ABI 05387 usato per
+  una banca dei clienti è di BPER Banca); P.IVA e IBAN hanno cifre di controllo valide e
+  possono coincidere per caso con soggetti reali. Da sostituire con nomi e codici chiaramente
+  di fantasia prima di mostrare schermate o rendere pubblico il repository.

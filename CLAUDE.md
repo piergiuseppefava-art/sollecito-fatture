@@ -53,4 +53,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (anche `tenant`, `fatture`, `anagrafica`, `estratto-conto [--conto KEY]`, `report [--csv ...]`)
 - Scadenzario: `uv run python -m app.scheduling.cli aggiorna --tenant lorvani`
   · `... scadenzario --tenant lorvani --al 2026-10-31 [--csv cartella]`
+- Riconciliazione: `uv run python -m app.reconciliation.cli esegui --tenant lorvani`
+  · `coda` (proposte e coda manuale) · `conferma|rifiuta|abbina|ignora|annulla MOVIMENTO`
+  · `iban [ID --conferma|--rifiuta]` · misura sulla verità:
+  `uv run python -m synthetic.evaluate_reconciliation data/synthetic/seed-42`
 - (da compilare: dashboard)

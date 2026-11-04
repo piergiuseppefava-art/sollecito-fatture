@@ -118,7 +118,7 @@ class Decision:
 
 @dataclass
 class RunResult:
-    processed: int = 0
+    processed: int = 0  # movimenti esaminati (nuovi o in coda)
     unchanged: int = 0
     by_outcome: dict[str, int] = field(default_factory=dict)
     by_rule: dict[str, int] = field(default_factory=dict)
@@ -173,6 +173,7 @@ class Reconciler:
         ]
         # Stesso giorno: prima gli insoluti (riaprono le rate), poi gli incassi, poi le uscite.
         pending.sort(key=lambda t: (t.booking_date, self._priority(t), t.id))
+        self.result.processed = len(pending)
         for tx in pending:
             results[tx.id] = self.apply(tx, self.decide(tx), results.get(tx.id))
         # I movimenti rimasti in coda si riprovano finché qualcosa cambia (un abbinamento
@@ -771,7 +772,6 @@ class Reconciler:
     def apply(
         self, tx: BankTransaction, d: Decision, existing: ReconciliationResult | None
     ) -> ReconciliationResult:
-        self.result.processed += 1
         if existing is not None and self._key(existing) == d.key():
             self.result.unchanged += 1
             return existing
