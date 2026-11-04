@@ -8,6 +8,7 @@ from app.models.events import Event
 from app.models.imports import ImportIssue
 from app.models.invoices import Installment, Invoice
 from app.models.messages import Message
+from app.models.reconciliation import CustomerBankAccount, ReconciliationResult
 from app.models.tenants import SourceFile, Tenant
 from app.models.views import installment_balance
 
@@ -17,6 +18,7 @@ __all__ = [
     "Base",
     "Contact",
     "Customer",
+    "CustomerBankAccount",
     "DunningCase",
     "Event",
     "Hold",
@@ -25,6 +27,7 @@ __all__ = [
     "Invoice",
     "Message",
     "Promise",
+    "ReconciliationResult",
     "SourceFile",
     "Tenant",
     "installment_balance",

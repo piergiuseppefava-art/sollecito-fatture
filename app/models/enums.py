@@ -103,3 +103,32 @@ class MessageStatus(StrEnum):
 class ActorType(StrEnum):
     SYSTEM = "system"
     USER = "user"
+
+
+class TransactionCategory(StrEnum):
+    """Tipo di movimento bancario, deciso dalla riconciliazione (Fase 5)."""
+
+    CUSTOMER_PAYMENT = "customer_payment"  # accredito che può pagare rate (bonifico)
+    RIBA_CREDIT = "riba_credit"  # accredito di un effetto RiBa
+    RIBA_RETURN = "riba_return"  # addebito di una RiBa insoluta
+    INTERNAL_TRANSFER = "internal_transfer"  # giroconto tra conti dell'azienda
+    REFUND = "refund"  # restituzione di un incasso (es. pagamento doppio)
+    BANK_FEE = "bank_fee"  # commissioni, competenze
+    OTHER_INCOME = "other_income"  # accredito che non paga fatture (interessi...)
+    OUTGOING = "outgoing"  # altro addebito (fornitori, stipendi, imposte)
+
+
+class ReconciliationOutcome(StrEnum):
+    MATCHED = "matched"  # abbinato a rate con allocazioni confermate
+    PROPOSED = "proposed"  # abbinamento proposto, in attesa di conferma
+    QUEUED = "queued"  # coda manuale
+    IGNORED = "ignored"  # non riguarda le fatture (giroconto, uscita, spese...)
+    REVERSED = "reversed"  # accredito RiBa stornato da un insoluto
+    REFUNDED = "refunded"  # incasso restituito al cliente
+    LINKED = "linked"  # addebito collegato a un incasso (insoluto, restituzione)
+
+
+class BankAccountStatus(StrEnum):
+    CONFIRMED = "confirmed"  # usato per riconoscere il cliente
+    SUGGESTED = "suggested"  # da confermare (es. pagatore del gruppo): non usato
+    REJECTED = "rejected"  # una persona ha detto che non è del cliente

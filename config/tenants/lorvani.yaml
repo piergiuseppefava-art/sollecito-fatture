@@ -148,3 +148,31 @@ scheduling:
   default_terms: null            # termini per i clienti senza codice (vuoto = non calcolare)
   excluded_months: []            # es. [8, 12]: scadenze di agosto e dicembre slittano
   excluded_shift_day: 10         # ... al 10 del mese successivo
+
+# --- Riconciliazione incassi (Fase 5) -------------------------------------------------
+reconciliation:
+  # Tipo di movimento dalla "Descrizione operazione" della banca (vince la prima regola che
+  # corrisponde, senza distinguere maiuscole e minuscole). I movimenti verso o da un conto
+  # dell'azienda sono sempre giroconti. Gli altri accrediti sono trattati come incassi da
+  # clienti; gli altri addebiti come uscite (ignorati, salvo le restituzioni di un incasso).
+  operation_categories:
+    - {match: "INSOLUTO EFFETTO", category: riba_return}
+    - {match: "ACCREDITO EFFETTO", category: riba_credit}
+    - {match: "COMMISSIONI", category: bank_fee}
+    - {match: "COMPETENZE", category: bank_fee}
+    - {match: "INTERESSI CREDITORI", category: other_income}
+    - {match: "GIROCONTO", category: internal_transfer}
+  # Causale delle RiBa (accredito e insoluto): numero effetto e scadenza.
+  riba_effect_pattern: 'EFF\. N\. (?P<effect>\d+) SCAD\. (?P<due>\d{2}/\d{2}/\d{4})'
+  # Differenza massima per PROPORRE (mai confermare) un abbinamento con importo minore
+  # del dovuto, es. spese trattenute dalla banca estera.
+  amount_tolerance: "25.00"
+  name_similarity: 90             # somiglianza dei nomi (0-100) per proporre un cliente
+  truncated_name_min_length: 20   # nome dell'ordinante troncato dalla banca
+  max_combination_items: 16       # rate considerate nelle combinazioni libere
+  refund_max_days: 120            # restituzione di un incasso entro N giorni
+  llm:
+    enabled: false                # livello 4: propone (mai conferma) per le causali confuse
+    model: ""
+    max_calls: 50
+    max_candidates: 40

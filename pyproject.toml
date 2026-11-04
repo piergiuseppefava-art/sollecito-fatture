@@ -11,6 +11,7 @@ dependencies = [
     "psycopg[binary]>=3.3.6",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.3",
+    "rapidfuzz>=3.14.6",
     "sqlalchemy>=2.0",
 ]
 
