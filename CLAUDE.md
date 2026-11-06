@@ -62,6 +62,10 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · `sblocca BLOCCO` · `simula --dal ... --al ... [--commit]` · misura sulla verità (simula
   l'anno e annulla tutto): `uv run python -m synthetic.evaluate_dunning data/synthetic/seed-42`
   (`--importa --test-db` per un altro dataset nel database di test)
+- Testi: `uv run python -m app.messaging.cli genera --tenant lorvani` · `mostra AZIONE [--html]`
+  · modelli in `config/templates/<lingua>.yaml` (sostituibili in `config/tenants/<slug>/templates/`)
+  · revisione di un anno simulato (annulla tutto, campione in `data/reports/messaggi/`):
+  `uv run python -m synthetic.review_messages data/synthetic/seed-42`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
   `tests/test_migrations.py` sul database di test
 - (da compilare: dashboard)

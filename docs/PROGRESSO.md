@@ -489,3 +489,95 @@ volta) che i test colgono ognuna; i giorni d'invio non erano colti, aggiunto il 
 - **Incidente del 2026-11-05:** un `alembic downgrade` lanciato per errore sul database
   principale ha tolto due migrazioni; ricostruito da seed-42 (stessi numeri: 1.930 allocazioni
   confermate, 16 proposte, 20 annullate). In `CLAUDE.md` la regola di non farlo più.
+
+## Fase 7 — Generazione dei testi (in revisione, 2026-11-06)
+
+**Criterio "Finita quando":** la parte automatica è soddisfatta; manca la tua lettura del
+campione (tono adatto al livello). Facendo lavorare il motore sull'anno di seed-42 e
+componendo il messaggio di ogni azione: **521 messaggi, zero errori nel controllo dei dati**
+(ogni importo e ogni data nel testo sono tra quelli calcolati dal codice; fatture, totale e
+IBAN ci sono tutti): 296 preavvisi (240 in italiano, 56 in inglese), 105 primi solleciti,
+25 secondi, 18 messe in mora, 77 ringraziamenti; 20 telefonate e 8 recuperi legali hanno
+una scheda.
+**Robustezza** (altri dataset, database di test): seed 1, 7, 99 e ridotti 100 e 105, da 67
+a 561 messaggi ciascuno, **zero errori nel controllo dei dati**; qui compaiono anche
+solleciti, messe in mora e ringraziamenti in inglese (14 cortesi, 10 fermi, 5 messe in
+mora, 7 ringraziamenti). Messaggi senza destinatario: solo clienti senza alcuna email o
+esteri senza PEC, già segnalati dal motore (`manca_email`, `manca_pec`) e quindi da
+approvare.
+Campione da leggere: `uv run python -m synthetic.review_messages data/synthetic/seed-42`
+→ `data/reports/messaggi/` (39 file: due per modello, lingua e tipo di cliente, più schede).
+Test: 266 passati (30 nuovi). Verificato con 20 mutazioni (una regola tolta alla volta) che
+i test colgono ognuna; il controllo dei dati dentro il compositore non era colto, aggiunto
+il test con un modello aziendale che scrive una data e un importo a mano.
+
+### Fatto
+- **Modelli** in `config/templates/it.yaml` e `en.yaml` (sostituibili per azienda in
+  `config/tenants/<slug>/templates/`): preavviso, cortese, fermo, messa in mora, conferma
+  della promessa, ringraziamento. Formati di importi e date, intestazioni della tabella,
+  causale suggerita, firma, note su pagamento parziale e promessa mancata, parole vietate
+  nell'apertura: tutto per lingua. Segnaposti con `string.Template` (nessuna dipendenza).
+- **Configurazione** `messaging:` in `lorvani.yaml`: mittente, risposta
+  `{ref}@risposte...` (pratica-<id> o cliente-<id>, per la Fase 8), conto per il pagamento,
+  lingue per paese ed eccezioni per cliente, commerciale in copia dal secondo sollecito,
+  soglie dello storico del cliente, LLM dell'apertura (spento).
+- **Compositore** (`app/messaging/compose.py`): dall'azione al messaggio in bozza
+  (`messages`, stato `draft`) collegato all'azione: oggetto, apertura, tabella testo e
+  HTML con i residui e i ritardi fissati dal motore, totale, dati per il bonifico, chiusura,
+  firma; destinatari (amministrazione, altrimenti l'unico referente; PEC per la messa in
+  mora); fatture da allegare (numero e file d'origine) in `messages.attachments`; come è
+  stato composto in `messages.generation`. Prima di salvare rilegge il testo
+  (`app/messaging/checks.py`): se un dato non torna il messaggio non viene salvato.
+- **Apertura** (`app/ai/opening.py`): frase fissa scelta dallo storico del cliente
+  (buon pagatore / ritardi occasionali / frequenti: solleciti ricevuti negli ultimi 12 mesi),
+  oppure scritta da Claude se attivo. Il modello riceve solo categorie (livello, tono,
+  lingua, tipo di cliente, pagamento parziale, promessa mancata): niente nomi, importi,
+  date. Controlli: niente cifre, mesi o giorni, indirizzi, parole legali o minacce dove non
+  previste, lunghezza. Una seconda possibilità, poi la frase fissa. Una chiamata per
+  combinazione di categorie (cache). La messa in mora non passa mai dall'LLM.
+- **Avvisi** (nuovo tipo di azione `notice`): ringraziamento quando si chiude pagata una
+  pratica con almeno un sollecito inviato; conferma quando una persona registra una
+  promessa (`promessa` del comando dei solleciti), con data e importo.
+- **Attività**: scheda per chi telefona o segue il recupero (contatti, fatture, storico
+  fino a quel giorno, promesse), `mostra AZIONE`.
+- **Ciclo di vita:** un'azione superata o scartata scarta anche il messaggio in bozza.
+- **Comandi** `app.messaging.cli`: `genera` (azioni in attesa o approvate senza messaggio:
+  serve anche come anteprima per l'approvazione), `mostra`.
+- **Migrazione:** `messages.attachments`, `messages.generation`; tipo di azione `notice`.
+
+### Decisioni prese
+- **Senza chiave dell'API** (confermato): LLM spento, provato solo con un client finto
+  (risposta buona, risposta con cifre e "istruzioni", risposta legale, nessuna risposta).
+- **Allegati PDF rimandati alla Fase 8** (confermato): ora il messaggio dice quali fatture
+  allegare e da quale file XML.
+- **Ringraziamento e conferma della promessa creati dal motore** (confermato).
+- **Testo neutro sul numero di fatture** ("quanto indicato qui sotto"): le frasi fisse
+  dicevano "alcune fatture" anche per una sola fattura.
+- **Causale nei modelli, per lingua** ("Saldo fatture …" / "Invoices …"); oltre 140
+  caratteri (limite SEPA) diventa "Saldo fatture cliente C0017": una causale troncata dalla
+  banca è proprio uno dei casi che finiscono in coda nella riconciliazione.
+- **Paragrafi su una riga** nei modelli: l'a capo lo fa il programma di posta (con i nomi
+  lunghi le righe spezzate a mano uscivano frastagliate).
+- **Senza referente amministrativo** si scrive all'unico contatto con email (spesso
+  l'ufficio acquisti), invece di non scrivere affatto.
+- **Messa in mora**: testo fisso con l'intestazione "BOZZA — modello da far validare a un
+  avvocato", termine di 15 giorni nel modello, interessi D.Lgs. 231/2002 esclusi
+  (`late_interest: false`, non implementato).
+- **"=parola"** nelle parole vietate: vieta la parola intera ("court" ma non "courtesy",
+  falso positivo trovato dai test).
+
+### Cosa resta aperto
+- **Lettura del campione** (`data/reports/messaggi/`): il tono va giudicato da una persona.
+- **Inglese poco esercitato su seed-42:** i due clienti esteri sono puntuali e ricevono
+  solo preavvisi; solleciti e messa in mora in inglese sono coperti dai test, non dal
+  dataset.
+- **LLM mai provato con l'API vera:** prima di accenderlo, chiave in `.env`, prova sul
+  campione, confronto con le frasi fisse; nel DPA va previsto l'invio delle categorie
+  (nessun dato personale).
+- **Messa in mora:** il modello va fatto validare da un avvocato prima di usarlo davvero.
+- **Allegati PDF e invio:** Fase 8 (che deve anche ricontrollare il residuo prima di
+  inviare, vedi Fase 6).
+- **Messa in mora ai clienti esteri:** non hanno PEC; il motore la segnala (`manca_pec`) e
+  serve un altro canale (raccomandata o email), da decidere con l'azienda.
+- **Lingue:** solo italiano e inglese; un cliente tedesco riceve l'inglese (eccezione per
+  cliente in `customer_languages`).
