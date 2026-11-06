@@ -177,3 +177,52 @@ reconciliation:
     effort: low                   # compito di scelta tra poche rate: basta lo sforzo minimo
     max_calls: 50
     max_candidates: 40
+
+# --- Solleciti: motore di escalation (Fase 6) ----------------------------------------
+dunning:
+  # Il primo livello scatta N giorni dopo la scadenza utile (primo giorno lavorativo).
+  # 10 e non 7: nel dataset i bonifici dei clienti puntuali arrivano fino a 7 giorni dopo
+  # (weekend, Pasquetta) e l'estratto conto si vede il giorno dopo.
+  escalation:
+    - level: sollecito_1
+      days_from_due: 10
+      channel: email
+      template: cortese
+      requires_approval: true
+    - level: sollecito_2
+      days_after_previous: 15
+      channel: email
+      template: fermo
+      requires_approval: true
+    - level: telefonata
+      days_after_previous: 10
+      action: create_task
+      assign_to: amministrazione
+    - level: messa_in_mora
+      days_after_previous: 15
+      channel: pec
+      template: messa_in_mora
+      requires_approval: true
+    - level: recupero_legale
+      days_after_previous: 30
+      action: create_task
+      assign_to: amministrazione
+      requires_approval: true
+  # Preavviso solo per i bonifici (le RiBa le incassa la banca) e a chi non ha pratiche aperte.
+  reminder:
+    enabled: true
+    days_before_due: 5
+    methods: [MP05]
+    channel: email
+    template: preavviso
+    requires_approval: false
+  min_amount_eur: "50.00"          # sotto questo scaduto non si sollecita
+  # Rate con un residuo sotto questa cifra non si sollecitano: sono spese bancarie
+  # trattenute (come la tolleranza della riconciliazione). Il residuo resta nello scadenzario.
+  min_installment_residual_eur: "25.00"
+  send_days: [mon, tue, wed, thu]
+  quiet_periods: ["08-08/08-25", "12-23/01-06"]
+  skip_holidays: true              # festivi nazionali (più il patrono se configurato)
+  bank_data_lag_days: 1            # l'estratto conto di oggi si vede domani
+  partial_payment: repeat_level    # pagamento parziale: ripete il livello una volta
+  discard_retry_days: 7            # azione scartata: riproposta non prima di 7 giorni

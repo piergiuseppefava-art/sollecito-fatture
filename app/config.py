@@ -95,6 +95,70 @@ class ReconciliationConfig:
     llm: LlmConfig = field(default_factory=LlmConfig)
 
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+@dataclass(frozen=True)
+class EscalationLevel:
+    """Un passo della scala dei solleciti (config `dunning.escalation`)."""
+
+    level: str
+    kind: str  # ActionKind: message o task
+    days_from_due: int | None = None  # solo il primo livello: giorni dalla scadenza utile
+    days_after_previous: int | None = None  # livelli successivi: giorni dall'azione precedente
+    channel: str | None = None  # email / pec (messaggi)
+    template: str | None = None
+    assign_to: str | None = None  # attività: a chi va
+    requires_approval: bool = True
+
+
+@dataclass(frozen=True)
+class ReminderConfig:
+    """Preavviso prima della scadenza (facoltativo)."""
+
+    enabled: bool = False
+    days_before_due: int = 5
+    methods: tuple[str, ...] = ()  # modalità di pagamento (MP05...); vuoto = tutte
+    channel: str = "email"
+    template: str = "preavviso"
+    requires_approval: bool = False
+
+
+@dataclass(frozen=True)
+class DunningConfig:
+    escalation: tuple[EscalationLevel, ...] = ()
+    reminder: ReminderConfig = field(default_factory=ReminderConfig)
+    min_amount: Decimal = Decimal("50.00")
+    # Residuo di una rata sotto cui non si sollecita: spese bancarie trattenute dal cliente
+    # (decisione C della Fase 5: nessun abbuono, ma pochi euro non si inseguono).
+    min_installment_residual: Decimal = Decimal("0.01")
+    send_days: frozenset[int] = frozenset(range(5))  # 0 = lunedì
+    quiet_periods: tuple[tuple[int, int, int, int], ...] = ()  # (mese, giorno) da - a
+    skip_holidays: bool = True
+    # Giorni tra la data contabile di un incasso e il giorno in cui il motore lo vede.
+    bank_data_lag_days: int = 1
+    # Pagamento parziale dall'ultima azione: repeat_level = ripete il livello (una volta).
+    partial_payment: str = "repeat_level"
+    discard_retry_days: int = 7  # azione scartata: non riproposta prima di N giorni
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.escalation)
+
+    @property
+    def grace_days(self) -> int:
+        """Ritardo dalla scadenza utile oltre il quale una rata è sollecitabile."""
+        return self.escalation[0].days_from_due if self.escalation else 0
+
+    def in_quiet_period(self, d) -> bool:
+        md = (d.month, d.day)
+        for m1, d1, m2, d2 in self.quiet_periods:
+            start, end = (m1, d1), (m2, d2)
+            if (start <= md <= end) if start <= end else (md >= start or md <= end):
+                return True
+        return False
+
+
 @dataclass(frozen=True)
 class TenantConfig:
     slug: str
@@ -117,6 +181,7 @@ class TenantConfig:
     invoice_numbering: str = "{n}/{year}"
     credit_note_numbering: str | None = None
     reconciliation: ReconciliationConfig = field(default_factory=ReconciliationConfig)
+    dunning: DunningConfig = field(default_factory=DunningConfig)
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
 
     def terms_rule(self, code: str, excluded_months: list[int] | None = None) -> TermsRule:
@@ -291,6 +356,7 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         invoice_numbering=invoice_numbering,
         credit_note_numbering=credit_note_numbering,
         reconciliation=_reconciliation(data.get("reconciliation") or {}),
+        dunning=_dunning(data.get("dunning") or {}),
         raw=data,
     )
 
@@ -341,6 +407,113 @@ def _reconciliation(raw: dict) -> ReconciliationConfig:
         max_combination_items=int(raw.get("max_combination_items", 16)),
         refund_max_days=int(raw.get("refund_max_days", 120)),
         llm=llm,
+    )
+
+
+def _decimal(value: Any, where: str) -> Decimal:
+    try:
+        return Decimal(str(value))
+    except InvalidOperation as exc:
+        raise ConfigError(f"{where} non valido: {value!r}") from exc
+
+
+def _quiet_period(value: Any, where: str) -> tuple[int, int, int, int]:
+    m = re.fullmatch(r"(\d{2})-(\d{2})/(\d{2})-(\d{2})", str(value))
+    if not m:
+        raise ConfigError(f"{where}: formato MM-GG/MM-GG, es. 08-08/08-25")
+    m1, d1, m2, d2 = (int(x) for x in m.groups())
+    for month, day in ((m1, d1), (m2, d2)):
+        if not (1 <= month <= 12 and 1 <= day <= 31):
+            raise ConfigError(f"{where}: data non valida")
+    return m1, d1, m2, d2
+
+
+def _dunning(raw: dict) -> DunningConfig:
+    levels: list[EscalationLevel] = []
+    for i, e in enumerate(raw.get("escalation") or []):
+        where = f"dunning.escalation[{i}]"
+        if not isinstance(e, dict) or not e.get("level"):
+            raise ConfigError(f"{where}: serve 'level'")
+        name = str(e["level"])
+        if name in {lv.level for lv in levels} or name == "preavviso":
+            raise ConfigError(f"{where}.level: nome ripetuto o riservato ({name})")
+        action = e.get("action")
+        if action not in (None, "create_task"):
+            raise ConfigError(f"{where}.action: solo create_task")
+        kind = "task" if action == "create_task" else "message"
+        channel = e.get("channel")
+        if kind == "message":
+            if channel not in ("email", "pec"):
+                raise ConfigError(f"{where}.channel: email o pec")
+            if not e.get("template"):
+                raise ConfigError(f"{where}.template: obbligatorio per un messaggio")
+        elif not e.get("assign_to"):
+            raise ConfigError(f"{where}.assign_to: obbligatorio per un'attività")
+        first = not levels
+        key = "days_from_due" if first else "days_after_previous"
+        other = "days_after_previous" if first else "days_from_due"
+        if key not in e or other in e:
+            raise ConfigError(
+                f"{where}: il primo livello usa days_from_due, i successivi days_after_previous"
+            )
+        days = int(e[key])
+        if days < 1:
+            raise ConfigError(f"{where}.{key}: almeno 1 giorno")
+        levels.append(
+            EscalationLevel(
+                level=name,
+                kind=kind,
+                days_from_due=days if first else None,
+                days_after_previous=None if first else days,
+                channel=channel if kind == "message" else None,
+                template=e.get("template") if kind == "message" else None,
+                assign_to=e.get("assign_to") if kind == "task" else None,
+                requires_approval=bool(e.get("requires_approval", True)),
+            )
+        )
+    rem_raw = raw.get("reminder") or {}
+    reminder = ReminderConfig(
+        enabled=bool(rem_raw.get("enabled", False)),
+        days_before_due=int(rem_raw.get("days_before_due", 5)),
+        methods=tuple(str(m) for m in rem_raw.get("methods") or ()),
+        channel=str(rem_raw.get("channel", "email")),
+        template=str(rem_raw.get("template", "preavviso")),
+        requires_approval=bool(rem_raw.get("requires_approval", False)),
+    )
+    if reminder.channel not in ("email", "pec") or reminder.days_before_due < 1:
+        raise ConfigError("dunning.reminder: channel email o pec, days_before_due almeno 1")
+    days = raw.get("send_days", list(WEEKDAYS[:5]))
+    if not days or any(d not in WEEKDAYS for d in days):
+        raise ConfigError(f"dunning.send_days: valori ammessi {', '.join(WEEKDAYS)}")
+    min_amount = _decimal(raw.get("min_amount_eur", "50.00"), "dunning.min_amount_eur")
+    if min_amount < 0:
+        raise ConfigError("dunning.min_amount_eur negativo")
+    min_residual = _decimal(
+        raw.get("min_installment_residual_eur", "0.01"), "dunning.min_installment_residual_eur"
+    )
+    if min_residual <= 0:
+        raise ConfigError("dunning.min_installment_residual_eur: maggiore di zero")
+    partial = str(raw.get("partial_payment", "repeat_level"))
+    if partial not in ("repeat_level", "advance"):
+        raise ConfigError("dunning.partial_payment: repeat_level o advance")
+    lag = int(raw.get("bank_data_lag_days", 1))
+    retry = int(raw.get("discard_retry_days", 7))
+    if lag < 0 or retry < 1:
+        raise ConfigError("dunning: bank_data_lag_days >= 0, discard_retry_days >= 1")
+    return DunningConfig(
+        escalation=tuple(levels),
+        reminder=reminder,
+        min_amount=min_amount,
+        min_installment_residual=min_residual,
+        send_days=frozenset(WEEKDAYS.index(d) for d in days),
+        quiet_periods=tuple(
+            _quiet_period(q, f"dunning.quiet_periods[{i}]")
+            for i, q in enumerate(raw.get("quiet_periods") or [])
+        ),
+        skip_holidays=bool(raw.get("skip_holidays", True)),
+        bank_data_lag_days=lag,
+        partial_payment=partial,
+        discard_retry_days=retry,
     )
 
 
