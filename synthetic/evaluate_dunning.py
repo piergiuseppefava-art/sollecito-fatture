@@ -125,6 +125,7 @@ class Evaluation:
     sequence_errors: list[str] = field(default_factory=list)
     max_level_by_profile: dict[str, Counter] = field(default_factory=lambda: defaultdict(Counter))
     decisions: Counter = field(default_factory=Counter)
+    notices: Counter = field(default_factory=Counter)  # avvisi per tipo
 
 
 def evaluate(
@@ -195,6 +196,11 @@ def evaluate(
         ev.by_month[a.planned_on.strftime("%Y-%m")][a.level] += 1
         ev.by_profile[profile][a.level] += 1
         ev.issues.update(a.issues)
+        if a.kind == ActionKind.NOTICE:
+            # Avvisi (ringraziamento, conferma): nascono da un evento, non sono solleciti;
+            # l'invio rispetterà il calendario (Fase 8).
+            ev.notices[a.level] += 1
+            continue
         if a.kind != ActionKind.REMINDER:
             ev.customers_by_profile[profile].add(code)
             ev.max_level_by_profile[profile][code] = max(
@@ -265,6 +271,8 @@ def print_evaluation(ev: Evaluation, cfg: TenantConfig, details: bool) -> None:
         + ", ".join(f"{k} {v}" for k, v in sorted(ev.cases_closed.items()))
         + f"), aperte alla fine {ev.cases_open}"
     )
+    if ev.notices:
+        print("Avvisi: " + ", ".join(f"{k} {v}" for k, v in sorted(ev.notices.items())))
     if ev.issues:
         print("Azioni con problemi: " + ", ".join(f"{k} {v}" for k, v in ev.issues.items()))
     print("\nPer mese:")

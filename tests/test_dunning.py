@@ -475,10 +475,11 @@ def test_simulazione_sul_dataset_ridotto(session, cfg, tenant, small_dataset):
     assert ev.sequence_errors == []
     assert ev.punctual_without_cases == []
     assert sum(v for k, v in ev.actions.items() if k != "preavviso") > 0
-    # Ogni azione non superata ha le sue rate, con residui positivi.
+    # Ogni azione ha le sue rate, tranne il ringraziamento (le prende dall'ultimo sollecito).
     assert session.scalar(
         select(func.count()).select_from(DunningAction).where(
-            ~DunningAction.id.in_(select(DunningActionItem.action_id))
+            DunningAction.kind != "notice",
+            ~DunningAction.id.in_(select(DunningActionItem.action_id)),
         )
     ) == 0  # fmt: skip
     assert session.scalar(select(func.count()).select_from(Installment)) > 0
