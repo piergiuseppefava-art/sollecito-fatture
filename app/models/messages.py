@@ -53,3 +53,7 @@ class Message(TenantScoped, Base):
     classification: Mapped[str | None] = mapped_column(String(40))
     classification_confidence: Mapped[Decimal | None] = mapped_column(Confidence)
     classification_data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Uscita: fatture da allegare (numero e file d'origine), generate in Fase 8.
+    attachments: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    # Uscita: come è stato composto (modello, lingua, apertura da LLM o fissa, controlli).
+    generation: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

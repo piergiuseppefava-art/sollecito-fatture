@@ -85,6 +85,7 @@ class ActionKind(StrEnum):
     REMINDER = "reminder"  # preavviso prima della scadenza, fuori da una pratica
     MESSAGE = "message"  # sollecito via email o PEC
     TASK = "task"  # attività per una persona (es. telefonata)
+    NOTICE = "notice"  # avviso al cliente: ringraziamento, conferma della promessa
 
 
 class ActionStatus(StrEnum):

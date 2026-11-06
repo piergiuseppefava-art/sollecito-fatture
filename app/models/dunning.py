@@ -141,8 +141,11 @@ class DunningAction(TenantScoped, Base):
             name="message_has_channel",
         ),
         CheckConstraint("kind <> 'task' OR assign_to IS NOT NULL", name="task_has_assignee"),
+        # Preavviso: mai in una pratica. Sollecito e attività: sempre. Avviso: con o senza.
+        CheckConstraint("kind <> 'reminder' OR dunning_case_id IS NULL", name="reminder_no_case"),
         CheckConstraint(
-            "(kind = 'reminder') = (dunning_case_id IS NULL)", name="case_unless_reminder"
+            "kind NOT IN ('message', 'task') OR dunning_case_id IS NOT NULL",
+            name="dunning_in_case",
         ),
         CheckConstraint("total > 0", name="total_positive"),
         CheckConstraint(
