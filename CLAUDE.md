@@ -14,6 +14,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - lxml per XML FatturaPA, rapidfuzz per abbinamenti approssimati, holidays per i festivi italiani
 - API di Claude per classificazione e generazione testi (output JSON)
 - Streamlit per la dashboard, Mailpit per le email in sviluppo, pytest per i test
+- uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
 - Struttura cartelle: vedi sezione "Stack e struttura del progetto" in `docs/GUIDA.md`
 
 ## Regole di lavoro
@@ -66,6 +67,12 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · modelli in `config/templates/<lingua>.yaml` (sostituibili in `config/tenants/<slug>/templates/`)
   · revisione di un anno simulato (annulla tutto, campione in `data/reports/messaggi/`):
   `uv run python -m synthetic.review_messages data/synthetic/seed-42`
+- Posta (Fase 8): `mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit`
+  (casella su http://127.0.0.1:8025) · server: `uv run uvicorn app.api.main:app --port 8000`
+  · `uv run python -m app.messaging.cli invia|ricevi --tenant lorvani`
+  · `simula-risposta MESSAGGIO --testo "..."` · `esporta-pec AZIONE --file x.pdf` · `segna-inviata AZIONE`
+  · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo_fase8 [--svuota-mailpit]`
+  · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
   `tests/test_migrations.py` sul database di test
 - (da compilare: dashboard)
