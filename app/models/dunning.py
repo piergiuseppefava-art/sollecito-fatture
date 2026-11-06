@@ -3,11 +3,32 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, Index, String, Text, func, text
+from sqlalchemy import (
+    ARRAY,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantScoped, check_in, tenant_fk, tenant_unique
-from app.models.enums import CaseOutcome, CaseStatus, HoldReason, PromiseSource, PromiseStatus
+from app.models.enums import (
+    ActionKind,
+    ActionStatus,
+    CaseOutcome,
+    CaseStatus,
+    HoldReason,
+    PromiseSource,
+    PromiseStatus,
+)
 
 
 class DunningCase(TenantScoped, Base):
@@ -41,6 +62,9 @@ class DunningCase(TenantScoped, Base):
     next_action_on: Mapped[date | None] = mapped_column(Date, index=True)
     opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Giorno di lavoro del motore (in simulazione è la data simulata, non l'orologio).
+    opened_on: Mapped[date | None] = mapped_column(Date)
+    closed_on: Mapped[date | None] = mapped_column(Date)
     outcome: Mapped[str | None] = mapped_column(String(20))
 
 
@@ -93,3 +117,88 @@ class Promise(TenantScoped, Base):
     source: Mapped[str] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(10), server_default=PromiseStatus.OPEN)
     created_by: Mapped[str] = mapped_column(String(100))
+
+
+class DunningAction(TenantScoped, Base):
+    """Azione proposta dal motore: preavviso, sollecito o attività per una persona.
+
+    Il motore non invia nulla: l'azione aspetta l'approvazione (se richiesta) e poi viene
+    eseguita dalle fasi successive. Le rate e i residui li fissa il codice in
+    `dunning_action_items` nel giorno della proposta.
+    """
+
+    __tablename__ = "dunning_actions"
+    __table_args__ = (
+        tenant_unique(),
+        tenant_fk("customer_id", "customers"),
+        tenant_fk("dunning_case_id", "dunning_cases"),
+        tenant_fk("message_id", "messages"),
+        check_in("kind", ActionKind),
+        check_in("status", ActionStatus),
+        CheckConstraint("channel IS NULL OR channel IN ('email', 'pec')", name="channel"),
+        CheckConstraint(
+            "kind = 'task' OR (channel IS NOT NULL AND template IS NOT NULL)",
+            name="message_has_channel",
+        ),
+        CheckConstraint("kind <> 'task' OR assign_to IS NOT NULL", name="task_has_assignee"),
+        CheckConstraint(
+            "(kind = 'reminder') = (dunning_case_id IS NULL)", name="case_unless_reminder"
+        ),
+        CheckConstraint("total > 0", name="total_positive"),
+        CheckConstraint(
+            "status = 'pending_approval' OR (decided_by IS NOT NULL AND decided_on IS NOT NULL)",
+            name="decision_has_author",
+        ),
+        CheckConstraint(
+            "status = 'pending_approval' OR NOT requires_approval OR decided_by <> 'dunning' "
+            "OR status = 'superseded'",
+            name="approval_by_person",
+        ),
+        # Al massimo un'azione in attesa di approvazione per pratica.
+        Index(
+            "uq_dunning_actions_pending_per_case",
+            "tenant_id",
+            "dunning_case_id",
+            unique=True,
+            postgresql_where=text("status = 'pending_approval'"),
+        ),
+    )
+
+    customer_id: Mapped[int] = mapped_column(index=True)
+    dunning_case_id: Mapped[int | None] = mapped_column(index=True)  # vuoto per il preavviso
+    kind: Mapped[str] = mapped_column(String(10))
+    # Nome del livello come in config/tenants/<slug>.yaml (es. sollecito_1, telefonata).
+    level: Mapped[str] = mapped_column(String(50))
+    repeat: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    channel: Mapped[str | None] = mapped_column(String(10))
+    template: Mapped[str | None] = mapped_column(String(50))
+    assign_to: Mapped[str | None] = mapped_column(String(100))
+    planned_on: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    requires_approval: Mapped[bool] = mapped_column(Boolean)
+    issues: Mapped[list[str]] = mapped_column(ARRAY(String(40)), server_default=text("'{}'"))
+    total: Mapped[Decimal]
+    decided_on: Mapped[date | None] = mapped_column(Date)  # data da cui contano i giorni
+    decided_by: Mapped[str | None] = mapped_column(String(100))
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    retry_after: Mapped[date | None] = mapped_column(Date)  # scartata: non riproporre prima
+    message_id: Mapped[int | None] = mapped_column(index=True)  # messaggio generato (Fase 7-8)
+
+
+class DunningActionItem(TenantScoped, Base):
+    """Rata citata da un'azione, con residuo e ritardo calcolati dal codice quel giorno."""
+
+    __tablename__ = "dunning_action_items"
+    __table_args__ = (
+        tenant_unique(),
+        tenant_fk("action_id", "dunning_actions"),
+        tenant_fk("installment_id", "installments"),
+        UniqueConstraint("tenant_id", "action_id", "installment_id"),
+        CheckConstraint("residual > 0", name="residual_positive"),
+    )
+
+    action_id: Mapped[int] = mapped_column(index=True)
+    installment_id: Mapped[int] = mapped_column(index=True)
+    due_date: Mapped[date] = mapped_column(Date)
+    residual: Mapped[Decimal]
+    days_overdue: Mapped[int] = mapped_column(Integer)  # negativo per il preavviso

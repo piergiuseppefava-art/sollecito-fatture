@@ -3,7 +3,7 @@
 from app.models.banking import Allocation, BankTransaction
 from app.models.base import Base
 from app.models.customers import Contact, Customer
-from app.models.dunning import DunningCase, Hold, Promise
+from app.models.dunning import DunningAction, DunningActionItem, DunningCase, Hold, Promise
 from app.models.events import Event
 from app.models.imports import ImportIssue
 from app.models.invoices import Installment, Invoice
@@ -19,6 +19,8 @@ __all__ = [
     "Contact",
     "Customer",
     "CustomerBankAccount",
+    "DunningAction",
+    "DunningActionItem",
     "DunningCase",
     "Event",
     "Hold",

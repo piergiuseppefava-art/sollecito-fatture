@@ -73,9 +73,34 @@ class CaseStatus(StrEnum):
 
 class CaseOutcome(StrEnum):
     PAID = "paid"
+    BELOW_THRESHOLD = "below_threshold"  # resta un residuo sotto la soglia minima
     LEGAL = "legal"
     WRITTEN_OFF = "written_off"
     CANCELLED = "cancelled"
+
+
+class ActionKind(StrEnum):
+    """Azione proposta dal motore di escalation (Fase 6)."""
+
+    REMINDER = "reminder"  # preavviso prima della scadenza, fuori da una pratica
+    MESSAGE = "message"  # sollecito via email o PEC
+    TASK = "task"  # attività per una persona (es. telefonata)
+
+
+class ActionStatus(StrEnum):
+    PENDING_APPROVAL = "pending_approval"  # in coda di approvazione
+    APPROVED = "approved"  # approvata (da una persona o dalla configurazione)
+    DONE = "done"  # eseguita: messaggio inviato o attività svolta (Fasi 8 e 10)
+    DISCARDED = "discarded"  # scartata da una persona
+    SUPERSEDED = "superseded"  # superata: pagamento, blocco o importi cambiati
+
+
+class ActionIssue(StrEnum):
+    """Problemi che impediscono l'esecuzione automatica: serve una persona."""
+
+    NO_EMAIL = "manca_email"
+    NO_PEC = "manca_pec"
+    UNAPPLIED_CREDIT = "credito_da_attribuire"
 
 
 class MessageDirection(StrEnum):
