@@ -1,16 +1,30 @@
-"""Comandi dei messaggi (testi dei solleciti).
+"""Comandi dei messaggi: testi, invio, ricezione.
 
 uv run python -m app.messaging.cli genera --tenant lorvani
 uv run python -m app.messaging.cli mostra --tenant lorvani AZIONE [--html]
+uv run python -m app.messaging.cli invia --tenant lorvani [--oggi AAAA-MM-GG]
+uv run python -m app.messaging.cli ricevi --tenant lorvani
+uv run python -m app.messaging.cli simula-risposta --tenant lorvani MESSAGGIO --testo "..."
+    [--da indirizzo] [--senza-riferimenti]
+uv run python -m app.messaging.cli esporta-pec --tenant lorvani AZIONE --file lettera.pdf
+uv run python -m app.messaging.cli segna-inviata --tenant lorvani AZIONE
 
 `genera` compone in bozza i messaggi delle azioni in attesa di approvazione o approvate che
 non ne hanno ancora uno (le attività hanno una scheda, non un messaggio). `mostra` stampa il
-messaggio di un'azione, o la scheda di un'attività.
+messaggio di un'azione, o la scheda di un'attività. `invia` ricontrolla e invia a Mailpit i
+messaggi approvati. `ricevi` legge da Mailpit le risposte non ancora registrate (in
+alternativa al webhook). `simula-risposta` manda a Mailpit una risposta "del cliente" a un
+messaggio inviato. Con SOLLECITO_DB=demo lavorano sul database della demo.
 """
 
 import argparse
+import getpass
 import sys
 from collections import Counter
+from datetime import date
+from email.message import EmailMessage
+from email.utils import make_msgid
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -18,8 +32,12 @@ from app.ai.opening import opening_from_config
 from app.config import ConfigError, load_tenant_config
 from app.db import get_session
 from app.messaging.compose import ComposeError, Composer, task_sheet
+from app.messaging.inbound import sync_mailpit
+from app.messaging.outbox import Outbox, mark_sent_manually
+from app.messaging.pdf import letter_pdf
+from app.messaging.send import SendError, sender_from_env
 from app.models import DunningAction, Message, Tenant
-from app.models.enums import ActionKind, ActionStatus
+from app.models.enums import ActionKind, ActionStatus, MessageStatus
 
 
 def pending_actions(session, tenant) -> list[DunningAction]:
@@ -67,14 +85,31 @@ def print_message(msg: Message, html: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Testi dei solleciti")
+    parser = argparse.ArgumentParser(description="Messaggi: testi, invio, ricezione")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("genera", "mostra"):
+    names = ("genera", "mostra", "invia", "ricevi", "simula-risposta", "esporta-pec",
+             "segna-inviata")  # fmt: skip
+    for name in names:
         p = sub.add_parser(name)
         p.add_argument("--tenant", required=True)
-        if name == "mostra":
+        p.add_argument("--utente", default=getpass.getuser())
+        if name in ("mostra", "esporta-pec", "segna-inviata"):
             p.add_argument("azione", type=int)
+        if name == "mostra":
             p.add_argument("--html", action="store_true")
+        if name == "invia":
+            p.add_argument("--oggi", type=date.fromisoformat, default=None)
+        if name == "simula-risposta":
+            p.add_argument("messaggio", type=int, help="id del messaggio inviato")
+            p.add_argument("--testo", required=True)
+            p.add_argument("--da", default=None, help="mittente (predefinito: il destinatario)")
+            p.add_argument(
+                "--senza-riferimenti",
+                action="store_true",
+                help="risposta a un indirizzo generico, senza In-Reply-To",
+            )
+        if name == "esporta-pec":
+            p.add_argument("--file", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         cfg = load_tenant_config(args.tenant)
@@ -85,7 +120,8 @@ def main(argv: list[str] | None = None) -> None:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
         if tenant is None:
             sys.exit(f"Azienda {cfg.slug} non presente: importare prima i dati")
-        if args.command == "genera":
+        cmd = args.command
+        if cmd == "genera":
             done, errors = generate(session, cfg, tenant)
             session.commit()
             print(f"Messaggi generati: {sum(done.values())}")
@@ -96,6 +132,25 @@ def main(argv: list[str] | None = None) -> None:
                 for e in errors:
                     print(f"  {e}")
             return
+        if cmd == "invia":
+            result = Outbox(session, cfg, tenant, sender_from_env()).dispatch(
+                args.oggi or date.today()
+            )
+            session.commit()
+            print_dispatch(result)
+            return
+        if cmd == "ricevi":
+            print_received(receive_from_mailpit(session, sender_from_env()))
+            session.commit()
+            return
+        if cmd == "simula-risposta":
+            msg = session.get(Message, args.messaggio)
+            if msg is None or msg.tenant_id != tenant.id or msg.status != MessageStatus.SENT:
+                sys.exit(f"Messaggio {args.messaggio} non trovato o non inviato")
+            sender_from_env().send(simulated_reply(cfg, msg, args.testo, args.da,
+                                                   args.senza_riferimenti))  # fmt: skip
+            print("Risposta inviata a Mailpit: `ricevi` (o il webhook) la registra")
+            return
         action = session.scalar(
             select(DunningAction).where(
                 DunningAction.tenant_id == tenant.id, DunningAction.id == args.azione
@@ -103,17 +158,72 @@ def main(argv: list[str] | None = None) -> None:
         )
         if action is None:
             sys.exit(f"Azione {args.azione} non trovata")
+        if cmd == "esporta-pec":
+            if action.channel != "pec" or action.message_id is None:
+                sys.exit("Serve una messa in mora (PEC) con il messaggio generato")
+            msg = session.get(Message, action.message_id)
+            args.file.write_bytes(letter_pdf(msg.subject, msg.body_text))
+            print(f"Lettera scritta in {args.file}: inviarla via PEC a "
+                  f"{', '.join(msg.to_addresses) or '(PEC mancante)'} con le fatture, "
+                  "poi `segna-inviata`")  # fmt: skip
+            return
+        if cmd == "segna-inviata":
+            mark_sent_manually(session, tenant, action, args.utente, date.today())
+            session.commit()
+            print(f"Azione {action.id} registrata come inviata")
+            return
         if action.kind == ActionKind.TASK:
             print(task_sheet(session, cfg, tenant, action))
         elif action.message_id is None:
             sys.exit("Messaggio non ancora generato: usare `genera`")
         else:
             print_message(session.get(Message, action.message_id), args.html)
-    except (ComposeError, ConfigError) as exc:
+    except (ComposeError, ConfigError, SendError) as exc:
         session.rollback()
         sys.exit(f"Errore: {exc}")
     finally:
         session.close()
+
+
+def print_dispatch(r) -> None:
+    if r.error:
+        print(f"Invio interrotto: {r.error}")
+    if r.not_allowed:
+        print(f"Oggi ({r.day}) non si invia: {r.not_allowed}")
+    print(f"Inviati: {sum(r.sent.values())}"
+          + (" (" + ", ".join(f"{k} {v}" for k, v in sorted(r.sent.items())) + ")"
+             if r.sent else ""))  # fmt: skip
+    for reason, n in sorted(r.superseded.items()):
+        print(f"  non inviati, superati: {reason} — {n}")
+    for reason, n in sorted(r.skipped.items()):
+        print(f"  non inviati: {reason} — {n}")
+
+
+def receive_from_mailpit(session, sender) -> Counter:
+    """Legge da Mailpit le risposte non ancora registrate (idempotente)."""
+    return sync_mailpit(session, sender)
+
+
+def print_received(results: Counter) -> None:
+    if not results:
+        print("Nessuna risposta in Mailpit")
+    for (outcome, how), n in sorted(results.items()):
+        print(f"  {outcome:<10} {how:<40} {n}")
+
+
+def simulated_reply(cfg, msg: Message, text: str, from_address: str | None,
+                    no_refs: bool) -> EmailMessage:  # fmt: skip
+    """Risposta "del cliente" a un nostro messaggio, per provare la ricezione."""
+    email = EmailMessage()
+    email["From"] = from_address or (msg.to_addresses[0] if msg.to_addresses else "x@y.example")
+    email["To"] = f"amministrazione@{cfg.messaging.reply_domain}" if no_refs else msg.reply_to
+    email["Subject"] = f"Re: {msg.subject}"
+    email["Message-ID"] = make_msgid(domain="cliente.example")
+    if not no_refs and msg.internet_message_id:
+        email["In-Reply-To"] = f"<{msg.internet_message_id}>"
+        email["References"] = f"<{msg.internet_message_id}>"
+    email.set_content(text)
+    return email
 
 
 if __name__ == "__main__":

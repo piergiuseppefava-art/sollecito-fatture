@@ -11,7 +11,13 @@ load_dotenv()
 
 
 def database_url(test: bool = False) -> str:
-    var = "TEST_DATABASE_URL" if test else "DATABASE_URL"
+    """URL del database. SOLLECITO_DB=demo fa usare DEMO_DATABASE_URL (demo della Fase 8)."""
+    if test:
+        var = "TEST_DATABASE_URL"
+    elif os.environ.get("SOLLECITO_DB", "main") == "demo":
+        var = "DEMO_DATABASE_URL"
+    else:
+        var = "DATABASE_URL"
     url = os.environ.get(var)
     if not url:
         raise RuntimeError(f"{var} non impostata: copia .env.example in .env")
