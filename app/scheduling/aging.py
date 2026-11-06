@@ -4,8 +4,13 @@ A una data `as_of` contano solo:
 - le fatture emesse entro quella data;
 - le allocazioni confermate la cui origine è anteriore o uguale (data contabile del
   movimento o data della nota di credito). Così si può ricostruire lo stato di un giorno
-  passato (servirà alla simulazione della Fase 6).
-Limite: un'allocazione annullata non conta mai, anche nei giorni prima dell'annullamento.
+  passato (simulazione della Fase 6);
+- le allocazioni annullate, ma solo prima dell'annullamento: una RiBa insoluta ha pagato la
+  rata dall'accredito fino alla data contabile dell'insoluto; un annullamento manuale conta
+  dal giorno in cui è stato fatto;
+- le proposte (abbinamenti in attesa) la cui origine è anteriore o uguale.
+Gli incassi si possono tagliare a una data diversa (`payments_as_of`): il motore dei
+solleciti vede l'estratto conto con un giorno di ritardo.
 
 I giorni di ritardo si contano dalla scadenza utile (primo giorno lavorativo).
 """
@@ -19,8 +24,15 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, aliased
 
 from app.config import TenantConfig
-from app.models import Allocation, BankTransaction, Customer, Installment, Invoice
-from app.models.enums import CREDIT_NOTE_TYPES, AllocationStatus
+from app.models import (
+    Allocation,
+    BankTransaction,
+    Customer,
+    Installment,
+    Invoice,
+    ReconciliationResult,
+)
+from app.models.enums import CREDIT_NOTE_TYPES, AllocationStatus, ReconciliationOutcome
 from app.scheduling.calendar import get_calendar
 
 ZERO = Decimal("0.00")
@@ -62,6 +74,7 @@ class InstallmentLine:
     due_date: date | None
     effective_due_date: date | None
     due_date_source: str | None
+    payment_method: str | None
     amount: Decimal
     allocated: Decimal
     residual: Decimal
@@ -96,22 +109,41 @@ class CustomerBalance:
 def _allocated_as_of(tenant_id: int, as_of: date):
     tx = aliased(BankTransaction)
     cn = aliased(Invoice)
+    reversal = aliased(ReconciliationResult)
+    returned = aliased(BankTransaction)
     source_date = func.coalesce(tx.booking_date, cn.issue_date)
-    confirmed = and_(Allocation.status == AllocationStatus.CONFIRMED, source_date <= as_of)
+    # Data dell'annullamento: insoluto RiBa (data contabile dell'addebito) o decisione manuale.
+    cancel_date = func.coalesce(
+        returned.booking_date, func.date(func.timezone("Europe/Rome", Allocation.cancelled_at))
+    )
+    counts = and_(
+        source_date <= as_of,
+        (Allocation.status == AllocationStatus.CONFIRMED)
+        | ((Allocation.status == AllocationStatus.CANCELLED) & (cancel_date > as_of)),
+    )
+    pending = and_(Allocation.status == AllocationStatus.PROPOSED, source_date <= as_of)
     return (
         select(
             Allocation.installment_id,
-            func.coalesce(func.sum(Allocation.amount).filter(confirmed), 0).label("allocated"),
-            func.coalesce(
-                func.sum(Allocation.amount).filter(Allocation.status == AllocationStatus.PROPOSED),
-                0,
-            ).label("pending"),
+            func.coalesce(func.sum(Allocation.amount).filter(counts), 0).label("allocated"),
+            func.coalesce(func.sum(Allocation.amount).filter(pending), 0).label("pending"),
         )
         .outerjoin(
             tx, (tx.tenant_id == Allocation.tenant_id) & (tx.id == Allocation.bank_transaction_id)
         )
         .outerjoin(
             cn, (cn.tenant_id == Allocation.tenant_id) & (cn.id == Allocation.credit_note_id)
+        )
+        .outerjoin(
+            reversal,
+            (reversal.tenant_id == Allocation.tenant_id)
+            & (reversal.bank_transaction_id == Allocation.bank_transaction_id)
+            & (reversal.outcome == ReconciliationOutcome.REVERSED),
+        )
+        .outerjoin(
+            returned,
+            (returned.tenant_id == reversal.tenant_id)
+            & (returned.id == reversal.related_transaction_id),
         )
         .where(Allocation.tenant_id == tenant_id)
         .group_by(Allocation.installment_id)
@@ -126,9 +158,14 @@ def installment_lines(
     as_of: date,
     customer_id: int | None = None,
     open_only: bool = False,
+    payments_as_of: date | None = None,
 ) -> list[InstallmentLine]:
+    """Rate delle fatture emesse entro `as_of`; ritardo contato a `as_of`.
+
+    Gli incassi contano fino a `payments_as_of` (predefinito: `as_of`).
+    """
     cal = get_calendar("IT", cfg.scheduling.holidays_subdivision)
-    alloc = _allocated_as_of(tenant_id, as_of)
+    alloc = _allocated_as_of(tenant_id, as_of if payments_as_of is None else payments_as_of)
     query = (
         select(Installment, Invoice, alloc.c.allocated, alloc.c.pending)
         .join(
@@ -166,6 +203,7 @@ def installment_lines(
                 due_date=inst.due_date,
                 effective_due_date=effective,
                 due_date_source=inst.due_date_source,
+                payment_method=inst.payment_method,
                 amount=inst.amount,
                 allocated=allocated,
                 residual=residual,
