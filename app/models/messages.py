@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ARRAY, CheckConstraint, DateTime, String, Text, text
+from sqlalchemy import ARRAY, CheckConstraint, DateTime, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,6 +29,14 @@ class Message(TenantScoped, Base):
         check_in("channel", MessageChannel),
         check_in("status", MessageStatus),
         CheckConstraint("classification_confidence BETWEEN 0 AND 1", name="confidence_range"),
+        # Una risposta ricevuta due volte (webhook e lettura da Mailpit insieme) si salva una.
+        Index(
+            "uq_messages_inbound_message_id",
+            "tenant_id",
+            "internet_message_id",
+            unique=True,
+            postgresql_where=text("direction = 'inbound' AND internet_message_id IS NOT NULL"),
+        ),
     )
 
     # Vuoto per una risposta in entrata non ancora collegata a un cliente.

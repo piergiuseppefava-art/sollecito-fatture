@@ -1,0 +1,336 @@
+"""Ricezione delle risposte dei clienti (Fase 8).
+
+Tutte le strade (webhook di Mailpit, webhook generico JSON, comando `ricevi`) arrivano a
+`ingest_raw`: l'email grezza viene letta con la libreria standard e:
+- scartata se è una nostra email (Mailpit cattura anche quelle in uscita) o se non è
+  indirizzata al dominio delle risposte di un'azienda configurata;
+- scartata se già ricevuta (stesso Message-ID);
+- collegata, nell'ordine, per indirizzo `pratica-<id>@` / `cliente-<id>@`, per
+  In-Reply-To / References verso un nostro messaggio inviato, per mittente uguale a un
+  referente noto; altrimenti resta senza cliente, da smistare a mano;
+- salvata come messaggio in entrata (`received`), da classificare (Fase 9).
+
+Il testo dei clienti è dato NON fidato: si salva e si mostra, non se ne segue nulla.
+Una copia viene inoltrata all'amministrazione se configurato (`forward_replies_to`).
+"""
+
+import json
+import os
+import re
+import urllib.request
+from collections import Counter
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from email import message_from_bytes, policy
+from email.message import EmailMessage
+from email.utils import formataddr, getaddresses, make_msgid, parseaddr
+from functools import cache
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.config import CONFIG_DIR, TenantConfig, load_tenant_config
+from app.messaging.send import Sender
+from app.models import Contact, Customer, DunningCase, Event, Message, Tenant
+from app.models.enums import (
+    ActorType,
+    CaseStatus,
+    MessageChannel,
+    MessageDirection,
+    MessageStatus,
+)
+
+ACTOR = "inbound"
+MAX_BODY_CHARS = 100_000
+REF_RE = re.compile(r"^(pratica|cliente)-(\d+)$")
+
+
+@dataclass(frozen=True)
+class InboundResult:
+    outcome: str  # salvata / ignorata / duplicata
+    reason: str = ""
+    message_id: int | None = None
+    link: str | None = None  # come è stata collegata (indirizzo, risposta, mittente)
+    customer_id: int | None = None
+    case_id: int | None = None
+
+
+# --- azienda destinataria ----------------------------------------------------------------
+
+
+@cache
+def _configs() -> tuple[TenantConfig, ...]:
+    return tuple(load_tenant_config(p.stem) for p in sorted(CONFIG_DIR.glob("*.yaml")))
+
+
+def tenant_config_for(addresses: list[str]) -> TenantConfig | None:
+    domains = {a.rpartition("@")[2].lower() for a in addresses}
+    for cfg in _configs():
+        if cfg.messaging.reply_to and cfg.messaging.reply_domain in domains:
+            return cfg
+    return None
+
+
+# --- lettura dell'email ------------------------------------------------------------------
+
+
+def _addresses(email, *headers: str) -> list[str]:
+    values = [str(v) for h in headers for v in email.get_all(h, [])]
+    return [a.lower() for _, a in getaddresses(values) if a]
+
+
+def _ids(value: str | None) -> list[str]:
+    return re.findall(r"<([^>]+)>", value or "")
+
+
+def _bodies(email) -> tuple[str, str | None]:
+    plain = email.get_body(preferencelist=("plain",))
+    html = email.get_body(preferencelist=("html",))
+    html_text = html.get_content() if html is not None else None
+    if plain is not None:
+        text = plain.get_content()
+    elif html_text:
+        text = re.sub(r"<[^>]+>", " ", html_text)
+        text = re.sub(r"[ \t]+", " ", text)
+    else:
+        text = ""
+    return text[:MAX_BODY_CHARS], (html_text[:MAX_BODY_CHARS] if html_text else None)
+
+
+# --- collegamento ------------------------------------------------------------------------
+
+
+def _link(session: Session, cfg: TenantConfig, tenant: Tenant, recipients: list[str],
+          in_reply: list[str], sender: str):  # fmt: skip
+    """(cliente, pratica, contatto, modo) per la risposta."""
+    domain = cfg.messaging.reply_domain
+    for address in recipients:
+        local, _, dom = address.partition("@")
+        m = REF_RE.match(local)
+        if dom != domain or not m:
+            continue
+        if m.group(1) == "pratica":
+            case = session.scalar(
+                select(DunningCase).where(
+                    DunningCase.tenant_id == tenant.id, DunningCase.id == int(m.group(2))
+                )
+            )
+            if case:
+                return case.customer_id, case.id, "indirizzo"
+        else:
+            customer = session.scalar(
+                select(Customer).where(
+                    Customer.tenant_id == tenant.id, Customer.id == int(m.group(2))
+                )
+            )
+            if customer:
+                return customer.id, None, "indirizzo"
+    if in_reply:
+        original = session.scalar(
+            select(Message).where(
+                Message.tenant_id == tenant.id,
+                Message.direction == MessageDirection.OUTBOUND,
+                Message.internet_message_id.in_(in_reply),
+            )
+        )
+        if original:
+            return original.customer_id, original.dunning_case_id, "risposta"
+    customers = set(
+        session.scalars(
+            select(Contact.customer_id).where(
+                Contact.tenant_id == tenant.id, Contact.email == sender
+            )
+        )
+    )
+    if len(customers) == 1:
+        return customers.pop(), None, "mittente"
+    return None, None, None
+
+
+def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None) -> InboundResult:
+    email = message_from_bytes(raw, policy=policy.default)
+    from_address = parseaddr(str(email.get("From", "")))[1].lower()
+    recipients = _addresses(email, "To", "Cc", "Delivered-To", "X-Original-To")
+    cfg = tenant_config_for(recipients)
+    if cfg is None:
+        return InboundResult("ignorata", "non indirizzata al dominio delle risposte")
+    if from_address == cfg.messaging.from_address.lower():
+        return InboundResult("ignorata", "email inviata da noi")
+    tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
+    if tenant is None:
+        return InboundResult("ignorata", f"azienda {cfg.slug} non presente")
+    message_id = (_ids(str(email.get("Message-ID", ""))) or [None])[0]
+    if message_id:
+        existing = session.scalar(
+            select(Message.id).where(
+                Message.tenant_id == tenant.id,
+                Message.direction == MessageDirection.INBOUND,
+                Message.internet_message_id == message_id,
+            )
+        )
+        if existing:
+            return InboundResult("duplicata", message_id=existing)
+    in_reply = _ids(str(email.get("In-Reply-To", ""))) + _ids(str(email.get("References", "")))
+    customer_id, case_id, how = _link(session, cfg, tenant, recipients, in_reply, from_address)
+    if customer_id and case_id is None:
+        # Riconosciuto il cliente ma non la pratica: la sua pratica aperta, se c'è.
+        case_id = session.scalar(
+            select(DunningCase.id).where(
+                DunningCase.tenant_id == tenant.id,
+                DunningCase.customer_id == customer_id,
+                DunningCase.status == CaseStatus.OPEN,
+            )
+        )
+    contact_id = None
+    if customer_id:
+        contact_id = session.scalar(
+            select(Contact.id)
+            .where(
+                Contact.tenant_id == tenant.id,
+                Contact.customer_id == customer_id,
+                Contact.email == from_address,
+            )
+            .limit(1)
+        )
+    text, html = _bodies(email)
+    files = [
+        {"nome": part.get_filename(), "tipo": part.get_content_type()}
+        for part in email.iter_attachments()
+    ]
+    msg = Message(
+        tenant_id=tenant.id,
+        customer_id=customer_id,
+        contact_id=contact_id,
+        dunning_case_id=case_id,
+        direction=MessageDirection.INBOUND,
+        channel=MessageChannel.EMAIL,
+        status=MessageStatus.RECEIVED,
+        from_address=from_address,
+        to_addresses=[a for a in _addresses(email, "To")],
+        cc_addresses=_addresses(email, "Cc"),
+        subject=str(email.get("Subject", ""))[:1000],
+        body_text=text,
+        body_html=html,
+        internet_message_id=message_id,
+        in_reply_to=in_reply[0] if in_reply else None,
+        received_at=datetime.now(UTC),
+        attachments=files,
+    )
+    try:
+        with session.begin_nested():
+            session.add(msg)
+            session.flush()
+    except IntegrityError:  # salvata nello stesso istante da un'altra strada
+        return InboundResult("duplicata")
+    session.add(
+        Event(
+            tenant_id=tenant.id,
+            actor_type=ActorType.SYSTEM,
+            actor=ACTOR,
+            event_type="message_received",
+            entity_type="message",
+            entity_id=msg.id,
+            customer_id=customer_id,
+            reason=how or "non collegata",
+            payload={"collegamento": how, "pratica": case_id, "allegati": len(files)},
+        )
+    )
+    session.flush()
+    if sender is not None and cfg.messaging.forward_replies_to:
+        sender.send(_forward(cfg, msg, how))
+    return InboundResult("salvata", message_id=msg.id, link=how, customer_id=customer_id,
+                         case_id=case_id)  # fmt: skip
+
+
+def _forward(cfg: TenantConfig, msg: Message, how: str | None) -> EmailMessage:
+    mc = cfg.messaging
+    email = EmailMessage()
+    email["From"] = formataddr((mc.from_name, mc.from_address))
+    email["To"] = mc.forward_replies_to
+    email["Subject"] = f"[Risposta cliente] {msg.subject}"
+    email["Message-ID"] = make_msgid(idstring=f"inoltro-{msg.id}",
+                                     domain=mc.from_address.rpartition("@")[2])  # fmt: skip
+    where = (
+        f"pratica {msg.dunning_case_id}" if msg.dunning_case_id
+        else f"cliente {msg.customer_id}" if msg.customer_id
+        else "NON collegata: da smistare a mano"
+    )  # fmt: skip
+    email.set_content(
+        f"Risposta ricevuta da {msg.from_address}, {where} (collegamento: {how or '-'}).\n"
+        "Testo scritto dal cliente, riportato senza modifiche:\n\n"
+        f"{'-' * 60}\n{msg.body_text}"
+    )
+    return email
+
+
+def email_from_json(data: dict) -> bytes:
+    """Webhook generico: JSON normalizzato -> email grezza (stessa strada di Mailpit)."""
+    email = EmailMessage()
+    email["From"] = str(data["from"])
+    email["To"] = ", ".join(data.get("to") or [])
+    if data.get("cc"):
+        email["Cc"] = ", ".join(data["cc"])
+    email["Subject"] = str(data.get("subject", ""))
+    if data.get("message_id"):
+        email["Message-ID"] = f"<{str(data['message_id']).strip('<>')}>"
+    if data.get("in_reply_to"):
+        email["In-Reply-To"] = f"<{str(data['in_reply_to']).strip('<>')}>"
+    email.set_content(str(data.get("text", "")))
+    if data.get("html"):
+        email.add_alternative(str(data["html"]), subtype="html")
+    return bytes(email)
+
+
+# --- Mailpit -----------------------------------------------------------------------------
+
+
+def mailpit_api() -> str:
+    url = os.environ.get("MAILPIT_API", "http://127.0.0.1:8025")
+    host = urllib.request.urlparse(url).hostname
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError(f"MAILPIT_API {url!r} non locale")
+    return url.rstrip("/")
+
+
+def mailpit_raw(mailpit_id: str) -> bytes:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", mailpit_id):
+        raise ValueError("id Mailpit non valido")
+    with urllib.request.urlopen(f"{mailpit_api()}/api/v1/message/{mailpit_id}/raw",
+                                timeout=10) as r:  # fmt: skip
+        return r.read()
+
+
+def mailpit_list(limit: int = 500) -> list[dict]:
+    with urllib.request.urlopen(f"{mailpit_api()}/api/v1/messages?limit={limit}",
+                                timeout=10) as r:  # fmt: skip
+        return json.load(r).get("messages", [])
+
+
+def sync_mailpit(session: Session, sender: Sender | None = None, limit: int = 200) -> Counter:
+    """Registra le risposte presenti in Mailpit e non ancora salvate (idempotente).
+
+    Il webhook di Mailpit è un avviso "per quanto possibile": con più email in pochi
+    istanti alcune notifiche non partono (verificato: 6 email in un secondo, 0 webhook).
+    Per questo ogni webhook, e il comando `ricevi`, recuperano tutto ciò che manca.
+    """
+    results: Counter = Counter()
+    for summary in mailpit_list(limit):
+        recipients = [a.get("Address", "") for a in summary.get("To") or []]
+        cfg = tenant_config_for(recipients)
+        if cfg is None:
+            continue
+        known = session.scalar(
+            select(Message.id)
+            .where(
+                Message.direction == MessageDirection.INBOUND,
+                Message.internet_message_id == summary.get("MessageID"),
+            )
+            .limit(1)
+        )
+        if known:
+            results[("duplicata", "-")] += 1
+            continue
+        r = ingest_raw(session, mailpit_raw(summary["ID"]), sender)
+        results[(r.outcome, r.link or r.reason or "-")] += 1
+    return results
