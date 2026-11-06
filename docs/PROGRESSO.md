@@ -580,3 +580,71 @@ il test con un modello aziendale che scrive una data e un importo a mano.
   serve un altro canale (raccomandata o email), da decidere con l'azienda.
 - **Lingue:** solo italiano e inglese; un cliente tedesco riceve l'inglese (eccezione per
   cliente in `customer_languages`).
+
+## Fase 8 — Invio e ricezione email (completata, 2026-11-06)
+
+**Criterio "Finita quando" soddisfatto:** con `uv run python -m scripts.demo_fase8` (database
+`sollecito_demo` rifatto da zero, seed-42, giornata del 12/3/2026) in Mailpit arrivano i 5
+solleciti del giorno, con le copie di cortesia in PDF ricostruite dagli XML originali; 2
+solleciti proposti non partono perché il cliente aveva pagato proprio quel giorno (ricontrollo
+prima dell'invio). Le 4 risposte simulate finiscono collegate alla pratica giusta: per
+indirizzo `pratica-<id>@` (2), per mittente (1, con la sua pratica aperta) e una di uno
+sconosciuto resta da smistare. Provato anche il webhook vero (Mailpit → server FastAPI →
+risposta registrata e collegata). Test: 288 passati (22 nuovi). Verificato con 19 mutazioni
+che i test colgono ognuna; "si ferma se Mailpit è spento" non era colta, aggiunto il test.
+
+### Fatto
+- **Invio** (`app/messaging/send.py`): interfaccia `Sender`, trasporto SMTP con la libreria
+  standard verso Mailpit; rifiuta qualunque server non locale e qualunque trasporto diverso
+  da `mailpit` (nessuna email reale in sviluppo). Email con testo e HTML, PDF allegati,
+  Reply-To della pratica, Message-ID salvato nel messaggio.
+- **Uscita** (`app/messaging/outbox.py`, comando `invia`): solo nei giorni d'invio (anche per
+  preavvisi e avvisi); azioni approvate da più di 3 giorni superate; residui ricalcolati con
+  tutti gli estratti importati e blocchi / promesse / abbinamenti in attesa ricontrollati con
+  le regole del motore: se qualcosa è cambiato il messaggio non parte e l'azione è superata
+  (il motore la ripropone con i dati nuovi; il livello della pratica torna all'ultima azione
+  valida); senza destinatario resta in attesa; con Mailpit spento si ferma senza perdere nulla.
+- **PDF** (`app/messaging/pdf.py`, `reportlab`): copia di cortesia dall'XML originale cercato
+  nelle cartelle `messaging.invoice_archive`, riconosciuto per nome e impronta sha256 (righe,
+  riepilogo IVA, totale, scadenze, IBAN, nota "priva di valore fiscale"); senza originale, i
+  dati del database. Il parser FatturaPA ora legge righe e riepilogo IVA (non salvati).
+- **Messa in mora**: non parte da sola; `esporta-pec AZIONE` la impagina in PDF, una persona
+  la invia via PEC e la registra con `segna-inviata`.
+- **Ricezione** (`app/messaging/inbound.py`): una sola strada per webhook di Mailpit, webhook
+  generico JSON (pronto per Postmark/SES) e comando `ricevi`. Scarta le nostre email e quelle
+  di altri domini, i duplicati (anche con un indice unico nel database, per webhook e lettura
+  contemporanei); collega per indirizzo, per In-Reply-To/References, per mittente; se il
+  cliente è noto ma la pratica no, usa la sua pratica aperta. Salva come `received` (da
+  classificare, Fase 9), con il testo intatto come dato non fidato; inoltra una copia
+  all'amministrazione.
+- **Server** (`app/api/main.py`, FastAPI): `/health`, `/webhooks/inbound/mailpit` (scarica
+  l'email grezza dall'API locale di Mailpit e recupera anche le risposte non segnalate),
+  `/webhooks/inbound`; token facoltativo (`WEBHOOK_TOKEN`).
+- **Demo** (`scripts/demo_fase8.py`) sul database separato `sollecito_demo` (`SOLLECITO_DB=demo`
+  per comandi e server); `simula-risposta` per provare il giro a mano.
+- **Migrazione:** indice unico sui Message-ID dei messaggi in entrata.
+
+### Decisioni prese
+- **Mailpit** come casella per la demo (confermato); nessun servizio reale né dominio per ora.
+- **Dipendenze** (confermate): fastapi, uvicorn, reportlab; httpx solo nei test.
+- **PDF dall'XML originale** (confermato), con il riepilogo dal database come riserva.
+- **Database `sollecito_demo` separato** (confermato): il registro eventi è in sola aggiunta,
+  una demo nel database principale resterebbe per sempre.
+- **Il webhook di Mailpit non basta da solo:** verificato che con 6 email nello stesso
+  secondo non parte nessuna notifica. Ogni webhook recupera quindi tutte le risposte
+  mancanti, e `ricevi` può girare da cron come rete di sicurezza.
+- **Messaggi troppo vecchi non si inviano** (3 giorni, in configurazione): un sollecito
+  approvato e rimasto fermo va ricalcolato, non spedito con dati vecchi.
+- **Nessun invio di sabato, domenica, festivi e pause anche per ringraziamenti e preavvisi.**
+
+### Cosa resta aperto
+- **Rimbalzi e consegna:** con Mailpit non si simulano; lo stato `bounced` e la segnalazione
+  del contatto arriveranno con gli eventi di un servizio reale (Postmark/SES).
+- **Servizio reale:** per un pilota servono dominio, SPF/DKIM/DMARC e l'invio dal dominio
+  dell'azienda; il webhook generico e l'interfaccia `Sender` sono già pronti.
+- **Sicurezza del server:** in sviluppo ascolta solo su 127.0.0.1; prima di esporlo servono
+  `WEBHOOK_TOKEN` (o la firma del provider) e HTTPS.
+- **Risposte non collegate** (mittente sconosciuto): restano senza cliente; vanno smistate
+  dalla coda della dashboard (Fase 10).
+- **Allegati delle risposte** (es. contabili di bonifico): si registra solo nome e tipo.
+- **Messa in mora ai clienti esteri:** senza PEC serve un altro canale (vedi Fase 7).
