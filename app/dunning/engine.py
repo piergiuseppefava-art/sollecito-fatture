@@ -362,6 +362,18 @@ class DunningEngine:
         action = self._create_action(st, case, level, repeat)
         self._decide(cid, case, Outcome.ACTION, f"{level.level} (azione {action.id})", st)
 
+    def blocker_for(self, customer_id: int) -> tuple[str, str] | None:
+        """Motivo per non sollecitare oggi il cliente (blocco, promessa, abbinamento in attesa,
+        movimento in coda), con le stesse regole del motore. Usato prima dell'invio."""
+        if not hasattr(self, "by_customer"):
+            self._load()
+        return self._blocker(self._state(customer_id))
+
+    def held_invoices(self) -> set[int]:
+        if not hasattr(self, "invoice_holds"):
+            self._load()
+        return set(self.invoice_holds)
+
     def _blocker(self, st: CustomerState) -> tuple[str, str] | None:
         cid = st.customer_id
         if cid in self.customer_holds:

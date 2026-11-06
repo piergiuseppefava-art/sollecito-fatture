@@ -200,6 +200,16 @@ class MessagingConfig:
     opening_max_chars: int = 400
     opening_llm: OpeningLlmConfig = field(default_factory=OpeningLlmConfig)
     late_interest: bool = False  # interessi D.Lgs. 231/2002 nella messa in mora (non attivo)
+    # Fase 8: cartelle con gli XML originali (copia di cortesia in PDF), dalla radice del
+    # progetto; a chi inoltrare le risposte dei clienti; ritardo massimo d'invio.
+    invoice_archive: tuple[str, ...] = ()
+    forward_replies_to: str = ""
+    send_max_delay_days: int = 3
+
+    @property
+    def reply_domain(self) -> str:
+        """Dominio delle risposte, dall'indirizzo di risposta ({ref}@dominio)."""
+        return self.reply_to.rpartition("@")[2].lower()
 
 
 @dataclass(frozen=True)
@@ -617,6 +627,9 @@ def _messaging(raw: dict, accounts: tuple[BankAccount, ...]) -> MessagingConfig:
         opening_max_chars=int(raw.get("opening_max_chars", 400)),
         opening_llm=llm,
         late_interest=bool(raw.get("late_interest", False)),
+        invoice_archive=tuple(str(x) for x in raw.get("invoice_archive") or ()),
+        forward_replies_to=str(raw.get("forward_replies_to", "")),
+        send_max_delay_days=int(raw.get("send_max_delay_days", 3)),
     )
     if not 1 <= cfg.occasional_from < cfg.frequent_from:
         raise ConfigError("messaging: serve 1 <= occasional_from < frequent_from")
