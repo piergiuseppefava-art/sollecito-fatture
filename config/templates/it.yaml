@@ -50,6 +50,23 @@ common:
   broken_note: >-
     Non abbiamo ancora ricevuto il pagamento che ci era stato annunciato.
 
+# Copia di cortesia della fattura in PDF (Fase 8).
+pdf:
+  title: "Copia di cortesia — {kind} n. {number} del {date}"
+  invoice: "Fattura"
+  credit_note: "Nota di credito"
+  supplier: "Fornitore"
+  customer: "Cliente"
+  vat_number: "P.IVA"
+  lines: ["Descrizione", "Q.tà", "U.M.", "Prezzo", "Importo", "IVA %"]
+  vat_summary: ["Aliquota", "Imponibile", "Imposta"]
+  total: "Totale documento"
+  due_dates: "Scadenze"
+  installment: "Rata {seq}: {date} — {amount}"
+  payment: "Pagamento con bonifico su IBAN {iban} ({bank})"
+  no_lines: "Dettaglio delle righe non disponibile: fa fede il documento trasmesso."
+  note: "Copia di cortesia priva di valore fiscale: il documento fiscale è quello trasmesso tramite il Sistema di Interscambio (SdI)."
+
 templates:
   preavviso:
     subject: "Promemoria scadenze — $company"

@@ -37,6 +37,29 @@ class ParsedInstallment:
 
 
 @dataclass
+class ParsedLine:
+    """Riga della fattura (DettaglioLinee): non salvata, serve alla copia di cortesia."""
+
+    number: int
+    description: str
+    quantity: Decimal | None
+    unit: str | None
+    unit_price: Decimal | None
+    total: Decimal | None
+    vat_rate: Decimal | None
+
+
+@dataclass
+class ParsedVatSummary:
+    """Riepilogo IVA (DatiRiepilogo)."""
+
+    vat_rate: Decimal | None
+    taxable: Decimal | None
+    tax: Decimal | None
+    nature: str | None = None  # N1-N7: operazioni senza IVA
+
+
+@dataclass
 class ParsedDocument:
     source_ref: str  # blocco dell'XML o riga del CSV
     supplier_vat: tuple[str | None, str | None]  # (paese, numero) dell'emittente
@@ -51,6 +74,8 @@ class ParsedDocument:
     related_date: date | None = None
     has_payment_data: bool = True
     installments: list[ParsedInstallment] = field(default_factory=list)
+    lines: list[ParsedLine] = field(default_factory=list)
+    vat_summary: list[ParsedVatSummary] = field(default_factory=list)
 
     @property
     def is_credit_note(self) -> bool:

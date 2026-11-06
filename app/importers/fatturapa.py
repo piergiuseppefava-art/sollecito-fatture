@@ -11,7 +11,13 @@ from decimal import Decimal, InvalidOperation
 from lxml import etree
 
 from app.identifiers import normalize_iban, normalize_vat
-from app.importers.documents import ParsedDocument, ParsedInstallment, ParsedParty
+from app.importers.documents import (
+    ParsedDocument,
+    ParsedInstallment,
+    ParsedLine,
+    ParsedParty,
+    ParsedVatSummary,
+)
 from app.importers.fatturapa_schema import validation_errors
 
 
@@ -122,6 +128,36 @@ def _installments(body: etree._Element) -> tuple[bool, list[ParsedInstallment]]:
     return bool(details), out
 
 
+def _lines(body: etree._Element) -> list[ParsedLine]:
+    out = []
+    for n, d in enumerate(body.findall("DatiBeniServizi/DettaglioLinee"), start=1):
+        number = _text(d, "NumeroLinea")
+        out.append(
+            ParsedLine(
+                number=int(number) if number and number.isdigit() else n,
+                description=_text(d, "Descrizione") or "",
+                quantity=_decimal(_text(d, "Quantita"), "Quantita"),
+                unit=_text(d, "UnitaMisura"),
+                unit_price=_decimal(_text(d, "PrezzoUnitario"), "PrezzoUnitario"),
+                total=_decimal(_text(d, "PrezzoTotale"), "PrezzoTotale"),
+                vat_rate=_decimal(_text(d, "AliquotaIVA"), "AliquotaIVA"),
+            )
+        )
+    return out
+
+
+def _vat_summary(body: etree._Element) -> list[ParsedVatSummary]:
+    return [
+        ParsedVatSummary(
+            vat_rate=_decimal(_text(r, "AliquotaIVA"), "AliquotaIVA"),
+            taxable=_decimal(_text(r, "ImponibileImporto"), "ImponibileImporto"),
+            tax=_decimal(_text(r, "Imposta"), "Imposta"),
+            nature=_text(r, "Natura"),
+        )
+        for r in body.findall("DatiBeniServizi/DatiRiepilogo")
+    ]
+
+
 def read_fatturapa(data: bytes) -> tuple[list[ParsedDocument], list[str]]:
     """Documenti contenuti nel file ed eventuali errori di validazione XSD.
 
@@ -177,6 +213,8 @@ def read_fatturapa(data: bytes) -> tuple[list[ParsedDocument], list[str]]:
                 related_date=_date(_text(coll, "Data"), "DatiFattureCollegate/Data"),
                 has_payment_data=has_payment,
                 installments=installments,
+                lines=_lines(body),
+                vat_summary=_vat_summary(body),
             )
         )
     return docs, xsd_errors

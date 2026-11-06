@@ -44,6 +44,23 @@ common:
   broken_note: >-
     We have not yet received the payment you had announced.
 
+# Courtesy copy of the invoice as PDF (phase 8).
+pdf:
+  title: "Courtesy copy — {kind} no. {number} of {date}"
+  invoice: "Invoice"
+  credit_note: "Credit note"
+  supplier: "Supplier"
+  customer: "Customer"
+  vat_number: "VAT no."
+  lines: ["Description", "Qty", "Unit", "Price", "Amount", "VAT %"]
+  vat_summary: ["VAT rate", "Taxable", "VAT"]
+  total: "Document total"
+  due_dates: "Due dates"
+  installment: "Instalment {seq}: {date} — {amount}"
+  payment: "Payment by bank transfer to IBAN {iban} ({bank})"
+  no_lines: "Line details not available: the transmitted document prevails."
+  note: "Courtesy copy with no tax value: the tax document is the one transmitted through the Italian Exchange System (SdI)."
+
 templates:
   preavviso:
     subject: "Upcoming payment reminder — $company"
