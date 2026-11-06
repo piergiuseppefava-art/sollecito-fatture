@@ -1,0 +1,176 @@
+# Modelli dei messaggi in italiano (predefiniti per tutte le aziende).
+# Un'azienda può sostituire qualunque voce in config/tenants/<slug>/templates/it.yaml.
+#
+# I segnaposti ($nome) li riempie SEMPRE il codice: importi, date, numeri di fattura, IBAN,
+# causale. L'unico testo che può scrivere l'LLM è $opening (apertura), e solo se è attivo:
+# altrimenti si usa la frase fissa "opening" del modello, scelta in base allo storico del
+# cliente (buon_pagatore, ritardi_occasionali, ritardi_frequenti).
+# Ogni paragrafo sta su una riga: l'a capo lo decide il programma di posta.
+
+format:
+  decimal_separator: ","
+  thousands_separator: "."
+  currency: "{amount} €"
+  date: "%d/%m/%Y"
+
+# Parole vietate nell'apertura dei modelli senza "allows_legal": inizio di parola, senza
+# distinzione tra maiuscole e minuscole; "=parola" vieta solo la parola intera.
+forbidden_words: [legal, avvocat, tribunal, decreto, ingiunt, mora, interess, diffid,
+                  recupero, giudiz, penal, conseguenz, sanzion, minacc, denunc, giudic]
+
+common:
+  greeting: "Gentili signori,"
+  columns: {invoice: "Fattura", date: "Data", due: "Scadenza", residual: "Residuo",
+            late: "Ritardo", due_in: "Scade tra", total: "Totale"}
+  days: "{days} gg"
+  # Causale suggerita per il bonifico; oltre 140 caratteri (limite SEPA) si usa la seconda.
+  reference: "Saldo fatture {numbers}"
+  reference_long: "Saldo fatture cliente {customer_code}"
+  promise_amount: "di {amount}"
+  payment: |
+    Per il pagamento potete disporre un bonifico a:
+      Beneficiario: $beneficiary
+      Banca: $bank
+      IBAN: $iban
+      Causale: $reference
+    Indicare i numeri di fattura nella causale ci aiuta a registrare subito il pagamento.
+  closing: >-
+    Se il pagamento è già stato disposto, vi preghiamo di non tenere conto di questo messaggio:
+    se rispondete indicando la data del bonifico, aggiorneremo subito la posizione. Per
+    qualunque domanda o problema sulle fatture potete rispondere a questa email.
+  signature: |
+    Cordiali saluti
+
+    $from_name
+    $company
+    Tel. $phone
+  partial_note: >-
+    Vi ringraziamo per il pagamento parziale ricevuto: resta da saldare l'importo indicato qui
+    sotto.
+  broken_note: >-
+    Non abbiamo ancora ricevuto il pagamento che ci era stato annunciato.
+
+templates:
+  preavviso:
+    subject: "Promemoria scadenze — $company"
+    tone: "promemoria gentile prima della scadenza: nessun ritardo, solo un servizio al cliente"
+    allows_legal: false
+    opening:
+      buon_pagatore: "Vi scriviamo, come servizio, per ricordarvi le prossime scadenze."
+      ritardi_occasionali: "Vi scriviamo per ricordarvi le scadenze dei prossimi giorni."
+      ritardi_frequenti: "Vi scriviamo per ricordarvi le scadenze dei prossimi giorni, così da poter organizzare per tempo il pagamento."
+    body: |
+      $greeting
+
+      $opening
+
+      $table
+
+      $payment
+
+      Se avete già disposto il pagamento, grazie: non serve fare altro.
+
+      $signature
+
+  cortese:
+    subject: "Promemoria pagamento — $customer"
+    tone: "cortese: probabilmente è una dimenticanza o un disguido"
+    allows_legal: false
+    opening:
+      buon_pagatore: "Dalle nostre registrazioni risulta ancora da saldare quanto indicato qui sotto: sarà senz'altro una semplice svista."
+      ritardi_occasionali: "Dalle nostre registrazioni risulta ancora da saldare quanto indicato qui sotto, già scaduto."
+      ritardi_frequenti: "Dalle nostre registrazioni risulta ancora da saldare quanto indicato qui sotto, già scaduto: vi chiediamo di provvedere appena possibile."
+    body: |
+      $greeting
+
+      $opening
+      $notes
+      $table
+
+      $payment
+
+      $closing
+
+      $signature
+
+  fermo:
+    subject: "Secondo sollecito di pagamento — $customer"
+    tone: "fermo e chiaro ma rispettoso: è il secondo sollecito, serve il pagamento a breve"
+    allows_legal: false
+    opening:
+      buon_pagatore: "Nonostante il nostro precedente promemoria, quanto indicato qui sotto risulta ancora da pagare."
+      ritardi_occasionali: "Nonostante il nostro precedente promemoria, quanto indicato qui sotto risulta ancora da pagare: vi chiediamo di provvedere al saldo con urgenza."
+      ritardi_frequenti: "Nonostante il nostro precedente promemoria, quanto indicato qui sotto risulta ancora da pagare. Vi chiediamo di provvedere al saldo con urgenza o di contattarci per concordare una soluzione."
+    body: |
+      $greeting
+
+      $opening
+      $notes
+      $table
+
+      $payment
+
+      Se ci sono motivi che impediscono il pagamento (contestazioni, documenti mancanti), vi chiediamo di rispondere a questa email: preferiamo risolverli insieme.
+
+      $signature
+
+  messa_in_mora:
+    subject: "Costituzione in mora — $customer"
+    allows_legal: true
+    llm: false          # testo fisso: da far validare a un avvocato, mai generato
+    opening:
+      default: ""
+    body: |
+      [BOZZA — modello da far validare a un avvocato prima dell'invio]
+
+      Spett.le $customer,
+
+      con la presente, in nome e per conto di $company, vi comunichiamo che, nonostante i precedenti solleciti, risultano tuttora non pagati i seguenti importi:
+
+      $table
+
+      Vi invitiamo pertanto a pagare l'importo complessivo di $total entro 15 giorni dal ricevimento della presente e, per quanto occorrer possa, vi costituiamo formalmente in mora ai sensi dell'art. 1219 del codice civile.
+
+      $payment
+
+      In mancanza del pagamento nel termine indicato, ci riserviamo di tutelare i nostri diritti nelle sedi opportune senza ulteriore avviso.
+
+      Distinti saluti
+
+      $company
+
+  conferma_promessa:
+    subject: "Conferma del piano di pagamento — $customer"
+    tone: "ringraziamento per la disponibilità e conferma di quanto concordato"
+    allows_legal: false
+    opening:
+      default: "Vi ringraziamo per averci comunicato i tempi del pagamento."
+    body: |
+      $greeting
+
+      $opening
+
+      Come concordato, attendiamo il pagamento $promise_amount entro il $promised_date per quanto indicato qui sotto:
+
+      $table
+
+      $payment
+
+      Fino a quella data non riceverete altri solleciti per queste fatture.
+
+      $signature
+
+  ringraziamento:
+    subject: "Pagamento ricevuto — grazie"
+    tone: "ringraziamento semplice per il pagamento ricevuto"
+    allows_legal: false
+    opening:
+      default: "Vi confermiamo di aver ricevuto il pagamento di quanto vi avevamo segnalato. Grazie."
+    body: |
+      $greeting
+
+      $opening
+
+      Fatture saldate: $invoice_list.
+
+      $signature

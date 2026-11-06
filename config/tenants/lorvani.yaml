@@ -226,3 +226,35 @@ dunning:
   bank_data_lag_days: 1            # l'estratto conto di oggi si vede domani
   partial_payment: repeat_level    # pagamento parziale: ripete il livello una volta
   discard_retry_days: 7            # azione scartata: riproposta non prima di 7 giorni
+  # Avvisi al cliente fuori dalla scala dei solleciti.
+  thank_you:                       # pratica con almeno un sollecito chiusa pagata
+    enabled: true
+    template: ringraziamento
+    requires_approval: false
+  promise_confirmation:            # una persona registra una promessa del cliente
+    enabled: true
+    template: conferma_promessa
+    requires_approval: false
+
+# --- Testi dei messaggi (Fase 7) --------------------------------------------------------
+# Modelli in config/templates/<lingua>.yaml; questa azienda può sostituirne le voci in
+# config/tenants/lorvani/templates/<lingua>.yaml.
+messaging:
+  from_name: "Ufficio amministrazione"
+  from_address: "amministrazione@lorvani.example"
+  reply_to: "{ref}@risposte.lorvani.example"   # {ref} = pratica-<id> o cliente-<id>
+  phone: "035 4821190"
+  payment_account: orobica                     # conto indicato per i bonifici
+  languages_by_country: {IT: it}               # gli altri paesi: foreign_language
+  foreign_language: en
+  customer_languages: {}                       # eccezioni per codice cliente, es. C0039: it
+  cc_sales_levels: [sollecito_2]               # il commerciale in copia dal secondo sollecito
+  occasional_from: 1                           # solleciti negli ultimi 12 mesi: ritardi occasionali
+  frequent_from: 4                             # ... ritardi frequenti
+  opening_max_chars: 400
+  opening_llm:
+    enabled: false                             # senza chiave: frasi fisse dei modelli
+    model: claude-opus-5-5
+    effort: low
+    max_calls: 100
+  late_interest: false                         # interessi di mora nella messa in mora: no

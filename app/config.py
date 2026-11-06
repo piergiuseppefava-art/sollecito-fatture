@@ -125,6 +125,15 @@ class ReminderConfig:
 
 
 @dataclass(frozen=True)
+class NoticeConfig:
+    """Avviso al cliente fuori dalla scala: ringraziamento, conferma della promessa."""
+
+    enabled: bool = False
+    template: str = ""
+    requires_approval: bool = False
+
+
+@dataclass(frozen=True)
 class DunningConfig:
     escalation: tuple[EscalationLevel, ...] = ()
     reminder: ReminderConfig = field(default_factory=ReminderConfig)
@@ -140,6 +149,10 @@ class DunningConfig:
     # Pagamento parziale dall'ultima azione: repeat_level = ripete il livello (una volta).
     partial_payment: str = "repeat_level"
     discard_retry_days: int = 7  # azione scartata: non riproposta prima di N giorni
+    # Ringraziamento quando si chiude pagata una pratica con almeno un sollecito inviato.
+    thank_you: NoticeConfig = field(default_factory=NoticeConfig)
+    # Conferma al cliente quando una persona registra una sua promessa di pagamento.
+    promise_confirmation: NoticeConfig = field(default_factory=NoticeConfig)
 
     @property
     def enabled(self) -> bool:
@@ -157,6 +170,36 @@ class DunningConfig:
             if (start <= md <= end) if start <= end else (md >= start or md <= end):
                 return True
         return False
+
+
+@dataclass(frozen=True)
+class OpeningLlmConfig:
+    enabled: bool = False
+    model: str = ""
+    effort: str = "low"
+    max_calls: int = 100  # chiamate massime per esecuzione (le aperture sono in cache)
+
+
+@dataclass(frozen=True)
+class MessagingConfig:
+    """Composizione dei messaggi (Fase 7): mittente, pagamento, lingue, apertura."""
+
+    from_name: str = ""
+    from_address: str = ""
+    # {ref}: pratica-<id> o cliente-<id>; la risposta si collega da sola (Fase 8).
+    reply_to: str = ""
+    phone: str = ""
+    payment_account: str = ""  # chiave di bank_accounts (vuoto = il primo)
+    languages_by_country: dict[str, str] = field(default_factory=lambda: {"IT": "it"})
+    foreign_language: str = "en"
+    customer_languages: dict[str, str] = field(default_factory=dict)  # codice -> lingua
+    cc_sales_levels: tuple[str, ...] = ()  # livelli con il commerciale in copia
+    # Storico del cliente (solleciti negli ultimi 12 mesi) -> tono dell'apertura.
+    occasional_from: int = 1
+    frequent_from: int = 4
+    opening_max_chars: int = 400
+    opening_llm: OpeningLlmConfig = field(default_factory=OpeningLlmConfig)
+    late_interest: bool = False  # interessi D.Lgs. 231/2002 nella messa in mora (non attivo)
 
 
 @dataclass(frozen=True)
@@ -182,6 +225,7 @@ class TenantConfig:
     credit_note_numbering: str | None = None
     reconciliation: ReconciliationConfig = field(default_factory=ReconciliationConfig)
     dunning: DunningConfig = field(default_factory=DunningConfig)
+    messaging: MessagingConfig = field(default_factory=MessagingConfig)
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
 
     def terms_rule(self, code: str, excluded_months: list[int] | None = None) -> TermsRule:
@@ -357,6 +401,7 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         credit_note_numbering=credit_note_numbering,
         reconciliation=_reconciliation(data.get("reconciliation") or {}),
         dunning=_dunning(data.get("dunning") or {}),
+        messaging=_messaging(data.get("messaging") or {}, tuple(accounts)),
         raw=data,
     )
 
@@ -500,7 +545,21 @@ def _dunning(raw: dict) -> DunningConfig:
     retry = int(raw.get("discard_retry_days", 7))
     if lag < 0 or retry < 1:
         raise ConfigError("dunning: bank_data_lag_days >= 0, discard_retry_days >= 1")
+
+    def notice(key: str) -> NoticeConfig:
+        n = raw.get(key) or {}
+        cfg = NoticeConfig(
+            enabled=bool(n.get("enabled", False)),
+            template=str(n.get("template", "")),
+            requires_approval=bool(n.get("requires_approval", False)),
+        )
+        if cfg.enabled and not cfg.template:
+            raise ConfigError(f"dunning.{key}.template: obbligatorio se attivo")
+        return cfg
+
     return DunningConfig(
+        thank_you=notice("thank_you"),
+        promise_confirmation=notice("promise_confirmation"),
         escalation=tuple(levels),
         reminder=reminder,
         min_amount=min_amount,
@@ -515,6 +574,53 @@ def _dunning(raw: dict) -> DunningConfig:
         partial_payment=partial,
         discard_retry_days=retry,
     )
+
+
+def _messaging(raw: dict, accounts: tuple[BankAccount, ...]) -> MessagingConfig:
+    if not raw:
+        return MessagingConfig()
+    for key in ("from_name", "from_address", "reply_to"):
+        if not raw.get(key):
+            raise ConfigError(f"messaging.{key}: obbligatorio")
+    if "{ref}" not in str(raw["reply_to"]):
+        raise ConfigError("messaging.reply_to: serve {ref} (identificativo della pratica)")
+    account = str(raw.get("payment_account", ""))
+    if account and account not in {a.key for a in accounts}:
+        raise ConfigError(f"messaging.payment_account: conto {account!r} non in bank_accounts")
+    llm_raw = raw.get("opening_llm") or {}
+    llm = OpeningLlmConfig(
+        enabled=bool(llm_raw.get("enabled", False)),
+        model=str(llm_raw.get("model", "")),
+        effort=str(llm_raw.get("effort", "low")),
+        max_calls=int(llm_raw.get("max_calls", 100)),
+    )
+    if llm.enabled and not llm.model:
+        raise ConfigError("messaging.opening_llm.model: obbligatorio se attivo")
+    if llm.effort not in ("low", "medium", "high", "xhigh", "max"):
+        raise ConfigError("messaging.opening_llm.effort: low, medium, high, xhigh o max")
+    cfg = MessagingConfig(
+        from_name=str(raw["from_name"]),
+        from_address=str(raw["from_address"]),
+        reply_to=str(raw["reply_to"]),
+        phone=str(raw.get("phone", "")),
+        payment_account=account,
+        languages_by_country={
+            str(k): str(v) for k, v in (raw.get("languages_by_country") or {"IT": "it"}).items()
+        },
+        foreign_language=str(raw.get("foreign_language", "en")),
+        customer_languages={
+            str(k): str(v) for k, v in (raw.get("customer_languages") or {}).items()
+        },
+        cc_sales_levels=tuple(str(x) for x in raw.get("cc_sales_levels") or ()),
+        occasional_from=int(raw.get("occasional_from", 1)),
+        frequent_from=int(raw.get("frequent_from", 4)),
+        opening_max_chars=int(raw.get("opening_max_chars", 400)),
+        opening_llm=llm,
+        late_interest=bool(raw.get("late_interest", False)),
+    )
+    if not 1 <= cfg.occasional_from < cfg.frequent_from:
+        raise ConfigError("messaging: serve 1 <= occasional_from < frequent_from")
+    return cfg
 
 
 def sync_tenant(session: Session, cfg: TenantConfig) -> Tenant:

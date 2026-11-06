@@ -1,0 +1,170 @@
+# Message templates in English (defaults for every company; same rules as it.yaml).
+# A company can replace any entry in config/tenants/<slug>/templates/en.yaml.
+# One line per paragraph: the mail client wraps the text.
+
+format:
+  decimal_separator: "."
+  thousands_separator: ","
+  currency: "EUR {amount}"
+  date: "%d/%m/%Y"
+
+# Opening: forbidden word starts (case-insensitive); "=word" forbids the whole word only
+# ("=court" blocks "court" but not "courtesy").
+forbidden_words: [legal, lawyer, attorney, "=court", "=courts", injunction, interest, collection,
+                  proceed, lawsuit, penalt, consequence, sanction, threat, default, litigat]
+
+common:
+  greeting: "Dear Sir or Madam,"
+  columns: {invoice: "Invoice", date: "Date", due: "Due date", residual: "Outstanding",
+            late: "Overdue", due_in: "Due in", total: "Total"}
+  days: "{days} days"
+  # Suggested transfer reference; above 140 characters (SEPA limit) the second one is used.
+  reference: "Invoices {numbers}"
+  reference_long: "Invoices customer {customer_code}"
+  promise_amount: "of {amount}"
+  payment: |
+    Payment can be made by bank transfer to:
+      Beneficiary: $beneficiary
+      Bank: $bank
+      IBAN: $iban
+      Reference: $reference
+    Quoting the invoice numbers in the reference helps us record your payment straight away.
+  closing: >-
+    If payment has already been made, please disregard this message: if you reply with the date
+    of the transfer, we will update your account right away. For any question or issue with the
+    invoices, simply reply to this email.
+  signature: |
+    Kind regards
+
+    $from_name
+    $company
+    Phone +39 $phone
+  partial_note: >-
+    Thank you for the partial payment we received: the amount still due is shown below.
+  broken_note: >-
+    We have not yet received the payment you had announced.
+
+templates:
+  preavviso:
+    subject: "Upcoming payment reminder — $company"
+    tone: "friendly reminder before the due date: nothing is late, it is a courtesy"
+    allows_legal: false
+    opening:
+      buon_pagatore: "As a courtesy, we would like to remind you of the payments falling due shortly."
+      ritardi_occasionali: "We would like to remind you of the payments falling due in the next few days."
+      ritardi_frequenti: "We would like to remind you of the payments falling due in the next few days, so that they can be arranged in good time."
+    body: |
+      $greeting
+
+      $opening
+
+      $table
+
+      $payment
+
+      If you have already arranged payment, thank you: no further action is needed.
+
+      $signature
+
+  cortese:
+    subject: "Payment reminder — $customer"
+    tone: "polite: most likely an oversight"
+    allows_legal: false
+    opening:
+      buon_pagatore: "According to our records the amount shown below is still unpaid: this is surely just an oversight."
+      ritardi_occasionali: "According to our records the amount shown below is past due and still unpaid."
+      ritardi_frequenti: "According to our records the amount shown below is past due and still unpaid; we kindly ask you to settle it as soon as possible."
+    body: |
+      $greeting
+
+      $opening
+      $notes
+      $table
+
+      $payment
+
+      $closing
+
+      $signature
+
+  fermo:
+    subject: "Second payment reminder — $customer"
+    tone: "firm and clear but respectful: second reminder, payment is needed soon"
+    allows_legal: false
+    opening:
+      buon_pagatore: "Despite our previous reminder, the amount shown below is still unpaid."
+      ritardi_occasionali: "Despite our previous reminder, the amount shown below is still unpaid: we ask you to settle it urgently."
+      ritardi_frequenti: "Despite our previous reminder, the amount shown below is still unpaid. Please settle it urgently or contact us to agree on a solution."
+    body: |
+      $greeting
+
+      $opening
+      $notes
+      $table
+
+      $payment
+
+      If something is preventing payment (a dispute, missing documents), please reply to this email: we would rather sort it out together.
+
+      $signature
+
+  messa_in_mora:
+    subject: "Formal notice of default — $customer"
+    allows_legal: true
+    llm: false
+    opening:
+      default: ""
+    body: |
+      [DRAFT — template to be validated by a lawyer before sending]
+
+      To $customer,
+
+      on behalf of $company, we hereby inform you that, despite our previous reminders, the following amounts are still unpaid:
+
+      $table
+
+      We therefore request payment of the total amount of $total within 15 days of receipt of this notice and, to the extent necessary, formally place you in default pursuant to article 1219 of the Italian Civil Code.
+
+      $payment
+
+      Should payment not be received within the stated term, we reserve the right to protect our interests through the appropriate channels without further notice.
+
+      Yours faithfully
+
+      $company
+
+  conferma_promessa:
+    subject: "Payment plan confirmation — $customer"
+    tone: "thanks for the cooperation and confirmation of what was agreed"
+    allows_legal: false
+    opening:
+      default: "Thank you for letting us know when payment will be made."
+    body: |
+      $greeting
+
+      $opening
+
+      As agreed, we expect payment $promise_amount by $promised_date for the following:
+
+      $table
+
+      $payment
+
+      You will not receive further reminders for these invoices until that date.
+
+      $signature
+
+  ringraziamento:
+    subject: "Payment received — thank you"
+    tone: "simple thanks for the payment received"
+    allows_legal: false
+    opening:
+      default: "We confirm receipt of payment for the amounts we had pointed out. Thank you."
+    body: |
+      $greeting
+
+      $opening
+
+      Invoices settled: $invoice_list.
+
+      $signature
