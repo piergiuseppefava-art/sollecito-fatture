@@ -490,10 +490,10 @@ volta) che i test colgono ognuna; i giorni d'invio non erano colti, aggiunto il 
   principale ha tolto due migrazioni; ricostruito da seed-42 (stessi numeri: 1.930 allocazioni
   confermate, 16 proposte, 20 annullate). In `CLAUDE.md` la regola di non farlo più.
 
-## Fase 7 — Generazione dei testi (in revisione, 2026-11-06)
+## Fase 7 — Generazione dei testi (completata, 2026-11-06)
 
-**Criterio "Finita quando":** la parte automatica è soddisfatta; manca la tua lettura del
-campione (tono adatto al livello). Facendo lavorare il motore sull'anno di seed-42 e
+**Criterio "Finita quando" soddisfatto:** campione letto e approvato (tono adatto al
+livello, 2026-11-06); controlli automatici senza errori. Facendo lavorare il motore sull'anno di seed-42 e
 componendo il messaggio di ogni azione: **521 messaggi, zero errori nel controllo dei dati**
 (ogni importo e ogni data nel testo sono tra quelli calcolati dal codice; fatture, totale e
 IBAN ci sono tutti): 296 preavvisi (240 in italiano, 56 in inglese), 105 primi solleciti,
@@ -567,7 +567,6 @@ il test con un modello aziendale che scrive una data e un importo a mano.
   falso positivo trovato dai test).
 
 ### Cosa resta aperto
-- **Lettura del campione** (`data/reports/messaggi/`): il tono va giudicato da una persona.
 - **Inglese poco esercitato su seed-42:** i due clienti esteri sono puntuali e ricevono
   solo preavvisi; solleciti e messa in mora in inglese sono coperti dai test, non dal
   dataset.
