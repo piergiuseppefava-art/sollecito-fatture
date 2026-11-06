@@ -1,0 +1,176 @@
+"""Decisioni di una persona sui solleciti: blocchi, promesse, approvazioni.
+
+Ogni decisione lascia un evento con l'autore. Approvare e scartare un'azione sono nel
+motore (`approve`, `discard`), perché li usa anche l'operatore simulato.
+"""
+
+from datetime import UTC, date, datetime
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.dunning.engine import ACTOR, DunningError, approve, discard
+from app.models import Customer, DunningAction, DunningCase, Event, Hold, Invoice, Promise, Tenant
+from app.models.enums import (
+    CREDIT_NOTE_TYPES,
+    ActorType,
+    CaseStatus,
+    HoldReason,
+    PromiseSource,
+    PromiseStatus,
+)
+
+__all__ = ["approve", "block", "discard", "find_action", "find_customer", "promise", "release"]
+
+
+def _check_person(who: str) -> None:
+    if not who or who == ACTOR:
+        raise DunningError("serve il nome di chi decide")
+
+
+def _event(session, tenant, who, event_type, entity_type, entity_id, customer_id, reason, payload):
+    session.add(
+        Event(
+            tenant_id=tenant.id,
+            actor_type=ActorType.USER,
+            actor=who,
+            event_type=event_type,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            customer_id=customer_id,
+            reason=reason,
+            payload=payload,
+        )
+    )
+
+
+def find_customer(session: Session, tenant: Tenant, ref: str) -> Customer:
+    """Cliente dal codice del gestionale (es. C0017) o dall'id."""
+    query = select(Customer).where(Customer.tenant_id == tenant.id)
+    found = session.scalars(query.where(Customer.erp_code == ref)).all()
+    if not found and ref.isdigit():
+        found = session.scalars(query.where(Customer.id == int(ref))).all()
+    if len(found) != 1:
+        raise DunningError(f"cliente {ref!r} non trovato" if not found else f"{ref!r} ambiguo")
+    return found[0]
+
+
+def find_action(session: Session, tenant: Tenant, action_id: int) -> DunningAction:
+    action = session.scalar(
+        select(DunningAction).where(
+            DunningAction.tenant_id == tenant.id, DunningAction.id == action_id
+        )
+    )
+    if action is None:
+        raise DunningError(f"azione {action_id} non trovata")
+    return action
+
+
+def block(
+    session: Session,
+    tenant: Tenant,
+    customer: Customer,
+    who: str,
+    note: str,
+    *,
+    on: date,
+    reason: str = HoldReason.OTHER,
+    invoice_number: str | None = None,
+    until: date | None = None,
+) -> Hold:
+    """Blocca il sollecito di un cliente o di una sola fattura (fino a revoca o a una data)."""
+    _check_person(who)
+    if not note.strip():
+        raise DunningError("serve il motivo del blocco")
+    if reason not in {r.value for r in HoldReason}:
+        raise DunningError(f"ragione non valida: {', '.join(r.value for r in HoldReason)}")
+    if until is not None and until < on:
+        raise DunningError("la data di fine precede l'inizio")
+    invoice_id = None
+    if invoice_number:
+        invoice = session.scalar(
+            select(Invoice).where(
+                Invoice.tenant_id == tenant.id,
+                Invoice.customer_id == customer.id,
+                Invoice.number == invoice_number,
+                Invoice.document_type.not_in(CREDIT_NOTE_TYPES),
+            )
+        )
+        if invoice is None:
+            raise DunningError(f"fattura {invoice_number} del cliente non trovata")
+        invoice_id = invoice.id
+    hold = Hold(
+        tenant_id=tenant.id,
+        customer_id=customer.id,
+        invoice_id=invoice_id,
+        reason=reason,
+        note=note,
+        starts_on=on,
+        expires_on=until,
+        created_by=who,
+    )
+    session.add(hold)
+    session.flush()
+    _event(session, tenant, who, "hold_created", "hold", hold.id, customer.id, reason,
+           {"data": on.isoformat(), "fattura": invoice_id,
+            "fino": until.isoformat() if until else None})  # fmt: skip
+    return hold
+
+
+def release(session: Session, tenant: Tenant, hold_id: int, who: str, *, on: date) -> Hold:
+    _check_person(who)
+    hold = session.scalar(select(Hold).where(Hold.tenant_id == tenant.id, Hold.id == hold_id))
+    if hold is None:
+        raise DunningError(f"blocco {hold_id} non trovato")
+    if hold.released_at is not None:
+        raise DunningError(f"blocco {hold_id} già revocato")
+    hold.released_at, hold.released_by = datetime.now(UTC), who
+    session.flush()
+    _event(session, tenant, who, "hold_released", "hold", hold.id, hold.customer_id, None,
+           {"data": on.isoformat()})  # fmt: skip
+    return hold
+
+
+def promise(
+    session: Session,
+    tenant: Tenant,
+    customer: Customer,
+    who: str,
+    promised_date: date,
+    *,
+    on: date,
+    amount: Decimal | None = None,
+    source: str = PromiseSource.PHONE,
+) -> Promise:
+    """Registra una promessa di pagamento: sospende il sollecito fino alla data promessa."""
+    _check_person(who)
+    if promised_date < on:
+        raise DunningError("la data promessa è già passata")
+    if amount is not None and amount <= 0:
+        raise DunningError("l'importo promesso deve essere positivo")
+    if source not in {s.value for s in PromiseSource}:
+        raise DunningError(f"fonte non valida: {', '.join(s.value for s in PromiseSource)}")
+    case = session.scalar(
+        select(DunningCase).where(
+            DunningCase.tenant_id == tenant.id,
+            DunningCase.customer_id == customer.id,
+            DunningCase.status == CaseStatus.OPEN,
+        )
+    )
+    row = Promise(
+        tenant_id=tenant.id,
+        customer_id=customer.id,
+        dunning_case_id=case.id if case else None,
+        promised_date=promised_date,
+        amount=amount,
+        source=source,
+        status=PromiseStatus.OPEN,
+        created_by=who,
+    )
+    session.add(row)
+    session.flush()
+    _event(session, tenant, who, "promise_created", "promise", row.id, customer.id, source,
+           {"data": on.isoformat(), "promessa": promised_date.isoformat(),
+            "importo": str(amount) if amount else None})  # fmt: skip
+    return row
