@@ -57,4 +57,11 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · `coda` (proposte e coda manuale) · `conferma|rifiuta|abbina|ignora|annulla MOVIMENTO`
   · `iban [ID --conferma|--rifiuta]` · misura sulla verità:
   `uv run python -m synthetic.evaluate_reconciliation data/synthetic/seed-42`
+- Solleciti: `uv run python -m app.dunning.cli esegui --tenant lorvani [--al AAAA-MM-GG]`
+  · `azioni [--tutte]` · `pratiche` · `approva|scarta AZIONE` · `blocca|promessa CLIENTE`
+  · `sblocca BLOCCO` · `simula --dal ... --al ... [--commit]` · misura sulla verità (simula
+  l'anno e annulla tutto): `uv run python -m synthetic.evaluate_dunning data/synthetic/seed-42`
+  (`--importa --test-db` per un altro dataset nel database di test)
+- Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
+  `tests/test_migrations.py` sul database di test
 - (da compilare: dashboard)

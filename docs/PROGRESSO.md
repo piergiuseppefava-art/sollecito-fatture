@@ -385,3 +385,107 @@ erano colte: aggiunti i test mancanti).
   una banca dei clienti è di BPER Banca); P.IVA e IBAN hanno cifre di controllo valide e
   possono coincidere per caso con soggetti reali. Da sostituire con nomi e codici chiaramente
   di fantasia prima di mostrare schermate o rendere pubblico il repository.
+
+## Fase 6 — Motore di escalation (completata, 2026-11-06)
+
+**Criterio "Finita quando" soddisfatto** (precisato il 2026-11-05: "nessun sollecito
+ingiustificato"; ai puntuali solo solleciti legati ai casi difficili): facendo lavorare il
+motore giorno per giorno sui 12 mesi di seed-42 (1/11/2025 – 31/10/2026, 16 s) con un
+operatore simulato che approva tutto, **zero solleciti ingiustificati**, zero azioni in pausa,
+nei festivi o nei giorni non d'invio, zero salti o anticipi di livello. Azioni: 296 preavvisi,
+105 primi solleciti, 25 secondi, 20 telefonate, 18 messe in mora, 8 segnalazioni per il
+recupero legale; 82 pratiche chiuse per pagamento, 10 aperte alla fine.
+Per profilo: i lievi ricevono primi e secondi solleciti (mai oltre), cronici e problematici
+arrivano a messa in mora e recupero legale. **Puntuali:** 10 solleciti a 2 clienti, tutti su
+rate davvero scadute e legate a casi difficili (pagamento cumulativo mensile, attesa della
+nota di credito); nessun puntuale senza casi difficili è stato sollecitato.
+Misura riproducibile: `uv run python -m synthetic.evaluate_dunning data/synthetic/seed-42`
+(simula e annulla tutto).
+**Robustezza** (altri dataset generati, importati e simulati nel database di test): 5 scenari
+completi (seed 1, 2, 3, 7, 99, 12 mesi) e 10 ridotti (seed 100-109, 6 mesi): **zero solleciti
+ingiustificati, zero errori di calendario e di sequenza in tutti e 15**, nessun puntuale senza
+casi difficili sollecitato. Sui completi 103-118 primi solleciti e 9-11 recuperi legali l'anno;
+i solleciti ai puntuali (87 in tutto) sono tutti su casi difficili veri: nota di credito
+attesa, RiBa insoluta, acconto senza causale, pagamento cumulativo, scadenza sbagliata
+nell'XML. Solleciti incrociati con un pagamento non ancora visibile: 7-17 l'anno.
+Test: 236 passati (36 nuovi). Verificato con 20 mutazioni del codice (una regola tolta alla
+volta) che i test colgono ognuna; i giorni d'invio non erano colti, aggiunto il test.
+
+### Fatto
+- **Migrazione:** `dunning_actions` (azione proposta: livello, tipo messaggio / attività /
+  preavviso, canale, modello, stato, approvazione, problemi, totale, chi ha deciso e quando) e
+  `dunning_action_items` (rate citate con residuo e ritardo fissati dal codice quel giorno:
+  serviranno alla tabella del messaggio, Fase 7). Pratiche con `opened_on` / `closed_on` (data
+  di lavoro del motore, anche simulata) e nuovo esito `below_threshold`. Vincoli: una sola
+  azione in attesa per pratica; un'azione da approvare non la approva il motore.
+- **Scadenzario a una data** (`app/scheduling/aging.py`): tolto il limite della Fase 4. Una
+  RiBa insoluta paga la rata dall'accredito fino alla data contabile dell'insoluto; le proposte
+  contano dalla loro data; gli incassi si possono tagliare a un giorno diverso
+  (`payments_as_of`).
+- **Configurazione** `dunning:` in `lorvani.yaml`: 5 livelli (sollecito cortese a +10 giorni
+  dalla scadenza utile, fermo dopo 15, telefonata dopo 10, messa in mora via PEC dopo 15,
+  recupero legale dopo 30), tutti da approvare; preavviso a 5 giorni solo per i bonifici;
+  soglia 50 €; residuo minimo per rata 25 €; invio lun-gio, festivi esclusi, pause 8-25 agosto
+  e 23 dicembre – 6 gennaio; estratto conto visibile il giorno dopo; pagamento parziale che
+  ripete il livello; azione scartata riproposta dopo 7 giorni.
+- **Motore** (`app/dunning/engine.py`), data di lavoro come parametro (mai l'orologio):
+  rate sollecitabili = scadute da almeno 10 giorni, residuo ≥ 25 €, fattura non bloccata;
+  pratica aperta sopra soglia, chiusa quando le rate dell'ultimo sollecito sono pagate (le più
+  recenti ripartono da capo) o quando lo scaduto scende sotto soglia. Clienti saltati: blocco,
+  promessa non scaduta (alla scadenza diventa mantenuta / non mantenuta), abbinamento proposto,
+  movimento in coda attribuito al cliente. Contatto mancante (email o PEC) o nota di credito
+  da attribuire → serve una persona. Un'azione in attesa resta tale se rate e residui non
+  cambiano, altrimenti è superata e riproposta. Preavvisi una sola volta per rata. Non si torna
+  indietro nel tempo; rieseguito lo stesso giorno non cambia nulla.
+- **Eventi:** ogni decisione per cliente (esito e motivo) solo quando cambia rispetto al giorno
+  prima; azioni proposte, approvate, scartate, superate; pratiche aperte e chiuse; promesse;
+  blocchi. Solo identificativi, date e importi.
+- **Comandi** `app.dunning.cli`: `esegui`, `azioni`, `pratiche`, `approva`, `scarta`, `blocca`,
+  `sblocca`, `promessa`, `simula` (annulla tutto senza `--commit`).
+- **Misura** `synthetic/evaluate_dunning.py`: residuo vero di ogni rata citata al giorno
+  dell'estratto disponibile, dalla verità (allocazioni, note di credito, insoluti); azioni per
+  mese, profilo e livello; controlli di calendario e sequenza; solleciti ai puntuali uno per
+  uno con i casi difficili.
+
+### Decisioni prese
+- **Criterio della fase** (confermato): nessun sollecito ingiustificato per nessun cliente;
+  ai puntuali ammessi solo quelli legati ai casi difficili, elencati.
+- **Pagamento parziale** (confermato): ripete lo stesso livello con il nuovo residuo, una
+  volta sola; poi si sale.
+- **Preavviso** (confermato): acceso solo per i bonifici e per chi non ha una pratica aperta.
+- **Primo sollecito a +10 giorni**, non +7 come nell'esempio della guida: nel dataset i
+  bonifici dei puntuali arrivano fino a 7 giorni dopo la scadenza (weekend, Pasquetta) e
+  l'estratto si vede il giorno dopo.
+- **Residuo minimo per rata 25 €** (`min_installment_residual_eur`): senza, un puntuale
+  arrivava al recupero legale per 58 € di spese bancarie trattenute su 5 rate. Chiude la
+  decisione C della Fase 5: nessun abbuono, il residuo resta nello scadenzario, ma non si
+  sollecita.
+- **Livelli e intervalli contano dall'approvazione**, non dalla proposta: se una persona
+  approva 3 giorni dopo, il livello successivo slitta di 3 giorni.
+- **Le proposte di abbinamento e i movimenti in coda bloccano l'intero cliente** (come la
+  guida), non solo le rate interessate: è la scelta prudente.
+- **Dopo l'ultimo livello** il motore non propone altro: la pratica resta aperta finché una
+  persona la chiude (recupero legale, stralcio) o il cliente paga.
+- **Attività (telefonata)** anche il venerdì: i giorni d'invio valgono solo per i messaggi;
+  pause e festivi valgono per tutto.
+- **Simulazione:** l'operatore simulato approva ogni azione il giorno stesso; le proposte
+  della riconciliazione invece restano senza decisione per tutto l'anno.
+
+### Cosa resta aperto
+- **Clienti bloccati a lungo nella simulazione:** le 16 proposte e i 6 movimenti in coda di
+  seed-42 non vengono mai decisi, così alcuni clienti restano senza solleciti per mesi
+  (843 giorni-cliente in tutto). Con la coda gestita ogni giorno (Fase 10) il blocco dura poco;
+  la dashboard dovrà mostrare da quanto un cliente è bloccato.
+- **Solleciti incrociati con il pagamento:** 10 solleciti partono il giorno dopo un pagamento
+  che il motore non può ancora vedere (estratto con un giorno di ritardo). Prima di inviare
+  (Fase 8) va ricontrollato il residuo con l'ultimo estratto.
+- **Azioni approvate ma non inviate:** se il cliente paga tra l'approvazione e l'invio, l'invio
+  (Fase 8) deve accorgersene: in questa fase "approvata" equivale a "inviata".
+- **Nota di credito non attribuita:** il motore la sottrae per la soglia e chiede una persona;
+  nel dataset non capita (tutte le note sono collegate).
+- **Statistiche del database nella simulazione:** tutta in una transazione, autovacuum non vede
+  le tabelle che crescono; lo script fa `ANALYZE` ogni mese simulato (senza, 10 minuti invece
+  di 20 secondi). Nell'uso quotidiano non serve.
+- **Incidente del 2026-11-05:** un `alembic downgrade` lanciato per errore sul database
+  principale ha tolto due migrazioni; ricostruito da seed-42 (stessi numeri: 1.930 allocazioni
+  confermate, 16 proposte, 20 annullate). In `CLAUDE.md` la regola di non farlo più.
