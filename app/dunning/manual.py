@@ -4,16 +4,31 @@ Ogni decisione lascia un evento con l'autore. Approvare e scartare un'azione son
 motore (`approve`, `discard`), perché li usa anche l'operatore simulato.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import TenantConfig
 from app.dunning.engine import ACTOR, DunningError, approve, discard
-from app.models import Customer, DunningAction, DunningCase, Event, Hold, Invoice, Promise, Tenant
+from app.models import (
+    Contact,
+    Customer,
+    DunningAction,
+    DunningActionItem,
+    DunningCase,
+    Event,
+    Hold,
+    Invoice,
+    Promise,
+    Tenant,
+)
 from app.models.enums import (
     CREDIT_NOTE_TYPES,
+    ActionIssue,
+    ActionKind,
+    ActionStatus,
     ActorType,
     CaseStatus,
     HoldReason,
@@ -142,8 +157,13 @@ def promise(
     on: date,
     amount: Decimal | None = None,
     source: str = PromiseSource.PHONE,
+    cfg: TenantConfig | None = None,
 ) -> Promise:
-    """Registra una promessa di pagamento: sospende il sollecito fino alla data promessa."""
+    """Registra una promessa di pagamento: sospende il sollecito fino alla data promessa.
+
+    Con la configurazione e `dunning.promise_confirmation` attivo, propone anche l'avviso
+    di conferma al cliente con le fatture scadute.
+    """
     _check_person(who)
     if promised_date < on:
         raise DunningError("la data promessa è già passata")
@@ -173,4 +193,86 @@ def promise(
     _event(session, tenant, who, "promise_created", "promise", row.id, customer.id, source,
            {"data": on.isoformat(), "promessa": promised_date.isoformat(),
             "importo": str(amount) if amount else None})  # fmt: skip
+    if cfg is not None and cfg.dunning.promise_confirmation.enabled:
+        _confirm_promise(session, cfg, tenant, customer, row, on)
     return row
+
+
+def _confirm_promise(
+    session: Session,
+    cfg: TenantConfig,
+    tenant: Tenant,
+    customer: Customer,
+    promise_row: Promise,
+    on: date,
+) -> DunningAction | None:
+    from app.scheduling.aging import installment_lines
+
+    dc = cfg.dunning
+    lines = [
+        x
+        for x in installment_lines(
+            session, cfg, tenant.id, on, customer_id=customer.id, open_only=True,
+            payments_as_of=on - timedelta(days=dc.bank_data_lag_days),
+        )
+        if x.days_overdue and x.residual >= dc.min_installment_residual
+    ]  # fmt: skip
+    if not lines:
+        return None
+    has_email = session.scalar(
+        select(Contact.id)
+        .where(
+            Contact.tenant_id == tenant.id,
+            Contact.customer_id == customer.id,
+            Contact.active,
+            Contact.email.is_not(None),
+        )
+        .limit(1)
+    )
+    issues = [] if has_email else [ActionIssue.NO_EMAIL]
+    notice = dc.promise_confirmation
+    needs_person = notice.requires_approval or bool(issues)
+    action = DunningAction(
+        tenant_id=tenant.id,
+        customer_id=customer.id,
+        dunning_case_id=promise_row.dunning_case_id,
+        kind=ActionKind.NOTICE,
+        level=notice.template,
+        channel="email",
+        template=notice.template,
+        planned_on=on,
+        status=ActionStatus.PENDING_APPROVAL if needs_person else ActionStatus.APPROVED,
+        requires_approval=needs_person,
+        issues=issues,
+        total=sum(x.residual for x in lines),
+        decided_on=None if needs_person else on,
+        decided_by=None if needs_person else ACTOR,
+    )
+    session.add(action)
+    session.flush()
+    for x in lines:
+        session.add(
+            DunningActionItem(
+                tenant_id=tenant.id,
+                action_id=action.id,
+                installment_id=x.installment_id,
+                due_date=x.due_date,
+                residual=x.residual,
+                days_overdue=(on - x.effective_due_date).days,
+            )
+        )
+    session.add(
+        Event(
+            tenant_id=tenant.id,
+            actor_type=ActorType.SYSTEM,
+            actor=ACTOR,
+            event_type="dunning_action_proposed",
+            entity_type="dunning_action",
+            entity_id=action.id,
+            customer_id=customer.id,
+            payload={"data": on.isoformat(), "livello": action.level, "stato": action.status,
+                     "totale": str(action.total), "promessa": promise_row.id},
+        )
+    )  # fmt: skip
+    session.flush()
+    return action

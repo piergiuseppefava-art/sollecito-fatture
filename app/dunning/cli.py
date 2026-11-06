@@ -210,7 +210,8 @@ def main(argv: list[str] | None = None) -> None:
         elif cmd == "promessa":
             customer = manual.find_customer(session, tenant, args.cliente)
             row = manual.promise(session, tenant, customer, args.utente, args.data, on=today,
-                                 amount=_amount(args.importo), source=args.fonte)  # fmt: skip
+                                 amount=_amount(args.importo), source=args.fonte,
+                                 cfg=cfg)  # fmt: skip
             print(f"Promessa {row.id} registrata: sollecito sospeso fino al {row.promised_date}")
         session.commit()
     except DunningError as exc:

@@ -45,6 +45,7 @@ from app.models import (
     DunningCase,
     Event,
     Hold,
+    Message,
     Promise,
     ReconciliationResult,
     Tenant,
@@ -56,6 +57,7 @@ from app.models.enums import (
     ActorType,
     CaseOutcome,
     CaseStatus,
+    MessageStatus,
     PromiseStatus,
     ReconciliationOutcome,
 )
@@ -509,6 +511,7 @@ class DunningEngine:
         requires_approval: bool,
         credit: Decimal,
         repeat: bool = False,
+        total: Decimal | None = None,
     ) -> DunningAction:
         issues = self._issues(cid, channel, credit)
         needs_person = requires_approval or bool(issues)
@@ -526,7 +529,7 @@ class DunningEngine:
             status=ActionStatus.PENDING_APPROVAL if needs_person else ActionStatus.APPROVED,
             requires_approval=needs_person,
             issues=issues,
-            total=sum((x.residual for x in lines), ZERO),
+            total=sum((x.residual for x in lines), ZERO) if total is None else total,
             decided_on=None if needs_person else self.today,
             decided_by=None if needs_person else ACTOR,
         )
@@ -592,6 +595,7 @@ class DunningEngine:
         action.status = ActionStatus.SUPERSEDED
         action.decided_by, action.decided_on = ACTOR, self.today
         action.decision_note = reason
+        discard_message(self.session, action)
         self.session.flush()
         self.result.superseded += 1
         self._event(
@@ -679,6 +683,32 @@ class DunningEngine:
             payload={"data": self.today.isoformat(), "esito": outcome},
         )
         self._decide(case.customer_id, None, "chiusa", outcome)
+        if outcome == CaseOutcome.PAID:
+            self._thank_you(case)
+
+    def _thank_you(self, case: DunningCase) -> None:
+        """Pratica chiusa pagata dopo almeno un sollecito inviato: grazie al cliente."""
+        notice = self.dc.thank_you
+        sent = [
+            a
+            for a in self.actions[case.id]
+            if a.kind == ActionKind.MESSAGE and a.status in EFFECTIVE
+        ]
+        if not notice.enabled or not sent:
+            return
+        self._new_action(
+            case.customer_id,
+            case,
+            ActionKind.NOTICE,
+            notice.template,
+            [],
+            channel="email",
+            template=notice.template,
+            assign_to=None,
+            requires_approval=notice.requires_approval,
+            credit=ZERO,
+            total=sent[-1].total,
+        )
 
     def _decide(
         self,
@@ -768,8 +798,18 @@ def discard(
     action.status = ActionStatus.DISCARDED
     action.decided_by, action.decided_on, action.decision_note = who, on, reason
     action.retry_after = on + timedelta(days=cfg.dunning.discard_retry_days)
+    discard_message(session, action)
     session.flush()
     _person_event(session, tenant, who, "dunning_action_discarded", action, reason, on)
+
+
+def discard_message(session: Session, action: DunningAction) -> None:
+    """Il messaggio in bozza di un'azione superata o scartata non va inviato."""
+    if action.message_id is None:
+        return
+    msg = session.get(Message, action.message_id)
+    if msg is not None and msg.status == MessageStatus.DRAFT:
+        msg.status = MessageStatus.DISCARDED
 
 
 def _person_event(session, tenant, who, event_type, action, reason, on) -> None:
