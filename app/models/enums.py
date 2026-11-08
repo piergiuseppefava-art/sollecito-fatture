@@ -51,6 +51,8 @@ class HoldReason(StrEnum):
     AGREEMENT = "agreement"
     EXCLUDED = "excluded"
     OTHER = "other"
+    PAYMENT_CLAIMED = "payment_claimed"  # il cliente dice di aver pagato (Fase 9)
+    UNDER_REVIEW = "under_review"  # risposta da valutare: dilazione, promessa senza data
 
 
 class PromiseSource(StrEnum):
@@ -122,7 +124,10 @@ class MessageStatus(StrEnum):
     DELIVERED = "delivered"
     BOUNCED = "bounced"
     FAILED = "failed"
-    RECEIVED = "received"
+    RECEIVED = "received"  # in entrata, da classificare
+    CLASSIFIED = "classified"  # in entrata, classificata e gestita in automatico
+    TO_REVIEW = "to_review"  # in entrata, serve una persona (coda manuale)
+    REVIEWED = "reviewed"  # in entrata, gestita da una persona
     DISCARDED = "discarded"
 
 
