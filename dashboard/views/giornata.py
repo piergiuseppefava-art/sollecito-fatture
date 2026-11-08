@@ -1,0 +1,134 @@
+"""Giornata: i passi del lavoro quotidiano, in ordine, ognuno con il suo esito."""
+
+import streamlit as st
+from sqlalchemy import func, select
+
+from app import daily
+from app.dunning.engine import EFFECTIVE
+from app.messaging.inbound import mailpit_api
+from app.messaging.send import sender_from_env
+from app.models import DunningAction, Event, Message
+from app.models.enums import ActionStatus, MessageDirection, MessageStatus
+from dashboard.common import act, ctx
+
+
+def last_engine_day(c) -> str | None:
+    return c.session.scalar(
+        select(func.max(Event.payload["data"].astext)).where(
+            Event.tenant_id == c.tenant.id, Event.event_type == "dunning_run"
+        )
+    )
+
+
+def render() -> None:
+    c = ctx()
+    st.title("Giornata")
+    st.caption(f"Data di lavoro: {c.day:%d/%m/%Y}. Ordine consigliato: dall'alto in basso.")
+
+    st.subheader("1. Estratto conto del giorno")
+    accounts = {a.key: f"{a.key} — {a.bank_name} ({a.iban[-4:]})" for a in c.cfg.bank_accounts}
+    with st.form("estratto", clear_on_submit=True):
+        files = st.file_uploader("File CSV della banca", type=["csv"], accept_multiple_files=True)
+        account = st.selectbox("Conto", [None, *accounts],
+                               format_func=lambda k: "riconosci dal nome del file" if k is None
+                               else accounts[k])  # fmt: skip
+        go = st.form_submit_button("Importa e riconcilia", disabled=not c.can_act)
+    if go and files:
+
+        def run():
+            out = []
+            for f in files:
+                res, rec = daily.import_bank_statement(c.session, c.cfg, c.tenant, f.name,
+                                                       f.getvalue(), account)  # fmt: skip
+                out.append((f.name, res, rec))
+            return out
+
+        act(c, run, lambda out: "; ".join(
+            f"{name}: {res.status}, movimenti {dict(res.counts)}; riconciliazione "
+            f"{rec.by_outcome}" for name, res, rec in out))  # fmt: skip
+
+    st.subheader("2. Motore dei solleciti")
+    last = last_engine_day(c)
+    st.write(f"Ultimo giorno lavorato dal motore: **{last or 'mai'}**")
+    if st.button("Esegui il motore per oggi", disabled=not c.can_act):
+        act(c, lambda: daily.run_engine(c.session, c.cfg, c.tenant, c.day),
+            lambda r: f"Motore del {c.day:%d/%m}: azioni {dict(r.actions)}, pratiche aperte "
+                      f"{r.opened}, chiuse {dict(r.closed)}, superate {r.superseded}")  # fmt: skip
+    pending = c.session.scalar(
+        select(func.count(DunningAction.id)).where(
+            DunningAction.tenant_id == c.tenant.id,
+            DunningAction.status == ActionStatus.PENDING_APPROVAL,
+        )
+    )
+    st.write(f"Azioni in attesa di approvazione: **{pending}** (pagina Approvazioni)")
+
+    st.subheader("3. Testi")
+    missing = c.session.scalar(
+        select(func.count(DunningAction.id)).where(
+            DunningAction.tenant_id == c.tenant.id,
+            DunningAction.kind != "task",
+            DunningAction.message_id.is_(None),
+            DunningAction.status.in_([ActionStatus.PENDING_APPROVAL, ActionStatus.APPROVED]),
+        )
+    )
+    st.write(f"Azioni senza testo: **{missing}**")
+    if st.button("Genera i testi", disabled=not c.can_act or not missing):
+
+        def compose():
+            done, errors = daily.compose_messages(c.session, c.cfg, c.tenant)
+            if errors:
+                raise ValueError("; ".join(errors))
+            return sum(done.values())
+
+        act(c, compose, lambda n: f"Testi generati: {n}")
+
+    st.subheader("4. Invio")
+    ready = c.session.scalar(
+        select(func.count(DunningAction.id))
+        .join(Message, Message.id == DunningAction.message_id)
+        .where(
+            DunningAction.tenant_id == c.tenant.id,
+            DunningAction.status.in_(EFFECTIVE),
+            Message.status == MessageStatus.DRAFT,
+            Message.channel == "email",
+        )
+    )
+    st.write(f"Messaggi approvati pronti: **{ready}** — vanno in Mailpit ({mailpit_api()})")
+    if st.button("Ricontrolla e invia", disabled=not c.can_act or not ready):
+
+        def send():
+            r = daily.send_messages(c.session, c.cfg, c.tenant, c.day, sender_from_env())
+            if r.error:
+                raise ValueError(f"invio interrotto: {r.error}")
+            return r
+
+        act(c, send, lambda r: f"Inviati {sum(r.sent.values())} {dict(r.sent)}"
+            + (f"; superati {dict(r.superseded)}" if r.superseded else "")
+            + (f"; oggi non si invia: {r.not_allowed}" if r.not_allowed else ""))  # fmt: skip
+
+    st.subheader("5. Risposte dei clienti")
+    waiting = c.session.scalar(
+        select(func.count(Message.id)).where(
+            Message.tenant_id == c.tenant.id,
+            Message.direction == MessageDirection.INBOUND,
+            Message.status == MessageStatus.TO_REVIEW,
+        )
+    )
+    st.write(f"Risposte in coda manuale: **{waiting}** (pagina Risposte)")
+    cost = (
+        ""
+        if not c.cfg.replies.enabled
+        else (f" Classificazione con {c.cfg.replies.model}: circa 0,2–0,5 centesimi a risposta.")
+    )
+    tip = "Legge le risposte da Mailpit e le classifica con Claude." + cost
+    if st.button("Ricevi e classifica", disabled=not c.can_act, help=tip):
+
+        def receive():
+            try:
+                return daily.receive_replies(c.session, c.day, sender_from_env())
+            except OSError as exc:
+                raise ValueError(f"Mailpit non raggiungibile: {exc}") from exc
+
+        act(c, receive, lambda r: f"Lette da Mailpit: {r[0] or 'nessuna nuova'}; classificate "
+            f"{len(r[1])}: " + ", ".join(sorted({x.category or 'non classificata'
+                                                 for x in r[1]})))  # fmt: skip
