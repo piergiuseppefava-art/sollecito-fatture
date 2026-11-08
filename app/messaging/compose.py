@@ -83,6 +83,7 @@ class Composed:
     reply_to: str
     attachments: list[dict[str, Any]]
     generation: dict[str, Any]
+    expected: Expected | None = None  # dati attesi nel testo (per le modifiche a mano)
 
 
 class Composer:
@@ -257,6 +258,7 @@ class Composer:
                 "aperture_scartate": rejected,
                 "controllo_dati": "ok",
             },
+            expected=expected,
         )
 
     # --- dati ----------------------------------------------------------------------------

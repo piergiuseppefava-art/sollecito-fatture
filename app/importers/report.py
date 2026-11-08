@@ -10,14 +10,30 @@ Controlli calcolati (si aggiornano da soli quando i dati vengono corretti):
 import csv
 from collections import Counter
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
-from app.models import Contact, Customer, ImportIssue, Installment, Invoice, SourceFile, Tenant
-from app.models.enums import CREDIT_NOTE_TYPES, ContactRole, DueDateSource, IssueSeverity
+from app.models import (
+    Contact,
+    Customer,
+    Event,
+    ImportIssue,
+    Installment,
+    Invoice,
+    SourceFile,
+    Tenant,
+)
+from app.models.enums import (
+    CREDIT_NOTE_TYPES,
+    ActorType,
+    ContactRole,
+    DueDateSource,
+    IssueSeverity,
+)
 from app.scheduling.apply import terms_for_customer
 from app.scheduling.terms import due_dates
 
@@ -281,3 +297,26 @@ def format_report(lines: list[ReportLine], limit_per_code: int = 5) -> str:
         elif shown[key] == limit_per_code + 1:
             out.append(f"   ... altre {counts[key] - limit_per_code} (vedi CSV)")
     return "\n".join(out) if out else "\nNessuna anomalia."
+
+
+def resolve_issue(session: Session, tenant: Tenant, issue_id: int, who: str, note: str) -> None:
+    """Una persona segna come risolta un'anomalia di importazione (Fase 10)."""
+    if not who or not who.strip():
+        raise ValueError("serve il nome di chi decide")
+    if not note.strip():
+        raise ValueError("serve una nota: cosa è stato fatto")
+    issue = session.scalar(
+        select(ImportIssue).where(ImportIssue.tenant_id == tenant.id, ImportIssue.id == issue_id)
+    )
+    if issue is None:
+        raise ValueError(f"anomalia {issue_id} non trovata")
+    if issue.resolved_at is not None:
+        raise ValueError(f"anomalia {issue_id} già risolta")
+    issue.resolved_at, issue.resolved_by = datetime.now(UTC), who
+    session.add(
+        Event(tenant_id=tenant.id, actor_type=ActorType.USER, actor=who,
+              event_type="import_issue_resolved", entity_type="import_issue", entity_id=issue.id,
+              customer_id=issue.customer_id, reason=note.strip(),
+              payload={"codice": issue.code})
+    )  # fmt: skip
+    session.flush()

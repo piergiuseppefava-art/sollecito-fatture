@@ -800,16 +800,19 @@ def approve(
 
 def discard(
     session: Session, tenant: Tenant, cfg: TenantConfig, action: DunningAction, who: str,
-    reason: str, on: date,
+    reason: str, on: date, retry_days: int | None = None,
 ) -> None:  # fmt: skip
-    """Scarta un'azione: il livello non avanza e non si ripropone per qualche giorno."""
+    """Scarta un'azione: il livello non avanza e non si ripropone per qualche giorno
+    (`discard_retry_days`, o `retry_days` per rimandarla di proposito)."""
     if action.status != ActionStatus.PENDING_APPROVAL:
         raise DunningError(f"azione {action.id} non in attesa di approvazione ({action.status})")
     if not reason.strip():
         raise DunningError("serve il motivo")
     action.status = ActionStatus.DISCARDED
     action.decided_by, action.decided_on, action.decision_note = who, on, reason
-    action.retry_after = on + timedelta(days=cfg.dunning.discard_retry_days)
+    if retry_days is not None and retry_days < 1:
+        raise DunningError("si rimanda di almeno un giorno")
+    action.retry_after = on + timedelta(days=retry_days or cfg.dunning.discard_retry_days)
     discard_message(session, action)
     session.flush()
     _person_event(session, tenant, who, "dunning_action_discarded", action, reason, on)
