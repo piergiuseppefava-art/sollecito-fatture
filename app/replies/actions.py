@@ -281,6 +281,9 @@ class ReplyHandler:
             and x.document_type not in CREDIT_NOTE_TYPES
             and (not wanted or x.invoice_id in wanted)
         ]  # fmt: skip
+        if not wanted and "estratto_conto" not in d.documents:
+            # Nessuna fattura riconosciuta: quelle scadute (le stesse dei solleciti).
+            lines = [x for x in lines if (on - x.effective_due_date).days > 0]
         if not lines:
             r.todo.append("documenti richiesti per fatture senza residuo: inviarli a mano")
             return
@@ -303,7 +306,9 @@ class ReplyHandler:
         action = DunningAction(
             tenant_id=self.tenant.id,
             customer_id=msg.customer_id,
-            dunning_case_id=msg.dunning_case_id,
+            # Fuori dalla pratica: il motore considera sue le azioni in attesa della pratica
+            # (e ne ammette una sola), un avviso chiesto dal cliente non deve toccarle.
+            dunning_case_id=None,
             kind=ActionKind.NOTICE,
             level=template,
             channel="email",

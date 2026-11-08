@@ -435,7 +435,9 @@ class Composer:
                 lang.date(r.issue_date),
                 lang.date(r.due_date),
                 lang.amount(r.residual),
-                days.format(days=abs(r.days_overdue)),
+                # Preavviso: giorni alla scadenza. Altrimenti il ritardo; una rata non ancora
+                # scaduta (avviso con i documenti chiesti dal cliente) non ha ritardo.
+                days.format(days=abs(r.days_overdue)) if reminder or r.days_overdue > 0 else "—",
             ]
             for r in rows
         ]

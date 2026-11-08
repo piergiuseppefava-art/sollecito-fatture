@@ -371,3 +371,58 @@ def test_webhook_classifica_in_sottofondo(session, monkeypatch, cfg, tenant, sen
     finally:
         api.app.dependency_overrides.clear()
     assert actions.ACTOR == "classificatore"
+
+
+def test_documenti_non_toccano_il_sollecito_in_attesa(session, cfg, tenant, customer, invoice):
+    """Il motore ammette una sola azione in attesa per pratica e supera quella che non
+    torna: l'avviso con i documenti sta fuori dalla pratica e resta valido."""
+    pending = replace(cfg, dunning=replace(cfg.dunning, escalation=tuple(
+        replace(lv, requires_approval=True) for lv in cfg.dunning.escalation)))  # fmt: skip
+    run_day(session, pending, tenant, DAY)
+    sollecito = session.scalars(
+        select(DunningAction).where(DunningAction.kind == ActionKind.MESSAGE)
+    ).one()
+    assert sollecito.status == ActionStatus.PENDING_APPROVAL
+    generate(session, pending, tenant)
+    Outbox(session, pending, tenant, FakeSender()).dispatch(DAY)
+    msg = session.get(Message, sollecito.message_id)
+    msg.status = MessageStatus.SENT  # come se fosse partito
+    receive(session, pending, (sollecito, msg), "Mandateci copia della 77/2026.")
+    classify(session, pending, tenant,
+             FakeClassifier(categoria="richiesta_documenti", fatture=["77/2026"],
+                            documenti_richiesti=["fatture"]))  # fmt: skip
+    docs = session.scalars(
+        select(DunningAction).where(DunningAction.template == "invio_documenti")
+    ).one()
+    assert docs.dunning_case_id is None and docs.status == ActionStatus.PENDING_APPROVAL
+    run_day(session, pending, tenant, date(2026, 5, 12))
+    assert docs.status == ActionStatus.PENDING_APPROVAL  # il motore non l'ha superata
+
+
+@pytest.mark.parametrize(
+    "documents, expected",
+    [(["fatture"], ["77/2026"]), (["estratto_conto"], ["77/2026", "88/2026"])],
+)
+def test_documenti_senza_numero_di_fattura(session, make, cfg, tenant, customer, invoice, sent,
+                                           documents, expected):  # fmt: skip
+    """Senza numeri citati: le fatture scadute; con l'estratto conto anche quelle a scadere,
+    che in tabella non hanno ritardo."""
+    future = make.invoice(customer, "500.00", number="88/2026")
+    future.installments[0].due_date = date(2026, 6, 30)
+    session.flush()
+    receive(session, cfg, sent, "Mandateci i documenti.")
+    classify(
+        session,
+        cfg,
+        tenant,
+        FakeClassifier(categoria="richiesta_documenti", documenti_richiesti=documents),
+    )
+    generate(session, cfg, tenant)
+    action = session.scalars(
+        select(DunningAction).where(DunningAction.template == "invio_documenti")
+    ).one()
+    msg = session.get(Message, action.message_id)
+    assert [a["fattura"] for a in msg.attachments] == expected
+    if "88/2026" in expected:
+        row = next(line for line in msg.body_text.splitlines() if line.startswith("88/2026"))
+        assert row.rstrip().endswith("—")
