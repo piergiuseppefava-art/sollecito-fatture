@@ -191,3 +191,23 @@ templates:
       Fatture saldate: $invoice_list.
 
       $signature
+
+  # Fase 9: risposta a una richiesta di documenti, con le copie di cortesia in allegato.
+  invio_documenti:
+    subject: "Copia delle fatture richieste — $customer"
+    tone: "risposta cortese a una richiesta di documenti"
+    allows_legal: false
+    opening:
+      default: "Come richiesto, vi inviamo in allegato la copia di cortesia delle fatture."
+    body: |
+      $greeting
+
+      $opening
+
+      Qui sotto la situazione aggiornata delle fatture indicate:
+
+      $table
+
+      $payment
+
+      $signature

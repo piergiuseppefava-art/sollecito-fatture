@@ -185,3 +185,23 @@ templates:
       Invoices settled: $invoice_list.
 
       $signature
+
+  # Phase 9: reply to a request for documents, with courtesy copies attached.
+  invio_documenti:
+    subject: "Copy of the requested invoices — $customer"
+    tone: "polite reply to a request for documents"
+    allows_legal: false
+    opening:
+      default: "As requested, please find attached a courtesy copy of the invoices."
+    body: |
+      $greeting
+
+      $opening
+
+      Below is the current status of these invoices:
+
+      $table
+
+      $payment
+
+      $signature

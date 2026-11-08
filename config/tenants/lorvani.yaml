@@ -262,3 +262,25 @@ messaging:
   invoice_archive: [data/synthetic/seed-42/fatture]   # XML originali per la copia in PDF
   forward_replies_to: "amministrazione@lorvani.example"   # copia di ogni risposta
   send_max_delay_days: 3                       # azione approvata e non inviata entro N giorni: superata
+
+# --- Risposte dei clienti (Fase 9) -------------------------------------------------------
+# Claude classifica ogni risposta; date, importi e fatture li calcola il codice.
+# Scelto con synthetic.evaluate_replies (2026-11-08): Opus 5.5 a effort low è il più
+# preciso sui casi difficili (nessuna decisione automatica sbagliata).
+replies:
+  enabled: true
+  model: claude-opus-5-5
+  effort: low
+  max_calls: 200
+  threshold: "0.80"               # confidenza minima per agire in automatico
+  threshold_external: "0.90"      # ... per ciò che tocca il cliente (documenti, contatti)
+  max_promise_days: 60            # promessa più lontana: la conferma una persona
+  paid_claim_days: 5              # "già pagato": sospensione (giorni lavorativi)
+  undated_promise_days: 7         # promessa senza data: sospensione, poi decide una persona
+  extension_days: 5               # richiesta di dilazione: sospensione mentre si decide
+  paid_claims_max: 1              # "già pagato" / promesse mancate tollerati nella finestra
+  repeat_window_days: 90
+  documents:
+    template: invio_documenti
+    requires_approval: true       # il primo mese ogni invio di documenti passa da una persona
+  forward_disputes_to: ["qualita@lorvani.example"]   # contestazioni: oltre al commerciale

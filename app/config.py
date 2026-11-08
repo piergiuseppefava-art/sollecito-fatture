@@ -213,6 +213,32 @@ class MessagingConfig:
 
 
 @dataclass(frozen=True)
+class RepliesConfig:
+    """Classificazione delle risposte dei clienti e azioni conseguenti (Fase 9).
+
+    I giorni delle sospensioni sono lavorativi; le soglie sono la confidenza minima del
+    modello per agire in automatico (più alta per ciò che tocca il cliente o i contatti).
+    """
+
+    enabled: bool = False
+    model: str = ""
+    effort: str = "low"
+    max_calls: int = 200  # chiamate massime per esecuzione
+    threshold: Decimal = Decimal("0.80")
+    threshold_external: Decimal = Decimal("0.90")  # richiesta documenti, contatto sbagliato
+    max_promise_days: int = 60  # promessa più lontana: la conferma una persona
+    paid_claim_days: int = 5  # "già pagato": sospensione in attesa dell'incasso
+    undated_promise_days: int = 7  # promessa senza data: sospensione, una persona la fissa
+    extension_days: int = 5  # richiesta di dilazione: sospensione mentre si decide
+    # "Già pagato" e promesse: oltre questo numero nella finestra, decide una persona.
+    paid_claims_max: int = 1
+    repeat_window_days: int = 90
+    documents_template: str = "invio_documenti"
+    documents_requires_approval: bool = True
+    forward_disputes_to: tuple[str, ...] = ()  # oltre al commerciale del cliente
+
+
+@dataclass(frozen=True)
 class TenantConfig:
     slug: str
     legal_name: str
@@ -236,6 +262,7 @@ class TenantConfig:
     reconciliation: ReconciliationConfig = field(default_factory=ReconciliationConfig)
     dunning: DunningConfig = field(default_factory=DunningConfig)
     messaging: MessagingConfig = field(default_factory=MessagingConfig)
+    replies: RepliesConfig = field(default_factory=RepliesConfig)
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
 
     def terms_rule(self, code: str, excluded_months: list[int] | None = None) -> TermsRule:
@@ -412,6 +439,7 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         reconciliation=_reconciliation(data.get("reconciliation") or {}),
         dunning=_dunning(data.get("dunning") or {}),
         messaging=_messaging(data.get("messaging") or {}, tuple(accounts)),
+        replies=_replies(data.get("replies") or {}),
         raw=data,
     )
 
@@ -633,6 +661,44 @@ def _messaging(raw: dict, accounts: tuple[BankAccount, ...]) -> MessagingConfig:
     )
     if not 1 <= cfg.occasional_from < cfg.frequent_from:
         raise ConfigError("messaging: serve 1 <= occasional_from < frequent_from")
+    return cfg
+
+
+def _replies(raw: dict) -> RepliesConfig:
+    if not raw:
+        return RepliesConfig()
+    docs = raw.get("documents") or {}
+    try:
+        cfg = RepliesConfig(
+            enabled=bool(raw.get("enabled", False)),
+            model=str(raw.get("model", "")),
+            effort=str(raw.get("effort", "low")),
+            max_calls=int(raw.get("max_calls", 200)),
+            threshold=Decimal(str(raw.get("threshold", "0.80"))),
+            threshold_external=Decimal(str(raw.get("threshold_external", "0.90"))),
+            max_promise_days=int(raw.get("max_promise_days", 60)),
+            paid_claim_days=int(raw.get("paid_claim_days", 5)),
+            undated_promise_days=int(raw.get("undated_promise_days", 7)),
+            extension_days=int(raw.get("extension_days", 5)),
+            paid_claims_max=int(raw.get("paid_claims_max", 1)),
+            repeat_window_days=int(raw.get("repeat_window_days", 90)),
+            documents_template=str(docs.get("template", "invio_documenti")),
+            documents_requires_approval=bool(docs.get("requires_approval", True)),
+            forward_disputes_to=tuple(str(x) for x in raw.get("forward_disputes_to") or ()),
+        )
+    except (InvalidOperation, ValueError) as exc:
+        raise ConfigError(f"replies: valore non valido ({exc})") from exc
+    if cfg.enabled and not cfg.model:
+        raise ConfigError("replies.model: obbligatorio se attivo")
+    if cfg.effort not in ("low", "medium", "high", "xhigh", "max"):
+        raise ConfigError("replies.effort: low, medium, high, xhigh o max")
+    for name in ("threshold", "threshold_external"):
+        if not Decimal(0) <= getattr(cfg, name) <= Decimal(1):
+            raise ConfigError(f"replies.{name}: tra 0 e 1")
+    for name in ("paid_claim_days", "undated_promise_days", "extension_days",
+                 "max_promise_days", "repeat_window_days"):  # fmt: skip
+        if getattr(cfg, name) < 1:
+            raise ConfigError(f"replies.{name}: almeno 1")
     return cfg
 
 
