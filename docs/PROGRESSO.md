@@ -705,7 +705,8 @@ insieme di risposte scritte dall'utente (vedi "Cosa resta aperto").
   più un "ritardo" (era il valore assoluto dei giorni alla scadenza).
 
 ### Decisioni prese
-- **Modello: Opus 5.5, effort `low`** (confermato). Confronto con Haiku 5.5 e Sonnet 5.5
+- **Modello: Sonnet 5.5, effort `low`** (scelta dell'utente, 2026-11-08: fascia media per
+  spendere meno; ~0,23 centesimi a risposta). Prima era Opus 5.5, il più preciso. Confronto con Haiku 5.5 e Sonnet 5.5
   (effort low e medium): tutti al 100% sulla verifica, ma sui casi difficili Opus 93–97%
   contro 86,7% e nessuna decisione automatica sbagliata (Haiku 2–3, Sonnet 1–2). Costo
   ~3,5 $ ogni 1.000 risposte (Haiku 0,10 $, Sonnet 2 $): irrilevante ai volumi del pilota.
@@ -721,8 +722,11 @@ insieme di risposte scritte dall'utente (vedi "Cosa resta aperto").
   degli insiemi difficili: da allora quell'insieme non è più del tutto indipendente).
 
 ### Cosa resta aperto
-- **Credito API esaurito** durante le prove: serve ricaricarlo per la demo con il modello
-  vero e per le misure future.
+- **Demo con il modello vero fatta** (Sonnet 5.5, credito ricaricato: 5 €): 7 risposte su 7
+  classificate correttamente, la fattura contestata trovata dal modello. Le prove della fase
+  sono costate ~3,6 $: d'ora in poi ogni misura si concorda prima, con chiamate e costo.
+- **Sonnet con il prompt v3 non è ancora stato misurato** sugli insiemi (con il prompt v1:
+  100% sulla verifica, 86,7% sui difficili). Costo di una misura completa: ~0,30 $.
 - **Etichette da rivedere** dall'utente, in particolare D15 (rimborso), D28 (pagato +
   richiesta del DDT), V54 (promessa condizionata), S39 (pagherà dopo il documento) e le
   convenzioni: "inizio mese" = il 10, "a marzo" = il 31, "venerdì" = il primo dopo.
