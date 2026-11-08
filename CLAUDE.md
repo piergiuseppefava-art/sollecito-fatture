@@ -81,4 +81,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · demo: `uv run python -m scripts.demo_fase9 [--svuota-mailpit] [--senza-api]`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
   `tests/test_migrations.py` sul database di test
-- (da compilare: dashboard)
+- Dashboard (Fase 10): `uv run streamlit run dashboard/app.py` (http://localhost:8501)
+  · sulla demo: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py`
+  · demo della giornata: `uv run python -m scripts.demo_fase10` (svuota Mailpit, rifà
+  `sollecito_demo` al giorno prima, estratti del giorno in `data/demo/estratti/`)
+  · verifica senza browser: `uv run python -m scripts.verifica_fase10` (~4 chiamate a Claude)

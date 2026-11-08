@@ -741,3 +741,65 @@ insieme di risposte scritte dall'utente (vedi "Cosa resta aperto").
 - **Avvisi del motore:** la causa del blocco ("blocco attivo sul cliente") non distingue
   già pagato, dilazione o contestazione; la dashboard (Fase 10) dovrà mostrarla.
 - **Dati reali:** inviare le email dei clienti all'API va previsto nel DPA.
+
+## Fase 10 — Dashboard (completata, 2026-11-08)
+
+**Criterio "Finita quando" soddisfatto:** la giornata del 12/3/2026 si fa tutta dalla
+dashboard, senza toccare il database: `uv run python -m scripts.demo_fase10` prepara la demo
+al giorno prima, `uv run python -m scripts.verifica_fase10` apre le pagine come un utente
+(`streamlit.testing`) e clicca: estratto del giorno caricato e riconciliato (3 abbinati, 1
+escluso), motore (13 azioni), testi, una modifica (una seconda con un importo cambiato viene
+rifiutata dal ricontrollo), un rinvio, 12 approvazioni, invio (4 partiti, 2 fermati perché il
+cliente aveva pagato quel giorno), 4 risposte dal Simulatore classificate da Sonnet, avvisi
+nati dalle risposte (documenti, conferma della promessa) approvati e inviati, coda delle
+risposte e coda di riconciliazione svuotate (4 incassi esteri confermati, 3 vendite di
+rottami escluse). Ogni azione è in `events` con il nome dell'utente. Test: 409 passati (20
+nuovi: logica e pagine con `AppTest`). La prova in Chrome non è stata possibile
+(estensione non collegata): verificato con lo strumento di test di Streamlit.
+
+### Fatto
+- **Dashboard** (`dashboard/app.py`, una pagina per file in `dashboard/views/`), avvio:
+  `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py`.
+  Barra laterale: azienda, data di lavoro, nome dell'utente (senza nome le azioni sono
+  disattivate), database in uso.
+- **Pagine:** Panoramica (scaduto, a scadere, DSO, giorni medi di incasso, ritardo medio,
+  anzianità, primi 10 clienti, fatturato/incassato e scaduto a fine mese); Giornata (i 5
+  passi in ordine); Approvazioni (anteprima, modifica, rimanda, scarta, blocca il cliente,
+  storia della pratica, blocchi attivi con la durata); Riconciliazione (conferma/rifiuta,
+  abbinamento a mano su rate scelte, non pertinente, annulla, IBAN suggeriti); Risposte (coda
+  della Fase 9: collega, contatto, riclassifica, gestita); Clienti (rate, pagamenti, messaggi,
+  blocchi con il motivo vero e da quanto, promesse, note, referenti); Anomalie (risolte con
+  nota; controlli sui dati attuali); Simulatore (solo demo).
+- **Logica fuori dalla UI:** `app/reporting/overview.py` (panoramica), `app/messaging/edit.py`
+  (modifica ricontrollata con i dati della Fase 7, originale nel registro),
+  `app/customer_admin.py` (note come eventi, referenti), `app/daily.py` (passi della giornata,
+  file caricati in `data/uploads/` con il nome originale), `resolve_issue`, `discard` con i
+  giorni del rinvio.
+- **Sicurezza:** il testo dei clienti (e ciò che il modello ne ricava: riassunto, frammenti)
+  si mostra solo come testo semplice, mai markdown/HTML (test con un link nascosto).
+- **Grafici:** Altair, una serie per colore della tavolozza validata, un solo asse per
+  grafico, suggerimenti al passaggio del mouse, tabella dei mesi.
+
+### Decisioni prese
+- **DSO e giorni medi di incasso, entrambi** (confermato), con la definizione nel suggerimento:
+  DSO = crediti aperti / fatturato degli ultimi 90 giorni × 90; giorni di incasso = media
+  emissione → ultimo pagamento delle fatture saldate negli ultimi 90 giorni (più il ritardo
+  medio sulla scadenza).
+- **Modifica del testo completa ma ricontrollata** (confermato): importi, date, fatture, IBAN
+  devono tornare con quelli calcolati, altrimenti non si salva.
+- **Estratto conto giornaliero nella demo** (confermato): l'estratto annuale sintetico diviso
+  in "fino al giorno prima" (importato) e "del giorno" (da caricare).
+- **Simulatore solo sul database della demo** (confermato).
+- **Niente login nel prototipo:** il nome si scrive nella barra laterale. Serve un accesso
+  vero (e HTTPS) prima del pilota.
+
+### Cosa resta aperto
+- **Accesso e ruoli:** chiunque raggiunga la dashboard può agire con un nome qualunque.
+- **La demo svuota Mailpit:** le risposte di una demo precedente citano pratiche che, nel
+  database rifatto, hanno lo stesso numero ma un altro cliente (nell'uso reale non succede).
+- **Prova visiva nel browser:** da fare (estensione di Chrome non collegata); la dashboard è
+  stata verificata con `streamlit.testing`, che non vede l'aspetto grafico.
+- **Prestazioni:** la panoramica ricalcola lo scaduto per 12 fine mese a ogni apertura
+  (meno di un secondo con il dataset sintetico); con molti più dati servirà una cache.
+- **Coda di riconciliazione:** mostra anche gli arretrati dei giorni precedenti (giusto), ma
+  senza filtri per cliente o importo.
