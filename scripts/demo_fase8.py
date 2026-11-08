@@ -77,58 +77,11 @@ def main(argv: list[str] | None = None) -> None:
                         help="cancella i messaggi già presenti nel Mailpit locale")  # fmt: skip
     args = parser.parse_args(argv)
     day = args.giorno
-    try:
-        with urllib.request.urlopen(f"{mailpit_api()}/api/v1/info", timeout=3):
-            pass
-    except OSError:
-        sys.exit("Mailpit non raggiungibile su 127.0.0.1:8025: avviarlo con `mailpit`")
-    if args.svuota_mailpit:
-        req = urllib.request.Request(f"{mailpit_api()}/api/v1/messages", method="DELETE")
-        urllib.request.urlopen(req, timeout=5)
+    check_mailpit(args.svuota_mailpit)
 
-    url = demo_url()
-    print(f"1. Database della demo rifatto da zero ({make_url(url).database})")
-    reset(url)
-    engine = create_engine(url)
-    cfg = load_tenant_config("lorvani")
-    sender = sender_from_env()
+    engine, cfg, sender = prepare(day)
     with Session(engine) as session:
-        tenant = sync_tenant(session, cfg)
-        import_dataset(session, cfg, tenant, DATASET)
-        session.execute(text("ANALYZE"))
-        print(f"2. Motore dal {cfg_start()} al {day - timedelta(days=1)} (già inviati)…")
-        simulate(session, cfg, tenant, cfg_start(), day - timedelta(days=1))
-        session.execute(
-            update(DunningAction)
-            .where(DunningAction.status == ActionStatus.APPROVED)
-            .values(status=ActionStatus.DONE)
-        )
-        session.commit()
-
-        print(f"3. Giornata del {day}: motore, testi, invio")
-        result = run_day(session, cfg, tenant, day, approver="demo")
-        done, errors = generate(session, cfg, tenant)
-        if errors:
-            sys.exit(f"Testi non generati: {errors}")
-        try:
-            sent = Outbox(session, cfg, tenant, sender).dispatch(day)
-        except SendError as exc:
-            sys.exit(f"Invio non riuscito: {exc}")
-        session.commit()
-        print(f"   azioni proposte: {dict(result.actions)}")
-        print(f"   inviati a Mailpit: {dict(sent.sent)}"
-              + (f"; non inviati: {dict(sent.superseded)}" if sent.superseded else "")
-              + (f"; {sent.not_allowed}" if sent.not_allowed else ""))  # fmt: skip
-
-        reminders = session.scalars(
-            select(Message)
-            .join(DunningAction, DunningAction.message_id == Message.id)
-            .where(
-                Message.status == MessageStatus.SENT,
-                DunningAction.kind == ActionKind.MESSAGE,
-            )
-            .order_by(Message.id)
-        ).all()
+        reminders = sent_reminders(session)
         if len(reminders) < len(REPLIES):
             sys.exit("Troppi pochi solleciti inviati per simulare le risposte: cambiare --giorno")
         print("4. Risposte simulate dei clienti")
@@ -163,6 +116,65 @@ def main(argv: list[str] | None = None) -> None:
         print(f"   esiti della lettura da Mailpit: {json.dumps(outcomes, ensure_ascii=False)}")
         cases = session.scalar(select(text("count(*)")).select_from(DunningCase))
         print(f"\nPratiche nel database della demo: {cases}. Apri http://127.0.0.1:8025")
+
+
+def prepare(day: date):
+    """Passi 1-3: database rifatto, dati importati, solleciti fino al giorno, invio del
+    giorno a Mailpit. -> (engine, configurazione, sender). Usato anche dalla demo Fase 9."""
+    url = demo_url()
+    print(f"1. Database della demo rifatto da zero ({make_url(url).database})")
+    reset(url)
+    engine = create_engine(url)
+    cfg = load_tenant_config("lorvani")
+    sender = sender_from_env()
+    with Session(engine) as session:
+        tenant = sync_tenant(session, cfg)
+        import_dataset(session, cfg, tenant, DATASET)
+        session.execute(text("ANALYZE"))
+        print(f"2. Motore dal {cfg_start()} al {day - timedelta(days=1)} (già inviati)…")
+        simulate(session, cfg, tenant, cfg_start(), day - timedelta(days=1))
+        session.execute(
+            update(DunningAction)
+            .where(DunningAction.status == ActionStatus.APPROVED)
+            .values(status=ActionStatus.DONE)
+        )
+        session.commit()
+
+        print(f"3. Giornata del {day}: motore, testi, invio")
+        result = run_day(session, cfg, tenant, day, approver="demo")
+        done, errors = generate(session, cfg, tenant)
+        if errors:
+            sys.exit(f"Testi non generati: {errors}")
+        try:
+            sent = Outbox(session, cfg, tenant, sender).dispatch(day)
+        except SendError as exc:
+            sys.exit(f"Invio non riuscito: {exc}")
+        session.commit()
+        print(f"   azioni proposte: {dict(result.actions)}")
+        print(f"   inviati a Mailpit: {dict(sent.sent)}"
+              + (f"; non inviati: {dict(sent.superseded)}" if sent.superseded else "")
+              + (f"; {sent.not_allowed}" if sent.not_allowed else ""))  # fmt: skip
+    return engine, cfg, sender
+
+
+def check_mailpit(empty: bool) -> None:
+    try:
+        with urllib.request.urlopen(f"{mailpit_api()}/api/v1/info", timeout=3):
+            pass
+    except OSError:
+        sys.exit("Mailpit non raggiungibile su 127.0.0.1:8025: avviarlo con `mailpit`")
+    if empty:
+        req = urllib.request.Request(f"{mailpit_api()}/api/v1/messages", method="DELETE")
+        urllib.request.urlopen(req, timeout=5)
+
+
+def sent_reminders(session) -> list[Message]:
+    return list(session.scalars(
+        select(Message)
+        .join(DunningAction, DunningAction.message_id == Message.id)
+        .where(Message.status == MessageStatus.SENT, DunningAction.kind == ActionKind.MESSAGE)
+        .order_by(Message.id)
+    ))  # fmt: skip
 
 
 def cfg_start() -> date:
