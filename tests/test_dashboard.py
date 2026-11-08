@@ -1,0 +1,266 @@
+"""Fase 10: logica della dashboard (panoramica, modifiche, referenti, giornata) e pagine."""
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+from streamlit.testing.v1 import AppTest
+
+from app import daily
+from app.config import load_tenant_config, sync_tenant
+from app.customer_admin import AdminError, add_contact, add_note, notes, set_active, set_primary
+from app.dunning.engine import DunningError, discard, run_day
+from app.importers.report import resolve_issue
+from app.messaging.cli import generate
+from app.messaging.edit import EditError, edit_message
+from app.models import Contact, DunningAction, Event, ImportIssue, Message, Tenant
+from app.models.enums import ActionKind, ActionStatus
+from app.reporting.overview import month_starts, overview
+from dashboard import common
+
+D = Decimal
+DAY = date(2026, 5, 11)  # rata del 30/4 scaduta da 11 giorni (lunedì)
+
+
+@pytest.fixture
+def cfg():
+    return load_tenant_config("lorvani")
+
+
+@pytest.fixture
+def tenant(session, cfg):
+    return sync_tenant(session, cfg)
+
+
+@pytest.fixture
+def customer(session, make, tenant):
+    c = make.customer(tenant, erp_code="C9001", country="IT", legal_name="Rossi Impianti S.r.l.")
+    session.add(Contact(tenant_id=tenant.id, customer_id=c.id, role="administration",
+                        email="amm@rossi.example", is_primary=True))  # fmt: skip
+    session.flush()
+    return c
+
+
+@pytest.fixture
+def invoice(make, customer):
+    return make.invoice(customer, "1000.00", "220.00", number="77/2026")
+
+
+def pending_action(session, cfg, tenant) -> DunningAction:
+    """Il primo sollecito proposto (in attesa di approvazione), con il testo in bozza."""
+    run_day(session, cfg, tenant, DAY)
+    action = session.scalars(
+        select(DunningAction).where(DunningAction.kind == ActionKind.MESSAGE)
+    ).one()
+    assert action.status == ActionStatus.PENDING_APPROVAL
+    generate(session, cfg, tenant)
+    return action
+
+
+# --- panoramica --------------------------------------------------------------------------
+
+
+def test_panoramica(session, make, cfg, tenant, customer, invoice):
+    # Una seconda fattura già saldata: 30 giorni dall'emissione al pagamento, 5 di ritardo.
+    paid = make.invoice(customer, "500.00", number="78/2026", issue_date=date(2026, 3, 1))
+    paid.installments[0].due_date = date(2026, 3, 26)
+    tx = make.payment(tenant, "500.00", booking_date=date(2026, 3, 31))
+    make.allocation(paid.installments[0], "500.00", bank_transaction_id=tx.id)
+    part = make.payment(tenant, "400.00", booking_date=date(2026, 5, 4))
+    make.allocation(invoice.installments[0], "400.00", bank_transaction_id=part.id)
+    o = overview(session, cfg, tenant.id, DAY)
+    assert o.overdue == D("820.00")  # 600 + 220 scadute il 30/4
+    assert o.not_due == 0 and o.customers_overdue == 1
+    assert sum(o.buckets.values()) == o.overdue
+    assert [b.legal_name for b in o.top] == ["Rossi Impianti S.r.l."]
+    # DSO: crediti aperti 820 / fatturato 90 gg (1220 + 500) × 90
+    assert o.invoiced_window == D("1720.00")
+    assert o.dso == (D("820") / D("1720") * 90).quantize(D("0.1"))
+    assert (o.days_to_pay, o.days_late, o.paid_invoices_window) == (D("30.0"), D("5.0"), 1)
+    march = next(p for p in o.trend if p.month == date(2026, 3, 1))
+    may = next(p for p in o.trend if p.month == date(2026, 5, 1))
+    assert (march.invoiced, march.collected) == (D("1720.00"), D("500.00"))
+    assert (may.collected, may.overdue_end) == (D("400.00"), D("820.00"))
+
+
+def test_mesi_della_panoramica():
+    assert month_starts(date(2026, 2, 10), 3) == [date(2025, 12, 1), date(2026, 1, 1),
+                                                  date(2026, 2, 1)]  # fmt: skip
+
+
+# --- modifiche e decisioni ---------------------------------------------------------------
+
+
+def test_modifica_del_testo_ricontrollata(session, cfg, tenant, customer, invoice):
+    action = pending_action(session, cfg, tenant)
+    msg = session.get(Message, action.message_id)
+    original = msg.body_text
+    new_body = original.replace("Gentili signori,", "Gentili signori, buongiorno.")
+    edit_message(session, cfg, tenant, action, "Sollecito fatture", new_body, "mario")
+    assert msg.subject == "Sollecito fatture" and "buongiorno." in msg.body_text
+    ev = session.scalars(select(Event).where(Event.event_type == "message_edited")).one()
+    assert ev.actor == "mario" and ev.payload["prima"]["testo"] == original
+
+    wrong = new_body.replace("220,00", "200,00")  # un importo diverso da quello calcolato
+    with pytest.raises(EditError, match="controllo dei dati"):
+        edit_message(session, cfg, tenant, action, "x", wrong, "mario")
+    no_iban = "\n".join(line for line in new_body.splitlines() if "IBAN" not in line)
+    with pytest.raises(EditError):
+        edit_message(session, cfg, tenant, action, "x", no_iban, "mario")
+    with pytest.raises(EditError, match="nome"):
+        edit_message(session, cfg, tenant, action, "x", new_body, "")
+    assert "buongiorno." in msg.body_text  # nulla cambiato dai tentativi falliti
+
+
+def test_rimanda_di_n_giorni(session, cfg, tenant, customer, invoice):
+    action = pending_action(session, cfg, tenant)
+    discard(session, tenant, cfg, action, "mario", "ferie del cliente", DAY, retry_days=20)
+    assert action.retry_after == date(2026, 5, 31) and action.status == ActionStatus.DISCARDED
+    with pytest.raises(DunningError):
+        discard(session, tenant, cfg, action, "mario", "x", DAY, retry_days=0)
+
+
+def test_note_e_referenti(session, tenant, customer):
+    with pytest.raises(AdminError):
+        add_note(session, tenant, customer, "", "nota")
+    add_note(session, tenant, customer, "mario", "Telefonato: paga venerdì")
+    assert [e.reason for e in notes(session, tenant, customer)] == ["Telefonato: paga venerdì"]
+    new = add_contact(session, tenant, customer, "mario", " Contabilita@Rossi.example ",
+                      primary=True)  # fmt: skip
+    old = session.scalar(select(Contact).where(Contact.email == "amm@rossi.example"))
+    assert new.email == "contabilita@rossi.example" and new.is_primary and not old.is_primary
+    set_primary(session, tenant, old, "mario")
+    assert old.is_primary and not new.is_primary
+    set_active(session, tenant, old, "mario", False)
+    assert not old.active and not old.is_primary
+    with pytest.raises(AdminError):
+        add_contact(session, tenant, customer, "mario", "non-valido")
+    kinds = set(session.scalars(select(Event.event_type).where(Event.actor == "mario")))
+    assert {"customer_note", "contact_added", "contact_primary", "contact_deactivated"} <= kinds
+
+
+def test_anomalia_risolta(session, tenant, customer):
+    issue = ImportIssue(tenant_id=tenant.id, severity="warning", code="rate_non_quadrano",
+                        message="Le rate non quadrano", fingerprint="a" * 64,
+                        customer_id=customer.id)  # fmt: skip
+    session.add(issue)
+    session.flush()
+    with pytest.raises(ValueError, match="nota"):
+        resolve_issue(session, tenant, issue.id, "mario", " ")
+    resolve_issue(session, tenant, issue.id, "mario", "corretto nel gestionale")
+    assert issue.resolved_by == "mario" and issue.resolved_at is not None
+    with pytest.raises(ValueError, match="già risolta"):
+        resolve_issue(session, tenant, issue.id, "mario", "di nuovo")
+
+
+# --- giornata ----------------------------------------------------------------------------
+
+STATEMENT = (
+    "Data contabile;Data valuta;Dare;Avere;Divisa;Descrizione operazione;Causale;"
+    "Ordinante/Beneficiario;IBAN controparte;Riferimento banca\n"
+    "11/05/2026;11/05/2026;;1.220,00;EUR;BONIFICO SEPA DA;Saldo fattura 77/2026;"
+    "ROSSI IMPIANTI SRL;IT02A0306909606100000063171;1260511000001\n"
+)
+
+
+def test_estratto_del_giorno_importato_e_riconciliato(session, cfg, tenant, customer, invoice,
+                                                      monkeypatch, tmp_path):  # fmt: skip
+    monkeypatch.setattr(daily, "UPLOADS", tmp_path)
+    no_llm = replace(cfg, reconciliation=replace(cfg.reconciliation,
+                     llm=replace(cfg.reconciliation.llm, enabled=False)))  # fmt: skip
+    data = STATEMENT.encode()
+    result, run = daily.import_bank_statement(session, no_llm, tenant,
+                                              "estratto_conto_orobica_2026-05-11.csv", data,
+                                              None)  # fmt: skip
+    assert (result.status, result.counts["movimenti"]) == ("importato", 1)
+    assert run.processed == 1
+    [saved] = list(tmp_path.rglob("*.csv"))
+    assert saved.name == "estratto_conto_orobica_2026-05-11.csv"  # conto riconosciuto dal nome
+    again, _ = daily.import_bank_statement(
+        session, no_llm, tenant, "estratto_conto_orobica_2026-05-11.csv", data, None
+    )
+    assert again.status == "già importato"  # stesso file: nessun duplicato
+    queue = daily.reconciliation_queue(session, tenant, until=DAY)
+    assert all(i.tx.booking_date <= DAY for i in queue)
+
+
+# --- pagine ------------------------------------------------------------------------------
+
+PAGES = ["panoramica", "giornata", "approvazioni", "riconciliazione", "risposte", "clienti",
+         "anomalie", "simulatore"]  # fmt: skip
+
+
+def app_for(page: str) -> AppTest:
+    return AppTest.from_string(
+        f"""
+import streamlit as st
+from dashboard import common
+from dashboard.views import {page}
+c = common.sidebar()
+st.session_state["_ctx"] = c
+{page}.render()
+""",
+        default_timeout=30,
+    )
+
+
+@pytest.fixture
+def ui(session, monkeypatch, tenant):
+    monkeypatch.setattr(common, "SESSION_FACTORY", lambda: session)
+    monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
+    monkeypatch.setattr(common, "tenant_slugs", lambda: ["lorvani"])
+    return session
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_le_pagine_si_aprono(ui, customer, invoice, page):
+    at = app_for(page).run()
+    assert not at.exception, at.exception
+
+
+def test_senza_nome_niente_azioni(ui, cfg, tenant, customer, invoice):
+    pending_action(ui, cfg, tenant)
+    at = app_for("approvazioni").run()
+    approve = next(b for b in at.button if b.label.startswith("✅ Approva"))
+    assert approve.disabled
+
+
+def test_approvazione_dalla_dashboard(ui, cfg, tenant, customer, invoice):
+    action = pending_action(ui, cfg, tenant)
+    at = app_for("approvazioni")
+    at.run()
+    at.sidebar.text_input(key="user").set_value("mario").run()
+    next(b for b in at.button if b.label.startswith("✅ Approva")).click().run()
+    assert not at.exception, at.exception
+    assert action.status == ActionStatus.APPROVED and action.decided_by == "mario"
+    ev = ui.scalars(select(Event).where(Event.event_type == "dunning_action_approved")).one()
+    assert ev.actor == "mario"
+
+
+def test_nota_dalla_scheda_cliente(ui, tenant, customer, invoice):
+    at = app_for("clienti").run()
+    at.sidebar.text_input(key="user").set_value("mario").run()
+    at.text_area[0].set_value("Richiamare lunedì")  # nel form: vale all'invio
+    next(b for b in at.button if b.label == "Aggiungi").click().run()
+    assert not at.exception, at.exception
+    assert [e.reason for e in notes(ui, tenant, customer)] == ["Richiamare lunedì"]
+
+
+def test_testo_del_cliente_mai_come_markdown(ui, cfg, tenant, customer, invoice):
+    """Una risposta con markdown e un link: nella pagina resta testo, non diventa un link."""
+    ui.add(Message(tenant_id=tenant.id, customer_id=customer.id, direction="inbound",
+                   status="to_review", from_address="x@rossi.example", subject="Re: sollecito",
+                   body_text="**Pagato!** [clicca qui](http://phishing.example)",
+                   classification="altro",
+                   classification_data={"da_fare": ["leggere"]}))  # fmt: skip
+    ui.flush()
+    at = app_for("risposte").run()
+    assert not at.exception
+    assert any("[clicca qui](http://phishing.example)" in c.value for c in at.code)
+    assert not any("phishing" in m.value for m in at.markdown)
+
+
+def test_tenant_del_db(ui, tenant):
+    assert ui.scalar(select(Tenant.slug)) == "lorvani"

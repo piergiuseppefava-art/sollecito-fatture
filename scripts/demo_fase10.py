@@ -1,0 +1,103 @@
+"""Demo della Fase 10: una giornata di lavoro fatta solo dalla dashboard.
+
+    uv run python -m scripts.demo_fase10 [--giorno 2026-03-12]
+    SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py
+
+Rifà da zero il database della demo (DEMO_DATABASE_URL, *_demo) fermandosi al giorno prima:
+- anagrafica e fatture del dataset seed-42 (le fatture successive non contano prima della
+  loro data: scadenzario, motore e riconciliazione guardano la data di emissione);
+- estratti conto SOLO fino al giorno prima, riconciliati;
+- motore fino al giorno prima, con le azioni considerate già inviate.
+Scrive in data/demo/estratti/ gli estratti conto del giorno, da caricare nella pagina
+Giornata. Poi, dalla dashboard: estratto e riconciliazione, motore, approvazioni, testi,
+invio a Mailpit, risposte (pagina Simulatore), ricezione e classificazione, code.
+"""
+
+import argparse
+import csv
+import io
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from sqlalchemy import create_engine, text, update
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session
+
+from app.config import load_tenant_config, sync_tenant
+from app.dunning.engine import simulate
+from app.importers.cli import import_bank, import_customers, import_invoices
+from app.models import DunningAction
+from app.models.enums import ActionStatus
+from app.reconciliation.engine import reconcile
+from app.reconciliation.llm import proposer_from_config
+from app.scheduling.apply import update_schedule
+from scripts.demo_fase8 import DATASET, ROOT, cfg_start, demo_url, reset
+
+OUT = ROOT / "data" / "demo" / "estratti"
+
+
+def split_statement(path: Path, cfg, day: date) -> tuple[Path, Path, int, int]:
+    """Estratto annuale -> (fino al giorno prima, solo il giorno): stesse righe, stesso formato."""
+    fmt = cfg.bank_csv
+    raw = path.read_text(encoding=fmt.encoding)
+    rows = list(csv.reader(io.StringIO(raw), delimiter=fmt.delimiter))
+    header, body = rows[0], rows[1:]
+    col = header.index(fmt.columns["booking_date"])
+    when = lambda r: datetime.strptime(r[col], fmt.date_format).date()  # noqa: E731
+    before = [r for r in body if when(r) < day]
+    today = [r for r in body if when(r) == day]
+    OUT.mkdir(parents=True, exist_ok=True)
+    history = OUT / f"{path.stem}_fino_al_{(day - timedelta(days=1)).isoformat()}.csv"
+    daily = OUT / f"{path.stem}_{day.isoformat()}.csv"
+    for target, content in ((history, before), (daily, today)):
+        buf = io.StringIO()
+        csv.writer(buf, delimiter=fmt.delimiter, lineterminator="\n").writerows([header, *content])
+        target.write_text(buf.getvalue(), encoding=fmt.encoding)
+    return history, daily, len(before), len(today)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Demo della Fase 10")
+    parser.add_argument("--giorno", type=date.fromisoformat, default=date(2026, 3, 12))
+    args = parser.parse_args(argv)
+    day = args.giorno
+    url = demo_url()
+    print(f"1. Database della demo rifatto da zero ({make_url(url).database})")
+    reset(url)
+    cfg = load_tenant_config("lorvani")
+    engine = create_engine(url)
+    with Session(engine) as session:
+        tenant = sync_tenant(session, cfg)
+        print("2. Anagrafica e fatture")
+        import_customers(session, cfg, tenant, DATASET / "anagrafica_clienti.csv")
+        import_invoices(session, cfg, tenant,
+                        [DATASET / "fatture", DATASET / "scadenzario_gestionale.csv"])  # fmt: skip
+        print(f"3. Estratti conto fino al {day - timedelta(days=1)}")
+        daily_files = []
+        for path in sorted(DATASET.glob("estratto_conto_*.csv")):
+            history, daily, n_before, n_today = split_statement(path, cfg, day)
+            import_bank(session, cfg, tenant, history)
+            daily_files.append((daily, n_today))
+            print(f"   {path.name}: {n_before} movimenti importati, {n_today} del giorno")
+        update_schedule(session, cfg, tenant)
+        reconcile(session, cfg, tenant, llm=proposer_from_config(cfg))
+        session.execute(text("ANALYZE"))
+        session.commit()
+        print(f"4. Motore dal {cfg_start()} al {day - timedelta(days=1)} (azioni già inviate)…")
+        simulate(session, cfg, tenant, cfg_start(), day - timedelta(days=1))
+        session.execute(
+            update(DunningAction)
+            .where(DunningAction.status == ActionStatus.APPROVED)
+            .values(status=ActionStatus.DONE)
+        )
+        session.commit()
+    print(f"\nPronto. Estratti conto del {day:%d/%m/%Y} da caricare nella pagina Giornata:")
+    for path, n in daily_files:
+        print(f"   {path.relative_to(ROOT)}  ({n} movimenti)")
+    print("\nAvvio della dashboard (Mailpit acceso per invio e risposte):")
+    print(f"   SOLLECITO_DB=demo SOLLECITO_OGGI={day.isoformat()} "
+          "uv run streamlit run dashboard/app.py")  # fmt: skip
+
+
+if __name__ == "__main__":
+    main()
