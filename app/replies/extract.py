@@ -16,7 +16,10 @@ Convenzioni delle date (rispetto al giorno di ricezione):
 - "entro 10 giorni" = ricezione + 10 giorni di calendario; "domani", "oggi";
 - date scritte (10/03/2026, 15 aprile, April 15, 15. April): quella data. Senza anno,
   l'anno della ricezione, o il successivo se così la data sarebbe passata da oltre 60 giorni.
-Italiano, inglese e tedesco.
+Italiano, inglese, tedesco e francese.
+
+Date vaghe ("ad aprile", "inizio gennaio", "metà mese", "settimana prossima"): la data si
+calcola con le regole sopra, ma va confermata da una persona (`date_is_vague`).
 """
 
 import calendar
@@ -102,13 +105,18 @@ _MONTHS = {
     # tedesco
     "januar": 1, "jänner": 1, "februar": 2, "märz": 3, "maerz": 3, "mai": 5, "juni": 6,
     "juli": 7, "oktober": 10, "dezember": 12,
+    # francese
+    "janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4, "juin": 6,
+    "juillet": 7, "août": 8, "aout": 8, "septembre": 9, "octobre": 10, "décembre": 12,
+    "decembre": 12,
 }  # fmt: skip
 _WEEKDAYS = {
     "lunedì": 0, "lunedi": 0, "martedì": 1, "martedi": 1, "mercoledì": 2, "mercoledi": 2,
     "giovedì": 3, "giovedi": 3, "venerdì": 4, "venerdi": 4, "sabato": 5, "domenica": 6,
     "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5,
     "sunday": 6, "montag": 0, "dienstag": 1, "mittwoch": 2, "donnerstag": 3, "freitag": 4,
-    "samstag": 5, "sonntag": 6,
+    "samstag": 5, "sonntag": 6, "lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3,
+    "vendredi": 4, "samedi": 5, "dimanche": 6,
 }  # fmt: skip
 _MONTH_RE = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _WEEKDAY_RE = "|".join(sorted(_WEEKDAYS, key=len, reverse=True))
@@ -179,32 +187,33 @@ def parse_promised_date(fragment: str | None, received: date) -> date | None:
 
     # fine mese prossimo / fine del prossimo mese / end of next month / ende nächsten monats
     if re.search(r"fine (del )?(mese prossimo|prossimo mese)|end of next month|"
-                 r"ende (des )?nächsten monats", f):  # fmt: skip
+                 r"ende (des )?nächsten monats|fin du mois prochain", f):  # fmt: skip
         return _last_day(*_add_months(received.year, received.month, 1))
     # fine mese / end of the month / monatsende / ende des monats
-    if re.search(r"fine (del )?mese|end of (the )?month|monatsende|ende (des )?monats", f):
+    if re.search(r"fine (del )?mese|end of (the )?month|monatsende|ende (des )?monats|"
+                 r"fin (du |de )mois", f):  # fmt: skip
         return _last_day(received.year, received.month)
     # inizio / primi del mese prossimo
     if re.search(r"(inizio|primi (giorni )?del) (mese prossimo|prossimo mese)|"
-                 r"early next month|anfang nächsten monats", f):  # fmt: skip
+                 r"early next month|anfang nächsten monats|début du mois prochain", f):  # fmt: skip
         y, mo = _add_months(received.year, received.month, 1)
         return date(y, mo, 10)
     # metà mese
-    if re.search(r"metà (del )?mese|mid-?month|mitte des monats|monatsmitte", f):
+    if re.search(r"metà (del )?mese|mid-?month|mitte des monats|monatsmitte|mi-mois", f):
         d = _safe_date(received.year, received.month, 15)
         if d < received:
             d = date(*_add_months(received.year, received.month, 1), 15)
         return d
 
     # fine / metà / inizio + mese, oppure "a / in / entro + mese"
-    m = re.search(rf"\b(fine|end of|ende|metà|mid-?|mitte|inizio|primi( giorni)? di|"
-                  rf"early|anfang|a|ad|in|im|entro|by|bis)\s*({_MONTH_RE})\b(?:\s+(\d{{4}}))?",
-                  f)  # fmt: skip
+    m = re.search(rf"\b(fine|end of|ende|fin|metà|mid-?|mitte|mi-|inizio|primi( giorni)? di|"
+                  rf"early|anfang|début|debut|a|ad|in|im|en|entro|by|bis)\s*({_MONTH_RE})\b"
+                  r"(?:\s+(\d{4}))?", f)  # fmt: skip
     if m:
         word, month = m.group(1), _MONTHS[m.group(3)]
-        if word in ("metà", "mid", "mid-", "mitte"):
+        if word in ("metà", "mid", "mid-", "mitte", "mi-"):
             day_fn = lambda y, mo: date(y, mo, 15)  # noqa: E731
-        elif word.startswith(("inizio", "primi", "early", "anfang")):
+        elif word.startswith(("inizio", "primi", "early", "anfang", "début", "debut")):
             day_fn = lambda y, mo: date(y, mo, 10)  # noqa: E731
         else:  # fine / a / in / entro: ultimo giorno del mese
             day_fn = _last_day
@@ -213,16 +222,17 @@ def parse_promised_date(fragment: str | None, received: date) -> date | None:
         return _resolve_year(month, day_fn, received)
 
     # entro N giorni / within N days / innerhalb von N tagen / tra N giorni
-    m = re.search(r"(?:entro|tra|fra|within|in|innerhalb( von)?)\s+(\d{1,3})\s+"
-                  r"(giorni|days|tagen)", f)  # fmt: skip
+    m = re.search(r"(?:entro|tra|fra|within|in|innerhalb( von)?|sous|dans|d'ici)\s+"
+                  r"(\d{1,3})\s+(giorni|days|tagen|jours)", f)  # fmt: skip
     if m:
         return received + timedelta(days=int(m.group(2)))
 
-    if re.search(r"settimana prossima|prossima settimana|next week|nächste[nr]? woche", f):
+    if re.search(r"settimana prossima|prossima settimana|next week|nächste[nr]? woche|"
+                 r"semaine prochaine", f):  # fmt: skip
         monday_next = received + timedelta(days=7 - received.weekday())
         return monday_next + timedelta(days=4)
     if re.search(r"(entro|in) (la|questa) settimana|fine settimana|this week|"
-                 r"end of (the )?week|diese[rn]? woche", f):  # fmt: skip
+                 r"end of (the )?week|diese[rn]? woche|cette semaine", f):  # fmt: skip
         return _friday(received) if received.weekday() <= 4 else received
 
     m = re.search(rf"\b({_WEEKDAY_RE})\b", f)
@@ -231,16 +241,17 @@ def parse_promised_date(fragment: str | None, received: date) -> date | None:
         delta = (target - received.weekday()) % 7 or 7
         return received + timedelta(days=delta)
 
-    if re.search(r"dopodomani|day after tomorrow|übermorgen", f):
+    if re.search(r"dopodomani|day after tomorrow|übermorgen|après-demain", f):
         return received + timedelta(days=2)
-    if re.search(r"\b(domani|tomorrow|morgen)\b", f):
+    if re.search(r"\b(domani|tomorrow|morgen|demain)\b", f):
         return received + timedelta(days=1)
-    if re.search(r"\b(oggi|today|heute|in giornata)\b", f):
+    if re.search(r"\b(oggi|today|heute|in giornata|aujourd'hui)", f):
         return received
 
     # Solo il giorno: entro il 25, il 10, del 10, by the 15th, bis zum 15.
-    m = re.search(r"(?:\bil|\bdel|\bal|by the|on the|bis zum|am)\s+(\d{1,2})(?:st|nd|rd|th|\.)?"
-                  r"(?!\s*(?:%|giorni|days|tage|€|eur|euro|/|\d))", f)  # fmt: skip
+    m = re.search(r"(?:\bil|\bdel|\bal|by the|on the|bis zum|\bam|\ble|\bau)\s+(\d{1,2})"
+                  r"(?:st|nd|rd|th|\.)?(?!\s*(?:%|giorni|days|tage|jours|€|eur|euro|/|\d))",
+                  f)  # fmt: skip
     if m:
         day = int(m.group(1))
         d = _safe_date(received.year, received.month, day)
@@ -248,6 +259,55 @@ def parse_promised_date(fragment: str | None, received: date) -> date | None:
             d = _safe_date(*_add_months(received.year, received.month, 1), day)
         return d
     return None
+
+
+_VAGUE = re.compile(
+    rf"\b(a|ad|in|im|en|inizio|primi( giorni)? di|early|anfang|début|debut|metà|mid-?|mitte|"
+    rf"mi-)\s*({_MONTH_RE})\b"
+    r"|(inizio|primi (giorni )?del) (mese prossimo|prossimo mese)|early next month"
+    r"|anfang nächsten monats|début du mois prochain"
+    r"|metà (del )?mese|mid-?month|mitte des monats|monatsmitte|mi-mois"
+    r"|settimana prossima|prossima settimana|next week|nächste[nr]? woche|semaine prochaine"
+)
+
+
+def date_is_vague(fragment: str | None) -> bool:
+    """Espressione che indica un periodo, non un giorno: la data va confermata."""
+    if not fragment:
+        return False
+    f = _norm(fragment)
+    if re.search(r"\d{1,2}[/.\-]\d{1,2}", f) or re.search(
+        rf"\b\d{{1,2}}(?:°|º|st|nd|rd|th|\.)?\s+(?:di\s+|of\s+)?({_MONTH_RE})\b", f
+    ):
+        return False
+    return bool(_VAGUE.search(f))
+
+
+# --- testo per il modello ----------------------------------------------------------------
+
+_DISCLAIMER = re.compile(
+    r"riservat|confidential|destinatari|intended (solely|only)|2016/679|196/2003|"
+    r"ricevuto (questo|il presente) messaggio per errore|received this (e-?mail|message) in "
+    r"error|consider the environment|rispetta l'ambiente|vertraulich|confidentiel",
+    re.IGNORECASE,
+)
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
+_LONG_NUMBER = re.compile(r"(?<![\w/.,])\+?\d(?:[ \-]?\d){8,}(?![\w/])")
+
+
+def for_model(text: str) -> str:
+    """Testo da mandare al modello: senza firma dopo "--", avvisi legali, IBAN e numeri
+    lunghi (telefoni, P.IVA, CRO). Le email e i numeri di fattura restano."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if line.strip() in ("--", "-- ", "—"):
+            lines = lines[:i]
+            break
+    paragraphs = [p for p in "\n".join(lines).split("\n\n")
+                  if len(_DISCLAIMER.findall(p)) < 2]  # fmt: skip
+    out = "\n\n".join(paragraphs).strip()
+    out = _IBAN.sub("[IBAN]", out)
+    return _LONG_NUMBER.sub("[numero]", out)
 
 
 # --- importi -----------------------------------------------------------------------------

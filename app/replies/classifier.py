@@ -27,7 +27,9 @@ from typing import Any
 from app.replies.extract import (
     appears_in,
     clean_reply,
+    date_is_vague,
     email_address,
+    for_model,
     invoice_ref,
     parse_amount,
     parse_promised_date,
@@ -35,7 +37,7 @@ from app.replies.extract import (
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"
 
 CATEGORIES = (
     "gia_pagato",
@@ -87,13 +89,16 @@ rientro o condizioni di pagamento diverse. Decidiamo noi se concederla.
 chiusura per ferie, conferma di lettura, mancato recapito, apertura di un ticket. Un'assenza \
 temporanea con il riferimento di un collega resta risposta_automatica.
 - altro: tutto il resto (semplici conferme di ricezione, "vi faremo sapere", richieste di \
-essere richiamati, domande, sconti per pagamento anticipato, procedure concorsuali, \
-liquidazioni, cambi di ragione sociale).
+essere richiamati, domande, sconti per pagamento anticipato, richieste di rimborso di un \
+pagamento doppio o in eccesso, procedure concorsuali, liquidazioni, cambi di ragione \
+sociale).
 
 Se il messaggio contiene più cose, la categoria principale segue questa precedenza: \
 contestazione, dilazione, promessa, gia_pagato, richiesta_documenti, contatto_errato, \
 risposta_automatica, altro. Esempio: "la 2275 l'abbiamo pagata, la 2276 la paghiamo a fine \
-mese" è promessa. Elenca in "altre_categorie" le altre categorie presenti nel messaggio.
+mese" è promessa. Elenca in "altre_categorie" le altre categorie presenti nel messaggio: \
+in particolare, se il cliente chiede dei documenti, metti sempre richiesta_documenti tra la \
+categoria principale o le altre categorie.
 
 Campi della risposta:
 - "confidenza": tra 0 e 1, quanto sei sicuro della categoria principale.
@@ -106,7 +111,17 @@ pagare, COPIATA ALLA LETTERA dal testo (es. "entro fine mese", "venerdì", "valu
 Non numeri di DDT, ordini, ticket o telefono.
 - "nuovo_contatto": solo per contatto_errato, l'indirizzo email indicato come quello giusto \
 per la nostra corrispondenza amministrativa, copiato alla lettera. null se non c'è.
-- "riassunto": una frase breve in italiano, senza cifre, importi, date o nomi di persone."""
+- "documenti_richiesti": i tipi di documento che il cliente chiede, se ne chiede: \
+"fatture" (copie di fatture), "estratto_conto" (estratto conto o elenco delle fatture \
+aperte), "ddt", "certificati", "altro". Vuoto se non chiede documenti.
+- "riassunto": una frase breve in italiano, senza cifre, importi, date o nomi di persone.
+
+Nel testo alcuni numeri lunghi (telefoni, partite IVA) e gli IBAN sono sostituiti da \
+"[numero]" e "[IBAN]"."""
+
+DOCUMENTS = ("fatture", "estratto_conto", "ddt", "certificati", "altro")
+# Categorie che toccano il cliente o i contatti: soglia di confidenza più alta.
+EXTERNAL = ("richiesta_documenti", "contatto_errato")
 
 _NULLABLE = {"anyOf": [{"type": "string"}, {"type": "null"}]}
 SCHEMA = {
@@ -119,11 +134,13 @@ SCHEMA = {
         "importo_promesso": _NULLABLE,
         "fatture": {"type": "array", "items": {"type": "string"}},
         "nuovo_contatto": _NULLABLE,
+        "documenti_richiesti": {"type": "array", "items": {"type": "string",
+                                                          "enum": list(DOCUMENTS)}},
         "riassunto": {"type": "string"},
     },
     "required": [
         "categoria", "altre_categorie", "confidenza", "data_promessa", "importo_promesso",
-        "fatture", "nuovo_contatto", "riassunto",
+        "fatture", "nuovo_contatto", "documenti_richiesti", "riassunto",
     ],
     "additionalProperties": False,
 }  # fmt: skip
@@ -173,6 +190,9 @@ def parse_answer(text: str) -> dict[str, Any] | None:
             return None
     invoices = data.get("fatture") or []
     if not isinstance(invoices, list) or not all(isinstance(x, str) for x in invoices):
+        return None
+    documents = data.get("documenti_richiesti") or []
+    if not isinstance(documents, list) or any(d not in DOCUMENTS for d in documents):
         return None
     return data
 
@@ -238,7 +258,13 @@ class ClaudeClassifier:
 
 @dataclass
 class Decision:
-    """Esito della classificazione dopo i controlli del codice."""
+    """Esito della classificazione dopo i controlli del codice.
+
+    `needs_review`: la classificazione non è affidabile (modello senza risposta, "altro",
+    confidenza sotto la soglia della categoria): decide una persona, nessuna azione.
+    I problemi della data promessa (`date_problem`, `date_vague`) non rendono incerta la
+    classificazione: le azioni ne tengono conto (Fase 9, `actions.py`).
+    """
 
     category: str | None  # None: il modello non ha risposto
     confidence: Decimal | None
@@ -250,6 +276,13 @@ class Decision:
     summary: str | None
     needs_review: bool
     reasons: list[str]
+    date_vague: bool = False
+    date_problem: str | None = None  # senza data, passata, oltre il limite
+    documents: list[str] = field(default_factory=list)
+
+    @property
+    def categories(self) -> list[str]:
+        return ([self.category] if self.category else []) + self.other_categories
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -257,9 +290,12 @@ class Decision:
             "confidenza": str(self.confidence) if self.confidence is not None else None,
             "altre_categorie": self.other_categories,
             "data_promessa": self.promised_date.isoformat() if self.promised_date else None,
+            "data_vaga": self.date_vague,
+            "problema_data": self.date_problem,
             "importo_promesso": str(self.promised_amount) if self.promised_amount else None,
             "fatture": self.invoices,
             "nuovo_contatto": self.new_contact,
+            "documenti_richiesti": self.documents,
             "riassunto": self.summary,
             "da_rivedere": self.needs_review,
             "motivi": self.reasons,
@@ -273,6 +309,7 @@ def decide(
     received: date,
     *,
     threshold: Decimal = Decimal("0.80"),
+    threshold_external: Decimal = Decimal("0.90"),
     max_promise_days: int = 60,
 ) -> Decision:
     """Dalla risposta del modello all'esito: controlli e calcoli fatti dal codice."""
@@ -284,6 +321,9 @@ def decide(
     category = data["categoria"]
     others = [c for c in dict.fromkeys(data.get("altre_categorie") or []) if c != category]
     confidence = Decimal(str(data["confidenza"])).quantize(Decimal("0.01"))
+    documents = list(dict.fromkeys(data.get("documenti_richiesti") or []))
+    if documents and category != "richiesta_documenti" and "richiesta_documenti" not in others:
+        others.append("richiesta_documenti")
 
     # Regola di sicurezza: una contestazione non diventa mai promessa o "già pagato".
     if category != "contestazione" and "contestazione" in others:
@@ -299,18 +339,24 @@ def decide(
         return value
 
     promised_date = promised_amount = new_contact = None
+    date_problem, vague = None, False
     if category == "promessa":
         fragment = checked("data_promessa")
         promised_date = parse_promised_date(fragment, received)
+        vague = promised_date is not None and date_is_vague(fragment)
         if fragment and promised_date is None:
             reasons.append(f"data non interpretabile: {fragment!r}")
         if promised_date is None:
-            reasons.append("promessa senza data")
+            date_problem = "promessa senza data"
         elif promised_date < received:
-            reasons.append("data promessa già passata")
+            date_problem = "data promessa già passata"
             promised_date = None
         elif (promised_date - received).days > max_promise_days:
-            reasons.append(f"data promessa oltre {max_promise_days} giorni")
+            date_problem = f"data promessa oltre {max_promise_days} giorni"
+        if date_problem:
+            reasons.append(date_problem)
+        if vague:
+            reasons.append(f"data vaga da confermare: {fragment!r}")
         amount_fragment = checked("importo_promesso")
         promised_amount = parse_amount(amount_fragment)
         if amount_fragment and promised_amount is None:
@@ -331,14 +377,9 @@ def decide(
     if category == "contatto_errato":
         new_contact = email_address(checked("nuovo_contatto"))
 
-    if confidence < threshold:
-        reasons.append(f"confidenza {confidence} sotto la soglia {threshold}")
-    blocking = (
-        confidence < threshold
-        or category == "altro"
-        or (category == "promessa" and (promised_date is None or any(
-            r.startswith(("data promessa oltre", "importo non")) for r in reasons)))
-    )  # fmt: skip
+    needed = threshold_external if category in EXTERNAL else threshold
+    if confidence < needed:
+        reasons.append(f"confidenza {confidence} sotto la soglia {needed}")
     return Decision(
         category=category,
         confidence=confidence,
@@ -348,16 +389,23 @@ def decide(
         invoices=invoices,
         new_contact=new_contact,
         summary=str(data.get("riassunto") or "")[:300],
-        needs_review=blocking,
+        needs_review=confidence < needed or category == "altro",
         reasons=reasons,
+        date_vague=vague,
+        date_problem=date_problem,
+        documents=documents,
     )
 
 
 def classify_text(
     classifier, subject: str | None, body: str, received: date, **kwargs
 ) -> tuple[Decision, ModelAnswer, str]:
-    """Pulisce il testo, chiama il modello e decide. -> (esito, risposta grezza, testo)."""
+    """Pulisce il testo, chiama il modello e decide. -> (esito, risposta grezza, testo).
+
+    Al modello va il testo senza il nostro messaggio citato, senza firma e avvisi legali,
+    con IBAN e numeri lunghi mascherati; sullo stesso testo si controllano i frammenti."""
     text, truncated = clean_reply(body)
+    text = for_model(text)
     answer = classifier(subject, text)
     decision = decide(answer, subject, text, received, **kwargs)
     if truncated:
