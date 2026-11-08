@@ -89,9 +89,9 @@ def render() -> None:
             "Importo": eur(x.amount), "Residuo": eur(x.residual),
             "Ritardo (gg)": x.days_overdue or 0, "In attesa di conferma": eur(x.pending)
             if x.pending else ""} for x in lines], hide_index=True,
-            use_container_width=True)  # fmt: skip
+            width="stretch")  # fmt: skip
     with t[1]:
-        st.dataframe(payments(c, customer), hide_index=True, use_container_width=True)
+        st.dataframe(payments(c, customer), hide_index=True, width="stretch")
     with t[2]:
         msgs = c.session.scalars(select(Message).where(
             Message.tenant_id == c.tenant.id, Message.customer_id == customer.id

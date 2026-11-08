@@ -94,11 +94,11 @@ def show_action(c, action: DunningAction) -> None:
         for h in active_holds(c, customer.id):
             st.warning(f"Blocco attivo: {HOLD_LABELS.get(h.reason, h.reason)} dal "
                        f"{h.starts_on:%d/%m/%Y} ({(c.day - h.starts_on).days} giorni)")  # fmt: skip
-        st.dataframe(items_table(c, action), hide_index=True, use_container_width=True)
+        st.dataframe(items_table(c, action), hide_index=True, width="stretch")
         past = history(c, action)
         if past:
             st.caption("Storia della pratica")
-            st.dataframe(past, hide_index=True, use_container_width=True)
+            st.dataframe(past, hide_index=True, width="stretch")
 
         msg = c.session.get(Message, action.message_id) if action.message_id else None
         if action.kind == ActionKind.TASK:

@@ -1,9 +1,11 @@
 """Demo della Fase 10: una giornata di lavoro fatta solo dalla dashboard.
 
-    uv run python -m scripts.demo_fase10 [--giorno 2026-03-12]
+    mailpit                                   # in un altro terminale
+    uv run python -m scripts.demo_fase10 [--giorno 2026-03-12] [--tieni-mailpit]
     SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py
 
-Rifà da zero il database della demo (DEMO_DATABASE_URL, *_demo) fermandosi al giorno prima:
+Svuota Mailpit e rifà da zero il database della demo (DEMO_DATABASE_URL, *_demo) fermandosi
+al giorno prima:
 - anagrafica e fatture del dataset seed-42 (le fatture successive non contano prima della
   loro data: scadenzario, motore e riconciliazione guardano la data di emissione);
 - estratti conto SOLO fino al giorno prima, riconciliati;
@@ -31,7 +33,7 @@ from app.models.enums import ActionStatus
 from app.reconciliation.engine import reconcile
 from app.reconciliation.llm import proposer_from_config
 from app.scheduling.apply import update_schedule
-from scripts.demo_fase8 import DATASET, ROOT, cfg_start, demo_url, reset
+from scripts.demo_fase8 import DATASET, ROOT, cfg_start, check_mailpit, demo_url, reset
 
 OUT = ROOT / "data" / "demo" / "estratti"
 
@@ -59,8 +61,12 @@ def split_statement(path: Path, cfg, day: date) -> tuple[Path, Path, int, int]:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Demo della Fase 10")
     parser.add_argument("--giorno", type=date.fromisoformat, default=date(2026, 3, 12))
+    parser.add_argument("--tieni-mailpit", action="store_true",
+                        help="non svuotare Mailpit (di norma si svuota: le risposte di una demo "
+                        "precedente citano pratiche che non esistono più)")  # fmt: skip
     args = parser.parse_args(argv)
     day = args.giorno
+    check_mailpit(empty=not args.tieni_mailpit)
     url = demo_url()
     print(f"1. Database della demo rifatto da zero ({make_url(url).database})")
     reset(url)

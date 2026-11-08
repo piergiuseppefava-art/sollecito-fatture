@@ -49,4 +49,4 @@ def render() -> None:
     else:
         st.dataframe([{"Gravità": x.severity, "Tipo": x.code, "Cliente": x.customer_name,
                        "Documento": x.document, "Messaggio": x.message} for x in live],
-                     hide_index=True, use_container_width=True)  # fmt: skip
+                     hide_index=True, width="stretch")  # fmt: skip

@@ -62,7 +62,7 @@ def render() -> None:
                      alt.Tooltip("euro:N", title="Scaduto")],
         )  # fmt: skip
         labels = bars.mark_text(align="left", dx=4, color="gray").encode(text="euro:N")
-        st.altair_chart((bars + labels).properties(height=220), use_container_width=True)
+        st.altair_chart((bars + labels).properties(height=220), width="stretch")
     with right:
         st.subheader("Primi 10 clienti per scaduto")
         top = pd.DataFrame([
@@ -73,7 +73,7 @@ def render() -> None:
         if top.empty:
             st.info("Nessun cliente con scaduto.")
         else:
-            st.dataframe(top, hide_index=True, use_container_width=True, column_config={
+            st.dataframe(top, hide_index=True, width="stretch", column_config={
                 "Scaduto": st.column_config.ProgressColumn(
                     "Scaduto (€)", format="%.0f", min_value=0,
                     max_value=float(top["Scaduto"].max())),
@@ -102,7 +102,7 @@ def render() -> None:
             tooltip=[alt.Tooltip("mese:N", title="Mese"), alt.Tooltip("serie:N", title=""),
                      alt.Tooltip("euro:N", title="Importo")],
         ).properties(height=260)  # fmt: skip
-        st.altair_chart(chart, use_container_width=True)
+        st.altair_chart(chart, width="stretch")
     with b:
         st.caption("Scaduto a fine mese")
         overdue = pd.DataFrame([{"mese": m, "importo": float(p.overdue_end),
@@ -115,10 +115,10 @@ def render() -> None:
         points = line.mark_point(color=BLUE, filled=True, size=70).encode(
             tooltip=[alt.Tooltip("mese:N", title="Mese"), alt.Tooltip("euro:N", title="Scaduto")]
         )
-        st.altair_chart((line + points).properties(height=260), use_container_width=True)
+        st.altair_chart((line + points).properties(height=260), width="stretch")
     with st.expander("Tabella dei mesi"):
         st.dataframe(pd.DataFrame([
             {"Mese": m, "Fatturato": eur(p.invoiced), "Incassato": eur(p.collected),
              "Scaduto a fine mese": eur(p.overdue_end)}
             for m, p in zip(months, o.trend, strict=True)
-        ]), hide_index=True, use_container_width=True)  # fmt: skip
+        ]), hide_index=True, width="stretch")  # fmt: skip

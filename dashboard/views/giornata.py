@@ -11,6 +11,10 @@ from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
 from dashboard.common import act, ctx
 
+OUTCOMES = {"matched": "abbinati", "proposed": "proposti", "queued": "in coda",
+            "ignored": "non pertinenti", "reversed": "stornati", "refunded": "restituiti",
+            "linked": "collegati"}  # fmt: skip
+
 
 def last_engine_day(c) -> str | None:
     return c.session.scalar(
@@ -43,9 +47,16 @@ def render() -> None:
                 out.append((f.name, res, rec))
             return out
 
-        act(c, run, lambda out: "; ".join(
-            f"{name}: {res.status}, movimenti {dict(res.counts)}; riconciliazione "
-            f"{rec.by_outcome}" for name, res, rec in out))  # fmt: skip
+        def summary(out) -> str:
+            parts = []
+            for name, res, rec in out:
+                outcomes = ", ".join(f"{OUTCOMES.get(str(k), str(k))} {v}"
+                                     for k, v in rec.by_outcome.items())  # fmt: skip
+                parts.append(f"{name}: {res.status}, {res.counts.get('movimenti', 0)} movimenti "
+                             f"nuovi; riconciliazione: {outcomes or 'niente da fare'}")  # fmt: skip
+            return " · ".join(parts)
+
+        act(c, run, summary)
 
     st.subheader("2. Motore dei solleciti")
     last = last_engine_day(c)

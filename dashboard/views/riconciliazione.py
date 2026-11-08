@@ -69,7 +69,7 @@ def show_item(c, item) -> None:
         if item.proposals:
             st.dataframe([{"Fattura": n, "Rata": seq, "Importo": eur(a.amount),
                            "Confidenza": a.confidence} for a, n, seq in item.proposals],
-                         hide_index=True, use_container_width=True)  # fmt: skip
+                         hide_index=True, width="stretch")  # fmt: skip
             a, b = st.columns(2)
             if a.button("✅ Conferma la proposta", key=f"conf{tx.id}", disabled=not c.can_act):
                 act(c, lambda: manual.confirm(mctx(c), tx.id), f"Movimento {tx.id} confermato")
