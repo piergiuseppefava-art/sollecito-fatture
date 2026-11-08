@@ -648,3 +648,92 @@ che i test colgono ognuna; "si ferma se Mailpit è spento" non era colta, aggiun
   dalla coda della dashboard (Fase 10).
 - **Allegati delle risposte** (es. contabili di bonifico): si registra solo nome e tipo.
 - **Messa in mora ai clienti esteri:** senza PEC serve un altro canale (vedi Fase 7).
+
+## Fase 9 — Classificazione delle risposte (codice completato, 2026-11-08)
+
+**Criterio "Finita quando" soddisfatto sull'insieme di verifica:** Claude Opus 5.5 (effort
+`low`) classifica correttamente il 100% delle 60 risposte di verifica (mai usate per
+ritoccare il prompt), stabile su 3 ripetizioni, e nessuna contestazione diventa promessa o
+"già pagato" (errori critici: 0 su tutti gli insiemi e tutti i modelli provati). Misura:
+`uv run python -m synthetic.evaluate_replies --insieme verifica`. Test: 389 passati
+(44 nuovi). **Da chiudere:** demo con il modello vero (credito API esaurito durante le
+prove: `scripts.demo_fase9` provata solo con `--senza-api`), revisione delle etichette e
+insieme di risposte scritte dall'utente (vedi "Cosa resta aperto").
+
+### Fatto
+- **Classificatore** (`app/replies/classifier.py`): una chiamata a Claude con output JSON
+  (schema con enum): categoria, altre categorie, confidenza, frammenti copiati alla lettera
+  (data promessa, importo, fatture, nuovo indirizzo), documenti richiesti, riassunto.
+  Il testo del cliente arriva come dato, con l'istruzione di non seguirne le istruzioni.
+- **Il codice calcola, il modello copia** (`app/replies/extract.py`): ogni frammento deve
+  comparire nell'email; date (italiano, inglese, tedesco, francese, con convenzioni scritte
+  nel modulo), importi, numeri di fattura e indirizzi li interpreta il codice. Un frammento
+  riformulato dal modello viene scartato (successo una volta con Haiku: va in coda).
+- **Testo inviato al modello:** senza il nostro sollecito citato (anche se il cliente
+  risponde sotto la citazione), senza firma e avvisi legali, con IBAN e numeri lunghi
+  (telefoni, P.IVA, CRO) mascherati.
+- **Regole di sicurezza nel codice:** contestazione vista dal modello = contestazione (ferma
+  ogni altra azione automatica); soglie di confidenza per categoria (0,80; 0,90 per
+  documenti e contatti); classificazione incerta o "altro" = coda manuale senza azioni.
+- **Azioni** (`app/replies/actions.py`), attore `classificatore`, ognuna nel registro eventi:
+  già pagato → sospensione di 5 giorni lavorativi (una volta in 90 giorni, poi decide una
+  persona); promessa → promessa con conferma al cliente; data vaga → promessa senza
+  conferma, da verificare; senza data / passata / oltre 60 giorni / dopo una promessa
+  mancata → sospensione di 7 giorni e coda; contestazione → blocco delle fatture citate (o
+  del cliente), inoltro al commerciale e a `forward_disputes_to`; documenti → avviso
+  `invio_documenti` con le copie in PDF ai referenti in anagrafica (mai al mittente), in
+  approvazione; DDT e certificati → coda; dilazione → sospensione di 5 giorni e coda;
+  contatto sbagliato → proposta da confermare (`contatto conferma|rifiuta`); risposta
+  automatica → nulla. Ogni risposta in coda sospende il sollecito di 5 giorni, una volta
+  nella finestra (aggiunta mia: chi ha risposto non va sollecitato prima che lo si legga).
+- **Stati delle risposte:** `received` → `classified` (gestita in automatico) o `to_review`
+  (coda manuale, con "da fare") → `reviewed` (gestita da una persona). Mittente sconosciuto:
+  coda senza chiamare il modello; `collega MESSAGGIO CLIENTE` e si riclassifica.
+- **Dove parte:** `app.replies.cli classifica`, in automatico dopo `ricevi` e dopo i webhook
+  (in sottofondo, sessione propria; un errore lascia le risposte da classificare).
+- **Migrazione:** stati `classified`, `to_review`, `reviewed`; motivi di blocco
+  `payment_claimed`, `under_review`. Configurazione `replies:` nel file dell'azienda.
+- **Misura** (`synthetic/evaluate_replies.py`): 130 risposte etichettate in
+  `synthetic/replies/` (40 sviluppo, 60 verifica, 30 difficili); cache delle risposte per
+  modello e versione del prompt, ripetizioni, costo e tempi, rapporto in
+  `data/reports/risposte/`. Prove: circa 2,50 $ in tutto.
+- **Demo** (`scripts/demo_fase9.py`): 8 risposte simulate ai solleciti del 12/3/2026,
+  classificazione, azioni e motore del giorno dopo, sul database `sollecito_demo`.
+- **Corretto durante la demo:** l'avviso con i documenti era legato alla pratica e il
+  motore lo superava (lo considera un suo sollecito; e ne ammette uno solo in attesa per
+  pratica): ora sta fuori dalla pratica. Le rate non ancora scadute in tabella non hanno
+  più un "ritardo" (era il valore assoluto dei giorni alla scadenza).
+
+### Decisioni prese
+- **Modello: Opus 5.5, effort `low`** (confermato). Confronto con Haiku 5.5 e Sonnet 5.5
+  (effort low e medium): tutti al 100% sulla verifica, ma sui casi difficili Opus 93–97%
+  contro 86,7% e nessuna decisione automatica sbagliata (Haiku 2–3, Sonnet 1–2). Costo
+  ~3,5 $ ogni 1.000 risposte (Haiku 0,10 $, Sonnet 2 $): irrilevante ai volumi del pilota.
+  `medium` non migliora nulla.
+- **Proposta sui punti critici accettata in blocco (2026-11-08):** azioni interne
+  automatiche, ciò che arriva al cliente in approvazione (1B, documenti in approvazione il
+  primo mese); limite alle sospensioni ripetute (2B); soglie per categoria (3B); azioni
+  secondarie per i documenti (4B); promesse senza data con sospensione breve e coda (5B);
+  convenzioni delle date attuali + francese + conferma per quelle vaghe (6); dilazione con
+  sospensione di 5 giorni (7B); insieme di prova scritto dall'utente ora e risposte vere al
+  pilota (8B poi 8C); Opus (9A); DPA e firme tolte prima dell'invio (10A).
+- **Prompt v3:** "rimborso di un pagamento doppio" esplicitamente in "altro" (il caso D15
+  degli insiemi difficili: da allora quell'insieme non è più del tutto indipendente).
+
+### Cosa resta aperto
+- **Credito API esaurito** durante le prove: serve ricaricarlo per la demo con il modello
+  vero e per le misure future.
+- **Etichette da rivedere** dall'utente, in particolare D15 (rimborso), D28 (pagato +
+  richiesta del DDT), V54 (promessa condizionata), S39 (pagherà dopo il documento) e le
+  convenzioni: "inizio mese" = il 10, "a marzo" = il 31, "venerdì" = il primo dopo.
+- **Insieme dell'utente (8B):** 20–30 risposte tipiche scritte dall'utente, in un nuovo
+  file `synthetic/replies/<nome>.yaml` (si misura con `--insieme <nome>`). Al pilota: le
+  prime 100 risposte vere etichettate prima di accendere le azioni automatiche (8C).
+- **Conferma della promessa con approvazione:** se `promise_confirmation.requires_approval`
+  diventa vero, l'avviso (legato alla pratica, Fase 7) verrebbe superato dal motore come
+  quello dei documenti: va spostato fuori dalla pratica. Oggi è falso, quindi non succede.
+- **Contestazioni:** il blocco resta finché una persona non lo revoca (`sblocca`); i
+  solleciti delle altre fatture del cliente continuano.
+- **Avvisi del motore:** la causa del blocco ("blocco attivo sul cliente") non distingue
+  già pagato, dilazione o contestazione; la dashboard (Fase 10) dovrà mostrarla.
+- **Dati reali:** inviare le email dei clienti all'API va previsto nel DPA.

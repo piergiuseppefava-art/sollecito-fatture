@@ -310,7 +310,7 @@ def test_classifier_refusal_goes_to_review():
 def test_labelled_sets_are_consistent():
     """Le etichette sono valide e le date attese sono nel futuro della ricezione."""
     examples = load_set("tutte")
-    assert len(examples) == 130 and len({e.id for e in examples}) == 130
+    assert len(examples) >= 130 and len({e.id for e in examples}) == len(examples)
     for e in examples:
         if e.date:
             assert e.category == "promessa" and e.date >= e.received, e.id

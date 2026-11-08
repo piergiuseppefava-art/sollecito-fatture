@@ -73,6 +73,12 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · `simula-risposta MESSAGGIO --testo "..."` · `esporta-pec AZIONE --file x.pdf` · `segna-inviata AZIONE`
   · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo_fase8 [--svuota-mailpit]`
   · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
+- Risposte (Fase 9): `uv run python -m app.replies.cli classifica --tenant lorvani [--al ...]`
+  (anche da sola dopo `ricevi` e dopo il webhook) · `coda` · `mostra|chiudi|riclassifica MESSAGGIO`
+  · `collega MESSAGGIO CLIENTE` · `contatto conferma|rifiuta MESSAGGIO`
+  · misura del classificatore (chiama l'API, risposte in cache):
+  `uv run python -m synthetic.evaluate_replies --insieme verifica [--modello ...] [--ripetizioni N]`
+  · demo: `uv run python -m scripts.demo_fase9 [--svuota-mailpit] [--senza-api]`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
   `tests/test_migrations.py` sul database di test
 - (da compilare: dashboard)

@@ -1,6 +1,6 @@
 """Misura del classificatore delle risposte sulle risposte etichettate a mano (Fase 9).
 
-uv run python -m synthetic.evaluate_replies [--insieme sviluppo|verifica|tutte]
+uv run python -m synthetic.evaluate_replies [--insieme sviluppo|verifica|difficili|...|tutte]
     [--modello claude-haiku-5-5 --modello claude-sonnet-5-5 ...] [--effort low --effort medium]
     [--soglia 0.80] [--senza-cache]
 
@@ -67,7 +67,7 @@ class Example:
 
 
 def load_set(name: str) -> list[Example]:
-    names = ["sviluppo", "verifica", "difficili"] if name == "tutte" else [name]
+    names = sorted(f.stem for f in SETS_DIR.glob("*.yaml")) if name == "tutte" else [name]
     out = []
     for n in names:
         for row in yaml.safe_load((SETS_DIR / f"{n}.yaml").read_text(encoding="utf-8")):
@@ -235,7 +235,9 @@ def main(argv: list[str] | None = None) -> None:
     load_dotenv(ROOT / ".env")
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument(
-        "--insieme", choices=["sviluppo", "verifica", "difficili", "tutte"], default="sviluppo"
+        "--insieme",
+        default="sviluppo",
+        help="nome di un file in synthetic/replies/ (senza .yaml), o tutte",
     )
     p.add_argument("--modello", action="append")
     p.add_argument("--effort", action="append")
