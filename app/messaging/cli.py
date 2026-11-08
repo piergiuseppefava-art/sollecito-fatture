@@ -3,7 +3,7 @@
 uv run python -m app.messaging.cli genera --tenant lorvani
 uv run python -m app.messaging.cli mostra --tenant lorvani AZIONE [--html]
 uv run python -m app.messaging.cli invia --tenant lorvani [--oggi AAAA-MM-GG]
-uv run python -m app.messaging.cli ricevi --tenant lorvani
+uv run python -m app.messaging.cli ricevi --tenant lorvani [--oggi AAAA-MM-GG]
 uv run python -m app.messaging.cli simula-risposta --tenant lorvani MESSAGGIO --testo "..."
     [--da indirizzo] [--senza-riferimenti]
 uv run python -m app.messaging.cli esporta-pec --tenant lorvani AZIONE --file lettera.pdf
@@ -13,7 +13,8 @@ uv run python -m app.messaging.cli segna-inviata --tenant lorvani AZIONE
 non ne hanno ancora uno (le attività hanno una scheda, non un messaggio). `mostra` stampa il
 messaggio di un'azione, o la scheda di un'attività. `invia` ricontrolla e invia a Mailpit i
 messaggi approvati. `ricevi` legge da Mailpit le risposte non ancora registrate (in
-alternativa al webhook). `simula-risposta` manda a Mailpit una risposta "del cliente" a un
+alternativa al webhook) e, se `replies.enabled`, le classifica (Fase 9).
+`simula-risposta` manda a Mailpit una risposta "del cliente" a un
 messaggio inviato. Con SOLLECITO_DB=demo lavorano sul database della demo.
 """
 
@@ -97,7 +98,7 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("azione", type=int)
         if name == "mostra":
             p.add_argument("--html", action="store_true")
-        if name == "invia":
+        if name in ("invia", "ricevi"):
             p.add_argument("--oggi", type=date.fromisoformat, default=None)
         if name == "simula-risposta":
             p.add_argument("messaggio", type=int, help="id del messaggio inviato")
@@ -140,8 +141,15 @@ def main(argv: list[str] | None = None) -> None:
             print_dispatch(result)
             return
         if cmd == "ricevi":
-            print_received(receive_from_mailpit(session, sender_from_env()))
+            sender = sender_from_env()
+            print_received(receive_from_mailpit(session, sender))
             session.commit()
+            if cfg.replies.enabled:  # Fase 9: classificazione e azioni
+                from app.replies.actions import classify_all
+                from app.replies.cli import print_results
+
+                print_results(classify_all(session, args.oggi or date.today(), sender))
+                session.commit()
             return
         if cmd == "simula-risposta":
             msg = session.get(Message, args.messaggio)

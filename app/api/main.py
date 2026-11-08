@@ -7,15 +7,19 @@ mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit
   JSON con "ID"); l'email completa si scarica dall'API locale di Mailpit.
 - POST /webhooks/inbound: JSON già normalizzato (from, to, cc, subject, text, html,
   message_id, in_reply_to), per un servizio reale (Postmark, SES) più avanti.
+Dopo la risposta al webhook, in sottofondo, le risposte nuove vengono classificate e le
+azioni applicate (Fase 9), per le aziende con `replies.enabled`.
 Se WEBHOOK_TOKEN è impostato in .env, va passato come ?token=... (Mailpit lo mette nell'URL).
 """
 
 import hmac
+import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from datetime import date
 from typing import Annotated, Any
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -27,8 +31,23 @@ from app.messaging.inbound import (
     sync_mailpit,
 )
 from app.messaging.send import Sender, sender_from_env
+from app.replies.actions import classify_all
 
 app = FastAPI(title="Sollecito", version="0.1")
+log = logging.getLogger(__name__)
+
+
+def classify_new_replies(sender: Sender | None) -> None:
+    """In sottofondo: classifica le risposte arrivate (sessione propria)."""
+    session = get_session()
+    try:
+        classify_all(session, date.today(), sender)
+        session.commit()
+    except Exception:  # noqa: BLE001 - le risposte restano da classificare, si riprova
+        session.rollback()
+        log.exception("classificazione delle risposte non riuscita")
+    finally:
+        session.close()
 
 
 def db() -> Iterator[Session]:
@@ -41,6 +60,14 @@ def db() -> Iterator[Session]:
 
 def forwarder() -> Sender | None:
     return sender_from_env()
+
+
+def background_classifier() -> Callable[[Sender | None], None] | None:
+    """Chi classifica in sottofondo dopo il webhook (sostituibile nei test)."""
+    return classify_new_replies
+
+
+Classifier = Annotated[Callable[[Sender | None], None] | None, Depends(background_classifier)]
 
 
 def check_token(token: Annotated[str | None, Query()] = None) -> None:
@@ -63,6 +90,8 @@ def inbound_mailpit(
     summary: Annotated[dict[str, Any], Body()],
     session: Annotated[Session, Depends(db)],
     sender: Annotated[Sender | None, Depends(forwarder)],
+    background: BackgroundTasks,
+    classify: Classifier,
 ) -> dict[str, Any]:
     mailpit_id = str(summary.get("ID", ""))
     if not mailpit_id:
@@ -83,6 +112,8 @@ def inbound_mailpit(
     recovered = sum(n for (outcome, _), n in caught_up.items() if outcome == "salvata")
     if recovered:
         answer["recuperate"] = recovered
+    if classify is not None:
+        background.add_task(classify, sender)
     return answer
 
 
@@ -91,9 +122,13 @@ def inbound_generic(
     data: Annotated[dict[str, Any], Body()],
     session: Annotated[Session, Depends(db)],
     sender: Annotated[Sender | None, Depends(forwarder)],
+    background: BackgroundTasks,
+    classify: Classifier,
 ) -> dict[str, Any]:
     if not data.get("from") or not data.get("to"):
         raise HTTPException(status_code=422, detail="servono from e to")
     result = ingest_raw(session, email_from_json(data), sender)
     session.commit()
+    if classify is not None:
+        background.add_task(classify, sender)
     return _answer(result)

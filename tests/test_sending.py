@@ -326,6 +326,7 @@ def client(session, monkeypatch):
     forward = FakeSender()
     api.app.dependency_overrides[api.db] = lambda: session
     api.app.dependency_overrides[api.forwarder] = lambda: forward
+    api.app.dependency_overrides[api.background_classifier] = lambda: None  # Fase 9 a parte
     monkeypatch.setattr(session, "commit", session.flush)  # resta nella transazione del test
     monkeypatch.delenv("WEBHOOK_TOKEN", raising=False)
     yield TestClient(api.app)

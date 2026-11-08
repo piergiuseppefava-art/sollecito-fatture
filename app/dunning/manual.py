@@ -36,7 +36,10 @@ from app.models.enums import (
     PromiseStatus,
 )
 
-__all__ = ["approve", "block", "discard", "find_action", "find_customer", "promise", "release"]
+__all__ = [
+    "approve", "block", "create_hold", "create_promise", "discard", "find_action",
+    "find_customer", "promise", "release",
+]  # fmt: skip
 
 
 def _check_person(who: str) -> None:
@@ -44,11 +47,12 @@ def _check_person(who: str) -> None:
         raise DunningError("serve il nome di chi decide")
 
 
-def _event(session, tenant, who, event_type, entity_type, entity_id, customer_id, reason, payload):
+def _event(session, tenant, who, event_type, entity_type, entity_id, customer_id, reason, payload,
+           actor_type=ActorType.USER):  # fmt: skip
     session.add(
         Event(
             tenant_id=tenant.id,
-            actor_type=ActorType.USER,
+            actor_type=actor_type,
             actor=who,
             event_type=event_type,
             entity_type=entity_type,
@@ -115,9 +119,27 @@ def block(
         if invoice is None:
             raise DunningError(f"fattura {invoice_number} del cliente non trovata")
         invoice_id = invoice.id
+    return create_hold(session, tenant, customer.id, who, note, on=on, reason=reason,
+                       invoice_id=invoice_id, until=until)  # fmt: skip
+
+
+def create_hold(
+    session: Session,
+    tenant: Tenant,
+    customer_id: int,
+    who: str,
+    note: str,
+    *,
+    on: date,
+    reason: str,
+    invoice_id: int | None = None,
+    until: date | None = None,
+    actor_type: str = ActorType.USER,
+) -> Hold:
+    """Registra il blocco (già controllato) e il suo evento. Usato anche dal classificatore."""
     hold = Hold(
         tenant_id=tenant.id,
-        customer_id=customer.id,
+        customer_id=customer_id,
         invoice_id=invoice_id,
         reason=reason,
         note=note,
@@ -127,9 +149,9 @@ def block(
     )
     session.add(hold)
     session.flush()
-    _event(session, tenant, who, "hold_created", "hold", hold.id, customer.id, reason,
+    _event(session, tenant, who, "hold_created", "hold", hold.id, customer_id, reason,
            {"data": on.isoformat(), "fattura": invoice_id,
-            "fino": until.isoformat() if until else None})  # fmt: skip
+            "fino": until.isoformat() if until else None}, actor_type)  # fmt: skip
     return hold
 
 
@@ -165,6 +187,25 @@ def promise(
     di conferma al cliente con le fatture scadute.
     """
     _check_person(who)
+    return create_promise(session, tenant, customer, who, promised_date, on=on, amount=amount,
+                          source=source, cfg=cfg)  # fmt: skip
+
+
+def create_promise(
+    session: Session,
+    tenant: Tenant,
+    customer: Customer,
+    who: str,
+    promised_date: date,
+    *,
+    on: date,
+    amount: Decimal | None = None,
+    source: str = PromiseSource.PHONE,
+    cfg: TenantConfig | None = None,
+    message_id: int | None = None,
+    actor_type: str = ActorType.USER,
+) -> Promise:
+    """Controlla e registra la promessa (con l'avviso di conferma, se configurato)."""
     if promised_date < on:
         raise DunningError("la data promessa è già passata")
     if amount is not None and amount <= 0:
@@ -187,12 +228,14 @@ def promise(
         source=source,
         status=PromiseStatus.OPEN,
         created_by=who,
+        message_id=message_id,
     )
     session.add(row)
     session.flush()
     _event(session, tenant, who, "promise_created", "promise", row.id, customer.id, source,
            {"data": on.isoformat(), "promessa": promised_date.isoformat(),
-            "importo": str(amount) if amount else None})  # fmt: skip
+            "importo": str(amount) if amount else None, "messaggio": message_id},
+           actor_type)  # fmt: skip
     if cfg is not None and cfg.dunning.promise_confirmation.enabled:
         _confirm_promise(session, cfg, tenant, customer, row, on)
     return row
