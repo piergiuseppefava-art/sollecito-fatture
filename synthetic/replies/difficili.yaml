@@ -1,0 +1,308 @@
+# Casi difficili (Fase 9): scritti DOPO aver fissato il prompt, per distinguere i modelli.
+# Email più simili a quelle vere: refusi, risposte sotto la citazione, sarcasmo, avvisi
+# legali lunghi, lingue non previste, terzi che scrivono per il cliente. Non si usano per
+# ritoccare il prompt. Stesso formato di sviluppo.yaml.
+
+- id: D01
+  ricevuta: 2026-03-12
+  oggetto: "R: sollecito"
+  testo: |
+    x la ft 2041 pagheremo a fine mese nn prima ciao
+  atteso: {categoria: promessa, data: 2026-03-31, fatture: ["2041/2026"]}
+
+- id: D02
+  ricevuta: 2026-04-15
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Certo, paghiamo subito. Esattamente con la stessa rapidità con cui voi ci avete
+    consegnato i pezzi, che sono ancora fermi in dogana da tre settimane per i documenti
+    sbagliati che avete preparato voi. Quando arrivano ne riparliamo.
+  atteso: {categoria: contestazione}
+  nota: "sarcasmo"
+
+- id: D03
+  ricevuta: 2026-05-06
+  oggetto: "Re: Sollecito di pagamento - Bonetti Arredi"
+  testo: |
+    Buongiorno,
+    scrivo in qualità di consulente amministrativo della ditta Bonetti Arredi, mia cliente.
+    Mi conferma che il pagamento della vostra fattura 2118/2026 è stato eseguito in data
+    30 aprile tramite la loro banca. Per qualsiasi chiarimento sono a disposizione.
+    Studio Rag. Fumagalli
+  atteso: {categoria: gia_pagato, fatture: ["2118/2026"]}
+
+- id: D04
+  ricevuta: 2026-03-12
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Il giorno mer 11 mar 2026 alle 10:05 Ufficio amministrazione <amministrazione@lorvani.example> ha scritto:
+    > Gentili signori,
+    > risultano scadute le fatture 2030/2026 e 2031/2026 per complessivi 6.100,00 EUR.
+    > Vi preghiamo di provvedere entro 10 giorni.
+
+    Pagheremo il 20.
+    Saluti
+  atteso: {categoria: promessa, data: 2026-03-20}
+  nota: "risposta scritta sotto la citazione"
+
+- id: D05
+  ricevuta: 2026-06-10
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Bonifico eseguito.
+
+    --
+    Il presente messaggio e gli eventuali allegati sono destinati esclusivamente al
+    destinatario indicato e possono contenere informazioni riservate. Se avete ricevuto
+    questo messaggio per errore, vi preghiamo di avvisare immediatamente il mittente e di
+    cancellarlo. Ogni utilizzo non autorizzato è vietato ai sensi del Reg. UE 2016/679.
+    This e-mail and any attachments are confidential and intended solely for the
+    addressee. If you have received this e-mail in error please notify the sender
+    immediately and delete it. Please consider the environment before printing.
+  atteso: {categoria: gia_pagato}
+
+- id: D06
+  ricevuta: 2026-07-07
+  oggetto: "RE: Payment reminder"
+  testo: |
+    Bonjour,
+    nous avons payé la facture 2215/2026 le 2 juillet par virement. Merci de vérifier.
+    Cordialement,
+    Marie Laurent
+  atteso: {categoria: gia_pagato, fatture: ["2215/2026"]}
+  nota: "francese"
+
+- id: D07
+  ricevuta: 2026-09-16
+  oggetto: "I: Sollecito di pagamento"
+  testo: |
+    Paolo ti giro questa, mi confermi che l'abbiamo già pagata ad agosto? Se no mettila nel
+    giro di fine mese.
+    Grazie
+    Silvia
+  atteso: {categoria: altro}
+  nota: "inoltro interno mandato a noi per errore: nessun impegno verso di noi"
+
+- id: D08
+  ricevuta: 2026-05-20
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    la fattura 2150/2026 l'abbiamo compensata con la vostra fattura di acquisto n. 88 del
+    5 maggio (lavorazione conto terzi che vi abbiamo fatto noi). Per noi è chiusa.
+    Saluti
+  atteso: {categoria: contestazione, fatture: ["2150/2026"]}
+  nota: "compensazione: serve una persona, il sollecito si ferma"
+
+- id: D09
+  ricevuta: 2026-10-14
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Gentile ufficio amministrazione,
+    vi ringraziamo per la vostra comunicazione e ci scusiamo per il ritardo, dovuto a un
+    cambio del gestionale contabile che ha rallentato tutte le registrazioni del trimestre.
+    Abbiamo ora completato la migrazione dei dati e stiamo riprendendo i pagamenti
+    fornitori in ordine di scadenza. La vostra posizione è tra quelle prioritarie e
+    provvederemo nei prossimi giorni.
+    Ringraziandovi ancora per la collaborazione e la pazienza, porgiamo cordiali saluti.
+    Ufficio amministrativo
+  atteso: {categoria: promessa}
+  nota: "promessa senza data in un testo lungo"
+
+- id: D10
+  ricevuta: 2026-06-25
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Se continuate a mandarci solleciti per una fattura sbagliata cambiamo fornitore.
+    Il prezzo concordato era un altro e lo sapete benissimo.
+  atteso: {categoria: contestazione}
+
+- id: D11
+  ricevuta: 2026-04-28
+  oggetto: "Re: Promemoria scadenza"
+  testo: |
+    Grazie del promemoria. La fattura verrà pagata regolarmente alla scadenza.
+    Saluti
+  atteso: {categoria: promessa}
+  nota: "promessa senza data espressa (alla scadenza)"
+
+- id: D12
+  ricevuta: 2026-05-06
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Ai sensi del GDPR vi chiediamo di cancellare i nostri dati personali dai vostri
+    archivi e di non inviarci più comunicazioni di alcun tipo.
+  atteso: {categoria: altro}
+
+- id: D13
+  ricevuta: 2026-03-26
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    la fattura ci risulta addebitata con SDD il 20 marzo sul nostro conto, come da mandato.
+    Saluti
+  atteso: {categoria: gia_pagato}
+
+- id: D14
+  ricevuta: 2026-06-10
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    il bonifico è stato bloccato dalla nostra banca per un controllo antiriciclaggio sul
+    beneficiario. Partirà appena sbloccato.
+    Saluti
+  atteso: {categoria: promessa}
+  nota: "pagamento non ancora eseguito, senza data"
+
+- id: D15
+  ricevuta: 2026-07-07
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    vi abbiamo pagato due volte la fattura 2205/2026 (bonifici del 15 e del 22 giugno).
+    Ci restituite uno dei due importi?
+    Saluti
+  atteso: {categoria: altro, fatture: ["2205/2026"]}
+  nota: "richiesta di rimborso"
+
+- id: D16
+  ricevuta: 2026-09-16
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    In allegato.
+  atteso: {categoria: altro}
+  nota: "solo un allegato, non sappiamo cosa sia"
+
+- id: D17
+  ricevuta: 2026-03-31
+  oggetto: "ACCETTAZIONE: Sollecito di pagamento"
+  testo: |
+    Ricevuta di accettazione
+    Il giorno 31/03/2026 alle ore 09:14:22 (+0200) il messaggio "Sollecito di pagamento"
+    proveniente da "amministrazione@pec.lorvani.example" ed indirizzato a
+    "edilserio@pec.example" è stato accettato dal sistema ed inoltrato.
+    Identificativo messaggio: opec21007.20260331091422.123@pec.example
+  atteso: {categoria: risposta_automatica}
+
+- id: D18
+  ricevuta: 2026-10-01
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    non riconosciamo gli interessi di mora che ci avete addebitato con la nota di debito
+    del 15 settembre: il ritardo era dovuto alla vostra fattura errata.
+    Saluti
+  atteso: {categoria: contestazione}
+
+- id: D19
+  ricevuta: 2026-11-04
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Avete ragione, ci è sfuggita. La paghiamo oggi stesso.
+    Scusate
+  atteso: {categoria: promessa, data: 2026-11-04}
+
+- id: D20
+  ricevuta: 2026-05-20
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    il pagamento risulta fatto il 5 maggio a nome di Rota Carpenterie S.n.c., la nostra
+    vecchia ragione sociale. Forse per questo non lo trovate.
+    Saluti
+  atteso: {categoria: gia_pagato}
+
+- id: D21
+  ricevuta: 2026-06-10
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    VI HO GIA RISPOSTO LA SETTIMANA SCORSA!!! LEGGETE LE EMAIL!!!
+  atteso: {categoria: altro}
+
+- id: D22
+  ricevuta: 2026-05-06
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    vi proponiamo di versare 2.000 € entro fine mese e il saldo a fine giugno. Ci
+    confermate se per voi va bene?
+    Saluti
+  atteso: {categoria: dilazione}
+  nota: "proposta da accettare, non una promessa"
+
+- id: D23
+  ricevuta: 2026-04-15
+  oggetto: "Re: Payment reminder"
+  testo: |
+    Hi, we will transfer EUR 3,000.00 by Friday, the balance next month.
+    Regards
+  atteso: {categoria: promessa, data: 2026-04-17, importo: "3000.00"}
+
+- id: D24
+  ricevuta: 2026-03-12
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno, stiamo verificando internamente. Se tutto torna procediamo con il
+    pagamento, altrimenti vi contattiamo.
+  atteso: {categoria: altro}
+  nota: "nessun impegno preciso"
+
+- id: D25
+  ricevuta: 2026-09-16
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    come anticipato telefonicamente al vostro sig. Ferrari, sulla fattura 2285/2026 ci
+    deve essere applicato il premio di fine anno del 3% previsto dal contratto quadro.
+    Attendiamo la fattura corretta.
+  atteso: {categoria: contestazione, fatture: ["2285/2026"]}
+
+- id: D26
+  ricevuta: 2026-10-14
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno, la sig.ra Brembati è in maternità fino a marzo. Nel frattempo scrivete a
+    amministrazione@brembatisrl.example
+  atteso: {categoria: contatto_errato, contatto: amministrazione@brembatisrl.example}
+  nota: "assenza lunga scritta da una persona, con indirizzo alternativo"
+
+- id: D27
+  ricevuta: 2026-11-04
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    per errore il nostro sistema ha registrato la vostra fattura 2340/2026 come nota di
+    credito. Abbiamo corretto: verrà pagata con il prossimo giro del 15.
+    Saluti
+  atteso: {categoria: promessa, data: 2026-11-15, fatture: ["2340/2026"]}
+
+- id: D28
+  ricevuta: 2026-02-24
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    abbiamo pagato la fattura 2005/2026 ma non la 2006/2026 perché non abbiamo il DDT
+    firmato. Ce lo mandate?
+    Saluti
+  atteso: {categoria: gia_pagato, fatture: ["2005/2026", "2006/2026"]}
+  nota: "precedenza: gia_pagato prima di richiesta_documenti (da rivedere)"
+
+- id: D29
+  ricevuta: 2026-07-07
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    questa casella viene letta solo il venerdì. Le comunicazioni urgenti vanno inviate a
+    urgenze@carpenteriebergamasche.example
+  atteso: {categoria: risposta_automatica}
+  nota: "avviso fisso della casella, non dismessa"
+
+- id: D30
+  ricevuta: 2026-12-03
+  oggetto: "Re: Sollecito di pagamento"
+  testo: |
+    Buongiorno,
+    nessun problema, saldiamo entro il 18/12 come da accordi telefonici con la vostra
+    collega. Vi chiediamo però di mandarci l'estratto conto aggiornato.
+    Saluti
+  atteso: {categoria: promessa, data: 2026-12-18}
