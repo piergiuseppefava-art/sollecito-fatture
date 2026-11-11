@@ -5,7 +5,7 @@ chiavi necessarie e segnala gli errori con il percorso della chiave.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -14,6 +14,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config_schema import unknown_keys
 from app.identifiers import is_valid_iban, is_valid_vat
 from app.models import Tenant
 from app.models.enums import ContactRole, TransactionCategory
@@ -35,6 +36,7 @@ class CsvFormat:
     decimal_separator: str = ","
     thousands_separator: str = "."
     columns: dict[str, str] = field(default_factory=dict)
+    file: str | None = None  # nome del file nella cartella dei dati (comando `dataset`)
 
 
 @dataclass(frozen=True)
@@ -153,6 +155,11 @@ class DunningConfig:
     thank_you: NoticeConfig = field(default_factory=NoticeConfig)
     # Conferma al cliente quando una persona registra una sua promessa di pagamento.
     promise_confirmation: NoticeConfig = field(default_factory=NoticeConfig)
+    # per_level: decide `requires_approval` di ogni livello; all: una persona approva tutto
+    # ciò che arriva al cliente, qualunque cosa dicano i livelli.
+    approval_mode: str = "per_level"
+    # Clienti mai sollecitati in automatico: codice gestionale -> motivo (anche vuoto).
+    excluded_customers: dict[str, str] = field(default_factory=dict)
 
     @property
     def enabled(self) -> bool:
@@ -236,6 +243,34 @@ class RepliesConfig:
     documents_template: str = "invio_documenti"
     documents_requires_approval: bool = True
     forward_disputes_to: tuple[str, ...] = ()  # oltre al commerciale del cliente
+    forward_extensions_to: tuple[str, ...] = ()  # richieste di dilazione (routing.extensions)
+
+
+@dataclass(frozen=True)
+class RoutingRole:
+    """Una persona o un ufficio dell'azienda a cui arrivano attività e inoltri."""
+
+    key: str
+    name: str = ""
+    email: str = ""
+
+    @property
+    def label(self) -> str:
+        return ", ".join(x for x in (self.name, self.email) if x) or self.key
+
+
+@dataclass(frozen=True)
+class RoutingConfig:
+    """Instradamento interno: chi riceve contestazioni, dilazioni e attività."""
+
+    roles: dict[str, RoutingRole] = field(default_factory=dict)
+    disputes: tuple[str, ...] = ()  # indirizzi, già risolti dai ruoli
+    extensions: tuple[str, ...] = ()
+
+    def assignee(self, key: str | None) -> str:
+        """Come mostrare a chi è assegnata un'attività: ruolo, con nome ed email se noti."""
+        role = self.roles.get(key or "")
+        return f"{key} ({role.label})" if role and role.label != key else (key or "")
 
 
 @dataclass(frozen=True)
@@ -263,6 +298,12 @@ class TenantConfig:
     dunning: DunningConfig = field(default_factory=DunningConfig)
     messaging: MessagingConfig = field(default_factory=MessagingConfig)
     replies: RepliesConfig = field(default_factory=RepliesConfig)
+    routing: RoutingConfig = field(default_factory=RoutingConfig)
+    # Da dove arrivano le fatture: fatturapa (XML), invoices_csv (scadenzario del
+    # gestionale) o entrambi. Vale per il comando `dataset`.
+    import_sources: tuple[str, ...] = ("fatturapa",)
+    import_frequency: str | None = None  # daily / weekly / monthly: solo informativa
+    invoice_folder: str = "fatture"  # cartella degli XML dentro la cartella dei dati
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
 
     def terms_rule(self, code: str, excluded_months: list[int] | None = None) -> TermsRule:
@@ -304,6 +345,10 @@ def _csv_format(
     fmt_fields = {
         k: data[k] for k in CsvFormat.__dataclass_fields__ if k in data and k != "columns"
     }
+    if "file" in fmt_fields and (
+        not isinstance(fmt_fields["file"], str) or "/" in fmt_fields["file"]
+    ):
+        raise ConfigError(f"{path}.file: solo il nome del file, senza cartelle")
     return CsvFormat(columns={k: str(v) for k, v in columns.items()}, **fmt_fields)
 
 
@@ -321,7 +366,14 @@ def load_tenant_config(slug: str, config_dir: Path = CONFIG_DIR) -> TenantConfig
         raise ConfigError(f"{path.name}: {exc}") from exc
 
 
+IMPORT_SOURCES = ("fatturapa", "invoices_csv")
+IMPORT_FREQUENCIES = ("daily", "weekly", "monthly")
+
+
 def _parse(slug: str, data: dict) -> TenantConfig:
+    unknown = unknown_keys(data)
+    if unknown:
+        raise ConfigError("chiavi non previste: " + "; ".join(unknown))
     country = _get(data, "company.country")
     vat = str(_get(data, "company.vat_number"))
     if not is_valid_vat(country, vat):
@@ -366,6 +418,17 @@ def _parse(slug: str, data: dict) -> TenantConfig:
     for pattern, key in bank_file_accounts.items():
         if key not in keys:
             raise ConfigError(f"imports.bank_statement_csv.accounts[{pattern!r}]: conto {key!r}")
+
+    default_sources = ["fatturapa"] + (["invoices_csv"] if invoices_csv else [])
+    sources = imports.get("source") or default_sources
+    sources = tuple([sources] if isinstance(sources, str) else sources)
+    if not sources or any(s not in IMPORT_SOURCES for s in sources):
+        raise ConfigError(f"imports.source: valori ammessi {', '.join(IMPORT_SOURCES)}")
+    if "invoices_csv" in sources and invoices_csv is None:
+        raise ConfigError("imports.source: invoices_csv richiede la sezione imports.invoices_csv")
+    frequency = imports.get("frequency")
+    if frequency is not None and frequency not in IMPORT_FREQUENCIES:
+        raise ConfigError(f"imports.frequency: {', '.join(IMPORT_FREQUENCIES)}")
 
     sched_raw = data.get("scheduling") or {}
     try:
@@ -415,6 +478,18 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         if fmt is not None and ("{n}" not in fmt or "{year}" not in fmt):
             raise ConfigError(f"numbering.{key}: servono {{n}} e {{year}}")
 
+    routing = _routing(data.get("routing") or {})
+    dunning = _dunning(data.get("dunning") or {})
+    for lv in dunning.escalation:
+        if lv.kind == "task" and routing.roles and lv.assign_to not in routing.roles:
+            raise ConfigError(
+                f"dunning.escalation {lv.level}: assign_to {lv.assign_to!r} non è tra i ruoli "
+                f"di routing.roles ({', '.join(routing.roles)})"
+            )
+    replies = _replies(data.get("replies") or {}, routing)
+    if dunning.approval_mode == "all":
+        replies = replace(replies, documents_requires_approval=True)
+
     return TenantConfig(
         slug=slug,
         legal_name=_get(data, "company.legal_name"),
@@ -437,9 +512,13 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         invoice_numbering=invoice_numbering,
         credit_note_numbering=credit_note_numbering,
         reconciliation=_reconciliation(data.get("reconciliation") or {}),
-        dunning=_dunning(data.get("dunning") or {}),
+        dunning=dunning,
         messaging=_messaging(data.get("messaging") or {}, tuple(accounts)),
-        replies=_replies(data.get("replies") or {}),
+        replies=replies,
+        routing=routing,
+        import_sources=sources,
+        import_frequency=frequency,
+        invoice_folder=str(_get(imports, "fatturapa.folder", required=False, default="fatture")),
         raw=data,
     )
 
@@ -584,12 +663,27 @@ def _dunning(raw: dict) -> DunningConfig:
     if lag < 0 or retry < 1:
         raise ConfigError("dunning: bank_data_lag_days >= 0, discard_retry_days >= 1")
 
+    mode = str(raw.get("approval_mode", "per_level"))
+    if mode not in ("per_level", "all"):
+        raise ConfigError("dunning.approval_mode: per_level o all")
+    if mode == "all":
+        levels = [replace(lv, requires_approval=True) for lv in levels]
+        reminder = replace(reminder, requires_approval=True)
+    excluded_raw = raw.get("excluded_customers") or {}
+    if isinstance(excluded_raw, list):
+        excluded_raw = dict.fromkeys(excluded_raw, "")
+    if not isinstance(excluded_raw, dict):
+        raise ConfigError("dunning.excluded_customers: elenco di codici o mappa codice: motivo")
+    excluded = {str(k).strip(): str(v or "").strip() for k, v in excluded_raw.items()}
+    if "" in excluded:
+        raise ConfigError("dunning.excluded_customers: codice cliente vuoto")
+
     def notice(key: str) -> NoticeConfig:
         n = raw.get(key) or {}
         cfg = NoticeConfig(
             enabled=bool(n.get("enabled", False)),
             template=str(n.get("template", "")),
-            requires_approval=bool(n.get("requires_approval", False)),
+            requires_approval=mode == "all" or bool(n.get("requires_approval", False)),
         )
         if cfg.enabled and not cfg.template:
             raise ConfigError(f"dunning.{key}.template: obbligatorio se attivo")
@@ -611,6 +705,8 @@ def _dunning(raw: dict) -> DunningConfig:
         bank_data_lag_days=lag,
         partial_payment=partial,
         discard_retry_days=retry,
+        approval_mode=mode,
+        excluded_customers=excluded,
     )
 
 
@@ -664,9 +760,46 @@ def _messaging(raw: dict, accounts: tuple[BankAccount, ...]) -> MessagingConfig:
     return cfg
 
 
-def _replies(raw: dict) -> RepliesConfig:
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _routing(raw: dict) -> RoutingConfig:
+    roles: dict[str, RoutingRole] = {}
+    for key, entry in (raw.get("roles") or {}).items():
+        entry = entry or {}
+        if not isinstance(entry, dict) or set(entry) - {"name", "email"}:
+            raise ConfigError(f"routing.roles.{key}: ammessi solo name ed email")
+        email = str(entry.get("email") or "").strip().lower()
+        if email and not EMAIL_RE.match(email):
+            raise ConfigError(f"routing.roles.{key}.email non valida: {email}")
+        roles[str(key)] = RoutingRole(str(key), str(entry.get("name") or "").strip(), email)
+
+    def recipients(name: str) -> tuple[str, ...]:
+        """Ruoli (con email) o indirizzi scritti per esteso, senza doppioni."""
+        out = []
+        for item in raw.get(name) or []:
+            item = str(item).strip()
+            if item in roles:
+                if not roles[item].email:
+                    raise ConfigError(f"routing.{name}: il ruolo {item!r} non ha un'email")
+                out.append(roles[item].email)
+            elif EMAIL_RE.match(item):
+                out.append(item.lower())
+            else:
+                raise ConfigError(f"routing.{name}: {item!r} non è un ruolo né un indirizzo")
+        return tuple(dict.fromkeys(out))
+
+    return RoutingConfig(
+        roles=roles, disputes=recipients("disputes"), extensions=recipients("extensions")
+    )
+
+
+def _replies(raw: dict, routing: RoutingConfig | None = None) -> RepliesConfig:
+    routing = routing or RoutingConfig()
     if not raw:
-        return RepliesConfig()
+        return RepliesConfig(
+            forward_disputes_to=routing.disputes, forward_extensions_to=routing.extensions
+        )
     docs = raw.get("documents") or {}
     try:
         cfg = RepliesConfig(
@@ -684,7 +817,12 @@ def _replies(raw: dict) -> RepliesConfig:
             repeat_window_days=int(raw.get("repeat_window_days", 90)),
             documents_template=str(docs.get("template", "invio_documenti")),
             documents_requires_approval=bool(docs.get("requires_approval", True)),
-            forward_disputes_to=tuple(str(x) for x in raw.get("forward_disputes_to") or ()),
+            forward_disputes_to=tuple(
+                dict.fromkeys(
+                    [*(str(x) for x in raw.get("forward_disputes_to") or ()), *routing.disputes]
+                )
+            ),
+            forward_extensions_to=routing.extensions,
         )
     except (InvalidOperation, ValueError) as exc:
         raise ConfigError(f"replies: valore non valido ({exc})") from exc

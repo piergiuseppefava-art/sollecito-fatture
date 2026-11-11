@@ -75,6 +75,9 @@ class DunningError(ValueError):
     pass
 
 
+EXCLUDED_REASON = "escluso dal sollecito automatico"
+
+
 # Esiti della decisione per cliente (payload.esito degli eventi).
 class Outcome:
     ACTION = "azione"
@@ -82,6 +85,7 @@ class Outcome:
     PENDING_APPROVAL = "in_approvazione"
     BELOW_THRESHOLD = "sotto_soglia"
     HOLD = "blocco"
+    EXCLUDED = "escluso"
     INVOICES_HELD = "fatture_bloccate"
     PROMISE = "promessa"
     PENDING_MATCH = "abbinamento_in_attesa"
@@ -205,6 +209,16 @@ class DunningEngine:
             )
         ).all()
         self.customer_holds = {h.customer_id for h in holds if h.invoice_id is None}
+        # Clienti esclusi in configurazione (per codice gestionale): id -> motivo.
+        self.excluded: dict[int, str] = {}
+        if self.dc.excluded_customers:
+            for cid, code in s.execute(
+                select(Customer.id, Customer.erp_code).where(
+                    Customer.tenant_id == tid,
+                    Customer.erp_code.in_(list(self.dc.excluded_customers)),
+                )
+            ):
+                self.excluded[cid] = self.dc.excluded_customers[code]
         self.invoice_holds = {h.invoice_id for h in holds if h.invoice_id is not None}
 
         self.promises: dict[int, list[Promise]] = defaultdict(list)
@@ -376,6 +390,9 @@ class DunningEngine:
 
     def _blocker(self, st: CustomerState) -> tuple[str, str] | None:
         cid = st.customer_id
+        if cid in self.excluded:
+            why = self.excluded[cid]
+            return Outcome.EXCLUDED, EXCLUDED_REASON + (f": {why}" if why else "")
         if cid in self.customer_holds:
             return Outcome.HOLD, "blocco attivo sul cliente"
         lag = timedelta(days=self.dc.bank_data_lag_days)
@@ -632,6 +649,8 @@ class DunningEngine:
             return
         for cid, lines in sorted(self.by_customer.items()):
             if cid in self.cases or cid in self.customer_holds or self.promises.get(cid):
+                continue
+            if cid in self.excluded:
                 continue
             due_soon = [
                 x

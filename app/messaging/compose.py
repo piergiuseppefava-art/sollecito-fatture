@@ -522,7 +522,8 @@ def task_sheet(session: Session, cfg: TenantConfig, tenant: Tenant, action: Dunn
     rows = composer.rows(action)
     total = sum((r.residual for r in rows), ZERO)
     lines = [
-        f"Attività: {action.level} del {action.planned_on} — per: {action.assign_to}",
+        f"Attività: {action.level} del {action.planned_on} — per: "
+        f"{cfg.routing.assignee(action.assign_to)}",
         f"Cliente: {customer.erp_code or '-'} {customer.legal_name}",
     ]
     for c in session.scalars(

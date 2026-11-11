@@ -278,7 +278,9 @@ def _confirm_promise(
     action = DunningAction(
         tenant_id=tenant.id,
         customer_id=customer.id,
-        dunning_case_id=promise_row.dunning_case_id,
+        # Da approvare: fuori dalla pratica, altrimenti il motore la tratterebbe come un suo
+        # sollecito in attesa e la supererebbe (ne ammette uno solo per pratica).
+        dunning_case_id=None if notice.requires_approval else promise_row.dunning_case_id,
         kind=ActionKind.NOTICE,
         level=notice.template,
         channel="email",

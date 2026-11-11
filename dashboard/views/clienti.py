@@ -65,6 +65,11 @@ def render() -> None:
     customer = pick_customer(c)
     if customer is None:
         return
+    excluded = c.cfg.dunning.excluded_customers
+    if customer.erp_code in excluded:
+        why = excluded[customer.erp_code]
+        st.warning("Escluso dal sollecito automatico (configurazione dell'azienda)"
+                   + (f": {why}" if why else "") + ". Il motore non propone azioni.")  # fmt: skip
     balance = next((b for b in customer_balances(c.session, c.cfg, c.tenant.id, c.day)
                     if b.customer_id == customer.id), None)  # fmt: skip
     k = st.columns(4)

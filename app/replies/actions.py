@@ -190,6 +190,15 @@ class ReplyHandler:
             until = add_business_days(self.cfg, on, self.rc.extension_days)
             self._hold(msg, on, HoldReason.UNDER_REVIEW, "richiesta di dilazione", until, r)
             r.todo.append("decidere sulla richiesta di dilazione")
+            if self.rc.forward_extensions_to:
+                self._forward_internal(
+                    msg,
+                    r,
+                    list(self.rc.forward_extensions_to),
+                    "dilazione",
+                    "chiede una dilazione di pagamento.\n"
+                    "Il sollecito è sospeso per qualche giorno, in attesa di una decisione.",
+                )
         elif cat == "contatto_errato":
             r.todo.append(
                 f"confermare il nuovo contatto {d.new_contact}" if d.new_contact
@@ -401,29 +410,41 @@ class ReplyHandler:
         if not to:
             r.todo.append("nessun commerciale a cui inoltrare la contestazione")
             return
+        self._forward_internal(
+            msg,
+            r,
+            to,
+            "contestazione",
+            "contesta una fornitura o una fattura.\n"
+            "Il sollecito è bloccato finché la contestazione non viene risolta.",
+        )
+
+    def _forward_internal(
+        self, msg: Message, r: ReplyResult, to: list[str], what: str, intro: str
+    ) -> None:
+        """Inoltra la risposta del cliente a persone dell'azienda (instradamento interno)."""
         if self.sender is None:
-            r.todo.append(f"inoltrare la contestazione a {', '.join(to)}")
+            r.todo.append(f"inoltrare la {what} a {', '.join(to)}")
             return
         customer = self.session.get(Customer, msg.customer_id)
         mc = self.cfg.messaging
         email = EmailMessage()
         email["From"] = formataddr((mc.from_name, mc.from_address))
         email["To"] = ", ".join(to)
-        email["Subject"] = f"[Contestazione] {customer.legal_name}: {msg.subject or ''}"[:300]
-        email["Message-ID"] = make_msgid(idstring=f"contestazione-{msg.id}",
+        email["Subject"] = f"[{what.capitalize()}] {customer.legal_name}: {msg.subject or ''}"[:300]
+        email["Message-ID"] = make_msgid(idstring=f"{what}-{msg.id}",
                                          domain=mc.from_address.rpartition("@")[2])  # fmt: skip
         email.set_content(
-            f"Il cliente {customer.legal_name} contesta una fornitura o una fattura.\n"
-            "Il sollecito è bloccato finché la contestazione non viene risolta.\n"
+            f"Il cliente {customer.legal_name} {intro}\n"
             f"Risposta ricevuta da {msg.from_address}, riportata senza modifiche:\n\n"
             f"{'-' * 60}\n{msg.body_text or ''}"
         )
         try:
             self.sender.send(email)
         except SendError as exc:
-            r.todo.append(f"inoltro della contestazione non riuscito ({exc}): inoltrarla a mano")
+            r.todo.append(f"inoltro della {what} non riuscito ({exc}): inoltrarla a mano")
             return
-        r.actions.append(f"contestazione inoltrata a {', '.join(to)}")
+        r.actions.append(f"{what} inoltrata a {', '.join(to)}")
 
     def _event(self, event_type, entity_type, entity_id, customer_id, reason, payload) -> None:
         self.session.add(

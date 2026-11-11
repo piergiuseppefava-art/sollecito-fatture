@@ -252,6 +252,21 @@ def test_dilazione_sospende_mentre_si_decide(session, cfg, tenant, customer, sen
     assert r.todo == ["decidere sulla richiesta di dilazione"]
 
 
+def test_dilazione_inoltrata_a_chi_decide(session, cfg, tenant, sent):
+    """Con `routing.extensions` la richiesta arriva anche a chi deve decidere."""
+    cfg = replace(
+        cfg, replies=replace(cfg.replies, forward_extensions_to=("direzione@lorvani.example",))
+    )
+    receive(session, cfg, sent, "Possiamo pagare in tre rate?")
+    forward = FakeSender()
+    [r] = classify(session, cfg, tenant, FakeClassifier(categoria="dilazione"), sender=forward)
+    assert "dilazione inoltrata a direzione@lorvani.example" in r.actions
+    [email] = forward.sent
+    assert email["To"] == "direzione@lorvani.example"
+    assert email["Subject"].startswith("[Dilazione]")
+    assert "Possiamo pagare in tre rate?" in email.get_content()
+
+
 def test_contatto_sbagliato_proposto_e_confermato(session, cfg, tenant, customer, sent):
     msg = receive(session, cfg, sent, "Scrivete a contabilita@rossi.example",
                   da="amm@rossi.example")  # fmt: skip

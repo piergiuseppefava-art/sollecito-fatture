@@ -9,6 +9,7 @@ uv run python -m app.importers.cli report --tenant lorvani [--csv percorso]
 """
 
 import argparse
+import fnmatch
 import sys
 from collections import Counter
 from datetime import datetime
@@ -31,6 +32,10 @@ from app.scheduling.apply import update_schedule
 
 ROOT = Path(__file__).resolve().parents[2]
 INVOICE_SUFFIXES = (".xml", ".p7m")
+# Nomi usati se la configurazione non ne indica altri.
+DEFAULT_CUSTOMERS = "anagrafica_clienti.csv"
+DEFAULT_SCHEDULE = "scadenzario_gestionale.csv"
+DEFAULT_STATEMENTS = "estratto_conto_*.csv"
 
 
 def invoice_files(paths: list[Path]) -> list[Path]:
@@ -69,19 +74,39 @@ def import_bank(session, cfg, tenant, path: Path, account: str | None = None) ->
     )
 
 
+def dataset_files(cfg: TenantConfig, folder: Path) -> dict[str, list[Path]]:
+    """I file di una cartella di dati, con i nomi e le fonti indicati in configurazione
+    (`imports.source`, `file` di ogni sorgente, `bank_statement_csv.accounts`)."""
+    customers = folder / ((cfg.customers_csv and cfg.customers_csv.file) or DEFAULT_CUSTOMERS)
+    invoices = []
+    if "fatturapa" in cfg.import_sources and (folder / cfg.invoice_folder).is_dir():
+        invoices.append(folder / cfg.invoice_folder)
+    if "invoices_csv" in cfg.import_sources:
+        schedule = folder / (cfg.invoices_csv.file or DEFAULT_SCHEDULE)
+        if schedule.exists():
+            invoices.append(schedule)
+    patterns = list(cfg.bank_file_accounts) or [DEFAULT_STATEMENTS]
+    statements = sorted(
+        p
+        for p in folder.iterdir()
+        if p.is_file() and any(fnmatch.fnmatch(p.name, pattern) for pattern in patterns)
+    )
+    return {
+        "anagrafica": [customers] if customers.exists() else [],
+        "fatture": invoices,
+        "estratti": statements,
+    }
+
+
 def import_dataset(session: Session, cfg: TenantConfig, tenant: Tenant, folder: Path):
     """Ordine: anagrafica, fatture XML, scadenzario del gestionale, estratti conto;
     poi scadenzario e riconciliazione."""
     results = []
-    customers = folder / "anagrafica_clienti.csv"
-    if customers.exists():
-        results.append(import_customers(session, cfg, tenant, customers))
-    targets = [folder / "fatture"]
-    schedule = folder / "scadenzario_gestionale.csv"
-    if schedule.exists():
-        targets.append(schedule)
-    results += import_invoices(session, cfg, tenant, targets)
-    for path in sorted(folder.glob("estratto_conto_*.csv")):
+    files = dataset_files(cfg, folder)
+    if files["anagrafica"]:
+        results.append(import_customers(session, cfg, tenant, files["anagrafica"][0]))
+    results += import_invoices(session, cfg, tenant, files["fatture"])
+    for path in files["estratti"]:
         results.append(import_bank(session, cfg, tenant, path))
     # Scadenze mancanti e note di credito, poi riconciliazione degli incassi
     # (entrambe idempotenti: rilanciate non cambiano nulla).

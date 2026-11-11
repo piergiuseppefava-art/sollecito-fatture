@@ -44,12 +44,18 @@ numbering:
 # --- Importazione -------------------------------------------------------------------
 # Per ogni sorgente: formato del file e nome della colonna per ogni campo.
 imports:
+  # Da dove arrivano le fatture: fatturapa (XML), invoices_csv (scadenzario del gestionale)
+  # o entrambi. Qui entrambi, per verificare che diano lo stesso risultato.
+  source: [fatturapa, invoices_csv]
+  frequency: daily               # ogni quanto arrivano i file (solo informativa)
   fatturapa:
+    folder: fatture              # cartella degli XML dentro la cartella dei dati
     # Scadenza XML considerata plausibile se tra la data fattura e N giorni dopo;
     # altrimenti la rata resta senza scadenza (la calcola lo scadenzario dai termini).
     due_date_max_days: 365
 
   customers_csv:
+    file: anagrafica_clienti.csv
     delimiter: ";"
     encoding: utf-8
     columns:
@@ -77,6 +83,7 @@ imports:
 
   # Scadenzario esportato dal gestionale: una riga per rata (una per nota di credito).
   invoices_csv:
+    file: scadenzario_gestionale.csv
     delimiter: ","
     encoding: latin-1
     date_format: "%Y-%m-%d"
@@ -180,6 +187,12 @@ reconciliation:
 
 # --- Solleciti: motore di escalation (Fase 6) ----------------------------------------
 dunning:
+  # per_level: l'approvazione la decide ogni livello (requires_approval);
+  # all: una persona approva tutto ciò che arriva al cliente.
+  approval_mode: per_level
+  # Clienti mai sollecitati in automatico, per codice gestionale, con il motivo.
+  # es. {C0012: "accordo commerciale in corso"}
+  excluded_customers: {}
   # Il primo livello scatta N giorni dopo la scadenza utile (primo giorno lavorativo).
   # 10 e non 7: nel dataset i bonifici dei clienti puntuali arrivano fino a 7 giorni dopo
   # (weekend, Pasquetta) e l'estratto conto si vede il giorno dopo.
@@ -284,4 +297,14 @@ replies:
   documents:
     template: invio_documenti
     requires_approval: true       # il primo mese ogni invio di documenti passa da una persona
-  forward_disputes_to: ["qualita@lorvani.example"]   # contestazioni: oltre al commerciale
+
+# --- Instradamento interno ---------------------------------------------------------------
+# Ruoli dell'azienda (nome ed email) e chi riceve che cosa. Le attività dei solleciti
+# (assign_to) devono indicare uno di questi ruoli. La copia di ogni risposta dei clienti
+# va a messaging.forward_replies_to.
+routing:
+  roles:
+    amministrazione: {name: "Ufficio amministrazione", email: "amministrazione@lorvani.example"}
+    qualita: {name: "Ufficio qualità", email: "qualita@lorvani.example"}
+  disputes: [qualita]            # contestazioni: oltre al commerciale del cliente
+  extensions: []                 # richieste di dilazione (vuoto: restano solo nella coda)
