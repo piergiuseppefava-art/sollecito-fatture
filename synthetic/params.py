@@ -28,6 +28,11 @@ CUSTOMER_CASES = ("senza_email_amministrativa",)
 HARD_CASES = PAYMENT_CASES + DOCUMENT_CASES + CUSTOMER_CASES
 
 
+# Dimensioni dello scenario: quello ridotto (--small) ha le sue.
+SIZE_KEYS = ("months", "n_customers", "n_foreign", "invoices_per_month", "annual_revenue",
+             "hard_case_min")  # fmt: skip
+
+
 @dataclass(frozen=True)
 class Params:
     tenant: str = "lorvani"
@@ -81,12 +86,17 @@ class Params:
         """Scenario dell'azienda: i valori predefiniti, corretti da `synthetic.scenario`
         (o `synthetic.small` per lo scenario ridotto) del suo file."""
         base = replace(cls.small() if small else cls(), tenant=slug)
-        section = (tenant.get("synthetic") or {}).get("small" if small else "scenario") or {}
+        synthetic = tenant.get("synthetic") or {}
+        scenario = synthetic.get("scenario") or {}
         allowed = {f.name for f in fields(cls)} - {"tenant"}
-        unknown = set(section) - allowed
+        unknown = (set(scenario) | set(synthetic.get("small") or {})) - allowed
         if unknown:
             raise ValueError(f"synthetic: chiavi non previste {', '.join(sorted(unknown))}")
-        values = dict(section)
+        values = dict(scenario)
+        if small:
+            # Dello scenario completo restano termini e quote, non le dimensioni.
+            values = {k: v for k, v in values.items() if k not in SIZE_KEYS}
+            values |= synthetic.get("small") or {}
         if "start" in values and not isinstance(values["start"], date):
             values["start"] = date.fromisoformat(str(values["start"]))
         if "annual_revenue" in values:

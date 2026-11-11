@@ -1,6 +1,7 @@
 """Misura della riconciliazione sul dataset sintetico, confrontata con il file di verità.
 
 uv run python -m synthetic.evaluate_reconciliation data/synthetic/seed-42 [--tenant lorvani]
+    [--importa --test-db]  (importa nel database di test e alla fine annulla tutto)
 
 Legge lo stato del database (dopo `app.reconciliation.cli esegui`) e la cartella verita/.
 Il codice dell'applicazione non legge mai la verità: lo fa solo questo script.
@@ -29,8 +30,8 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import TenantConfig, load_tenant_config
-from app.db import get_session
+from app.config import TenantConfig, load_tenant_config, sync_tenant
+from app.db import get_engine
 from app.models import (
     Allocation,
     BankTransaction,
@@ -292,13 +293,24 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("folder", type=Path)
     parser.add_argument("--tenant", default="lorvani")
     parser.add_argument("--differenze", action="store_true", help="elenca i residui diversi")
+    parser.add_argument("--importa", action="store_true", help="importa prima il dataset")
+    parser.add_argument("--test-db", action="store_true", help="usa TEST_DATABASE_URL")
     args = parser.parse_args(argv)
     cfg = load_tenant_config(args.tenant)
-    session = get_session()
+    connection = get_engine(test=args.test_db).connect()
+    outer = connection.begin()
+    # Con --importa tutto avviene in una transazione che alla fine si annulla.
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
     try:
-        tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
-        if tenant is None:
-            sys.exit(f"Azienda {cfg.slug} non presente")
+        if args.importa:
+            from app.importers.cli import import_dataset
+
+            tenant = sync_tenant(session, cfg)
+            import_dataset(session, cfg, tenant, args.folder)
+        else:
+            tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
+            if tenant is None:
+                sys.exit(f"Azienda {cfg.slug} non presente: usare --importa")
         ev = evaluate(session, cfg, tenant, args.folder)
         print_evaluation(ev)
         if args.differenze:
@@ -307,6 +319,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1 if ev.auto_wrong else 0)
     finally:
         session.close()
+        outer.rollback()
+        connection.close()
 
 
 if __name__ == "__main__":
