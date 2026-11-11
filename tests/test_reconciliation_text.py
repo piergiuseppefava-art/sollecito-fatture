@@ -166,6 +166,27 @@ def test_rate_uguali_della_stessa_fattura_sono_equivalenti():
     assert pick_unique([(b,), (a,)]) == (a,)  # la più vecchia (art. 1193 c.c.)
 
 
+def test_resto_dell_arrotondamento_non_crea_ambiguita():
+    """Due fatture in tre rate (333,33 / 333,33 / 333,34 e 100,00 / 100,00 / 99,99): 433,33 è
+    la rata 1 dell'una più la rata 1 dell'altra, ma anche 333,34 + 99,99. Stesse fatture,
+    una rata ciascuna, un centesimo di differenza: vale la più vecchia."""
+    a = [item(n, 10, amount, date(2026, n, 28), n)
+         for n, amount in ((1, "333.33"), (2, "333.33"), (3, "333.34"))]  # fmt: skip
+    b = [item(10 + n, 11, amount, date(2026, n, 28), n)
+         for n, amount in ((1, "100.00"), (2, "100.00"), (3, "99.99"))]  # fmt: skip
+    combos = subsets_with_sum(a + b, D("433.33"))
+    assert len(combos) == 5  # 2 x 2 con le rate 1 e 2, più le due rate 3
+    assert pick_unique(combos) is None  # senza fatture citate resta un'ambiguità
+    chosen = pick_unique(combos, tolerate_rounding=True)
+    assert {i.installment_id for i in chosen} == {1, 11}
+    # Una rata in più o una differenza vera non sono resto dell'arrotondamento.
+    c = item(21, 12, "433.33", date(2026, 1, 28))
+    assert pick_unique([*combos, (c,)], tolerate_rounding=True) is None
+    far = item(4, 10, "333.83", date(2026, 4, 28), 4)
+    near = item(14, 11, "99.50", date(2026, 4, 28), 4)
+    assert pick_unique([(a[0], b[0]), (far, near)], tolerate_rounding=True) is None
+
+
 def test_rate_uguali_di_fatture_diverse_sono_ambigue():
     a = item(1, 10, "500.00", date(2026, 3, 31))
     b = item(2, 11, "500.00", date(2026, 3, 31))

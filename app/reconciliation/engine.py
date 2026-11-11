@@ -57,12 +57,14 @@ from app.reconciliation.combos import (
     Combination,
     OpenItem,
     allocate_in_order,
+    incomplete,
     oldest_first,
     per_invoice_prefixes,
     pick_unique,
     signature,
     structured_combinations,
     subsets_with_sum,
+    unique_subset,
 )
 from app.reconciliation.customers import CustomerIndex, Identification
 from app.reconciliation.text import (
@@ -441,8 +443,11 @@ class Reconciler:
             combos = subsets_with_sum(items, amount)
         else:  # molte rate: ogni fattura con le sue rate più vecchie
             combos = per_invoice_prefixes(items, amount)
+        partial = incomplete(combos)  # elenco incompleto: niente conferma
         combos = [c for c in combos if {i.invoice_id for i in c} == invoice_ids]
-        combo = pick_unique(combos)
+        # Fatture citate e importo esatto: due combinazioni che differiscono solo per il
+        # centesimo di resto delle rate non sono un'ambiguità (si paga la più vecchia).
+        combo = None if partial else pick_unique(combos, tolerate_rounding=True)
         if combo is not None:
             return Decision(
                 category,
@@ -503,6 +508,8 @@ class Reconciler:
             ]
             if 0 < len(in_month) <= self.rc.max_combination_items:
                 found["mese"] = subsets_with_sum(in_month, amount)
+                if incomplete(found["mese"]):
+                    return None, None, "troppe combinazioni di rate con lo stesso importo"
         tagged = [(kind, c) for kind, combos in found.items() for c in combos]
         combo = pick_unique(c for _, c in tagged)
         if combo is None:
@@ -576,14 +583,10 @@ class Reconciler:
                         n == parts[0] and (y is None or y == parts[1]) for n, y in variants
                     ):
                         hits.append((cid, inv_items))
-            exact = [
-                (c, its)
-                for c, its in hits
-                if pick_unique(subsets_with_sum(its, amount)) is not None
-            ]
+            exact = [(c, its) for c, its in hits if unique_subset(its, amount) is not None]
             if len(exact) == 1:
                 cid, its = exact[0]
-                combo = pick_unique(subsets_with_sum(its, amount))
+                combo = unique_subset(its, amount)
                 return proposal(
                     "numero_variante",
                     "numero fattura scritto in un altro formato",

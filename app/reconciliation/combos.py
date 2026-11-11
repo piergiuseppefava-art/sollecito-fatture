@@ -5,6 +5,12 @@ equivalenti (e non creano ambiguità) quando differiscono solo per rate dello st
 importo della stessa fattura: allora si sceglie la più vecchia, come prevede l'art. 1193
 c.c. (in mancanza di dichiarazione il pagamento va al debito scaduto, poi al più antico).
 
+Resto dell'arrotondamento (solo dove chi chiama lo chiede, cioè con le fatture citate nella
+causale): 1.000,00 in tre rate fa 333,33 + 333,33 + 333,34. Con più fatture a rate lo stesso
+importo si ottiene allora in due modi che differiscono solo per quei centesimi (la rata 2 di
+una fattura e la 3 di un'altra, oppure il contrario): sono le stesse fatture, con lo stesso
+numero di rate ciascuna, e non un'ambiguità vera. Anche qui vale la più vecchia.
+
 Perché non si cerca qualunque sottoinsieme delle rate di un cliente: con 30 rate aperte i
 sottoinsiemi sono un miliardo, e un importo qualsiasi (per esempio un acconto) coincide al
 centesimo con la somma di qualche sottoinsieme sbagliato con buona probabilità. Per un
@@ -19,6 +25,14 @@ from datetime import date
 from decimal import Decimal
 
 ZERO = Decimal("0.00")
+# Differenza massima, per fattura, tra due combinazioni che si distinguono solo per il resto
+# dell'arrotondamento delle rate.
+ROUNDING_REMAINDER = Decimal("0.05")
+# Combinazioni cercate al massimo. Se si arriva al limite l'elenco è incompleto: non si può
+# dire né che la combinazione sia unica né quale sia la più vecchia, quindi niente conferma
+# (vedi `incomplete`). Con rate di pari importo le combinazioni equivalenti si moltiplicano
+# (sette fatture in tre rate: oltre cento), per questo il limite è alto.
+COMBO_LIMIT = 2000
 
 
 @dataclass(frozen=True)
@@ -57,21 +71,60 @@ def signature(combo: Combination) -> tuple:
     return tuple(sorted((i.invoice_id, i.residual) for i in combo))
 
 
-def pick_unique(combos: Iterable[Combination]) -> Combination | None:
-    """La combinazione, se tutte quelle trovate sono equivalenti; altrimenti None."""
+def _per_invoice(combo: Combination) -> dict[int, tuple[int, Decimal]]:
+    """Per ogni fattura: quante rate e per quale importo."""
+    out: dict[int, tuple[int, Decimal]] = {}
+    for i in combo:
+        n, total = out.get(i.invoice_id, (0, ZERO))
+        out[i.invoice_id] = (n + 1, total + i.residual)
+    return out
+
+
+def same_up_to_rounding(a: Combination, b: Combination) -> bool:
+    """Stesse fatture, stesso numero di rate per fattura, importi per fattura uguali a meno
+    del resto dell'arrotondamento."""
+    pa, pb = _per_invoice(a), _per_invoice(b)
+    return pa.keys() == pb.keys() and all(
+        pa[k][0] == pb[k][0] and abs(pa[k][1] - pb[k][1]) <= ROUNDING_REMAINDER for k in pa
+    )
+
+
+def pick_unique(
+    combos: Iterable[Combination], *, tolerate_rounding: bool = False
+) -> Combination | None:
+    """La combinazione, se tutte quelle trovate sono equivalenti; altrimenti None.
+
+    Con `tolerate_rounding` sono equivalenti anche le combinazioni che differiscono solo per
+    il resto dell'arrotondamento delle rate (vedi sopra).
+    """
     distinct: dict[frozenset, Combination] = {}
     for combo in combos:
         distinct.setdefault(frozenset(i.installment_id for i in combo), combo)
     if not distinct:
         return None
-    signatures = {signature(c) for c in distinct.values()}
-    if len(signatures) > 1:
-        return None
+    found = list(distinct.values())
+    if len({signature(c) for c in found}) > 1:
+        if not tolerate_rounding or not all(same_up_to_rounding(found[0], c) for c in found):
+            return None
     best = min(distinct.values(), key=lambda c: sorted(i.age_key for i in c))
     return tuple(oldest_first(best))
 
 
-def subsets_with_sum(items: list[OpenItem], amount: Decimal, limit: int = 20) -> list[Combination]:
+def incomplete(combos: list[Combination]) -> bool:
+    """La ricerca si è fermata al limite: potrebbero esserci altre combinazioni."""
+    return len(combos) >= COMBO_LIMIT
+
+
+def unique_subset(items: list[OpenItem], amount: Decimal) -> Combination | None:
+    """L'unico sottoinsieme con somma esatta (a meno di rate equivalenti), se la ricerca è
+    completa."""
+    combos = subsets_with_sum(items, amount)
+    return None if incomplete(combos) else pick_unique(combos)
+
+
+def subsets_with_sum(
+    items: list[OpenItem], amount: Decimal, limit: int = COMBO_LIMIT
+) -> list[Combination]:
     """Tutti i sottoinsiemi (non vuoti) con somma esatta, fino a `limit` risultati.
 
     Ricerca in profondità con potatura; usarla solo su pochi elementi.
@@ -146,7 +199,7 @@ def allocate_in_order(items: list[OpenItem], amount: Decimal) -> list[tuple[Open
 
 
 def per_invoice_prefixes(
-    items: list[OpenItem], amount: Decimal, limit: int = 20
+    items: list[OpenItem], amount: Decimal, limit: int = COMBO_LIMIT
 ) -> list[Combination]:
     """Combinazioni in cui ogni fattura contribuisce con le sue rate più vecchie, in ordine.
 
