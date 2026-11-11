@@ -1,0 +1,267 @@
+# Seconda azienda di fantasia (Fase 11): serve a provare che un'azienda diversa da Lorvani si
+# configura scrivendo solo questo file (e, se vuole testi suoi, valbruna/templates/).
+# Rispetto a Lorvani cambiano: gestionale (niente XML, solo lo scadenzario in CSV con altre
+# colonne), banca (un solo conto, importo in una colonna con il segno, altre parole), numerazione,
+# termini (mesi commerciali, agosto e dicembre esclusi), scala dei solleciti (tre passi, il
+# primo senza approvazione), tono dei testi, instradamento, un cliente escluso.
+# Dati identificativi inventati: P.IVA e IBAN hanno solo il formato e le cifre di controllo validi.
+
+company:
+  legal_name: "Tessitura Valbruna S.p.A."
+  country: IT
+  vat_number: "49892770212"
+  tax_code: "49892770212"
+  fiscal_regime: RF01
+  address:
+    street: "Via dei Lanifici"
+    number: "42"
+    postal_code: "13836"
+    city: "Cossato"
+    province: BI
+    country: IT
+  phone: "015 5550142"
+  email: "crediti@valbruna.example"
+
+# Un solo conto: riceve i bonifici e gli accrediti delle RiBa.
+bank_accounts:
+  - key: principale
+    bank_name: "Banca Tessile Prealpina"
+    iban: "IT09S0399822300000412685144"
+    riba: true
+
+numbering:
+  invoice: "FV{n}/{year}"
+  credit_note: "NA{n}/{year}"
+
+# --- Importazione -------------------------------------------------------------------
+imports:
+  source: invoices_csv             # il gestionale esporta lo scadenzario: niente XML
+  frequency: weekly
+
+  customers_csv:
+    file: Clienti.csv
+    delimiter: ","
+    encoding: cp1252
+    columns:
+      erp_code: CODICE
+      legal_name: RAGSOC
+      vat_country: NAZIONE
+      vat_number: PIVA
+      tax_code: CODFISC
+      street: INDIRIZZO
+      postal_code: CAP
+      city: LOCALITA
+      province: PROV
+      country: NAZIONE
+      erp_payment_code: CONDPAG
+      recipient_code: SDI
+      pec: PEC
+    contacts:
+      - role: administration
+        primary: true
+        name: CONTATTO_AMM
+        email: EMAIL_AMM
+        phone: TEL_AMM
+      - role: sales
+        email: EMAIL_AGENTE
+
+  invoices_csv:
+    file: Partite.csv
+    delimiter: ";"
+    encoding: cp1252
+    date_format: "%d/%m/%Y"
+    decimal_separator: ","
+    thousands_separator: "."
+    columns:
+      document_type: TIPO
+      number: NUMERO
+      issue_date: DATA
+      customer_erp_code: CLIENTE
+      customer_vat_country: NAZIONE
+      customer_vat_number: PIVA
+      customer_name: RAGSOC
+      total: TOTALE
+      installment_seq: RATA
+      due_date: SCADENZA
+      installment_amount: IMPORTO
+      payment_method: PAGAMENTO
+      related_number: RIF_NUMERO
+      related_date: RIF_DATA
+    document_types: {FAT: TD01, NAC: TD04}
+    payment_methods: {BON: MP05, RIBA: MP12}
+
+  bank_statement_csv:
+    delimiter: ","
+    encoding: utf-8
+    date_format: "%d-%m-%Y"
+    decimal_separator: "."
+    thousands_separator: ""
+    columns:
+      booking_date: Data
+      value_date: Valuta
+      amount: Importo                # una colonna sola: negativo = addebito
+      operation: Tipo movimento
+      description: Descrizione
+      payer_name: Controparte
+      payer_iban: IBAN
+      bank_reference: ID movimento
+    accounts:
+      "Movimenti_CC*.csv": principale
+
+# Codici numerici del gestionale -> termini e modalità.
+payment_terms:
+  "101": {terms: 30DF, method: MP05, description: "BONIFICO 30 GG DATA FATTURA"}
+  "102": {terms: 60DF, method: MP05, description: "BONIFICO 60 GG DATA FATTURA"}
+  "103": {terms: 60FM, method: MP05, description: "BONIFICO 60 GG FINE MESE"}
+  "104": {terms: 30-60-90FM, method: MP05, description: "BONIFICO 30/60/90 GG FINE MESE"}
+  "201": {terms: 30DF, method: MP12, description: "RI.BA. 30 GG DATA FATTURA"}
+  "202": {terms: 60DF, method: MP12, description: "RI.BA. 60 GG DATA FATTURA"}
+  "203": {terms: 60FM, method: MP12, description: "RI.BA. 60 GG FINE MESE"}
+  "204": {terms: 30-60-90FM, method: MP12, description: "RI.BA. 30/60/90 GG FINE MESE"}
+
+payment_terms_overrides: {}
+
+# --- Scadenzario ----------------------------------------------------------------------
+scheduling:
+  end_of_month: add_months_then_eom   # 60FM = fine del secondo mese dopo quello della fattura
+  holidays_subdivision: null
+  aging_buckets: [30, 60, 90, 120]
+  default_terms: 30DF
+  excluded_months: [8, 12]            # agosto e dicembre: la scadenza slitta...
+  excluded_shift_day: 10              # ... al 10 del mese successivo
+
+# --- Riconciliazione incassi ----------------------------------------------------------
+reconciliation:
+  operation_categories:
+    - {match: "RI.BA. INSOLUTA", category: riba_return}
+    - {match: "INCASSO RI.BA.", category: riba_credit}
+    - {match: "SPESE", category: bank_fee}
+    - {match: "INTERESSI A CREDITO", category: other_income}
+  riba_effect_pattern: 'RIBA (?P<effect>\d+) SC\.(?P<due>\d{2}/\d{2}/\d{4})'
+  amount_tolerance: "15.00"
+  name_similarity: 92
+  truncated_name_min_length: 20
+  max_combination_items: 16
+  refund_max_days: 90
+  llm:
+    enabled: false
+    model: claude-opus-5-5
+    effort: low
+    max_calls: 50
+    max_candidates: 40
+
+# --- Solleciti ------------------------------------------------------------------------
+dunning:
+  approval_mode: per_level
+  # Mai solleciti automatici a questi clienti (codice del gestionale: motivo).
+  excluded_customers:
+    C0005: "cliente seguito direttamente dalla direzione"
+  escalation:
+    - level: promemoria
+      days_from_due: 8               # con 7 il promemoria incrocia i pagamenti dopo un ponte (misurato)
+      channel: email
+      template: cortese
+      requires_approval: false       # il primo passo parte da solo
+    - level: sollecito
+      days_after_previous: 14
+      channel: email
+      template: fermo
+      requires_approval: true
+    - level: telefonata
+      days_after_previous: 10
+      action: create_task
+      assign_to: crediti
+  reminder:
+    enabled: false                   # nessun preavviso prima della scadenza
+  min_amount_eur: "100.00"
+  min_installment_residual_eur: "20.00"
+  send_days: [mon, tue, wed, thu, fri]
+  quiet_periods: ["08-01/08-31", "12-20/01-07"]
+  skip_holidays: true
+  bank_data_lag_days: 1
+  partial_payment: advance           # dopo un acconto si passa comunque al livello successivo
+  discard_retry_days: 5
+  thank_you:
+    enabled: false
+  promise_confirmation:
+    enabled: true
+    template: conferma_promessa
+    requires_approval: false
+
+# --- Testi dei messaggi ---------------------------------------------------------------
+# Voci sostituite in config/tenants/valbruna/templates/it.yaml (tono più diretto).
+messaging:
+  from_name: "Ufficio crediti"
+  from_address: "crediti@valbruna.example"
+  reply_to: "{ref}@solleciti.valbruna.example"
+  phone: "015 5550142"
+  payment_account: principale
+  languages_by_country: {IT: it}
+  foreign_language: en
+  customer_languages: {}
+  cc_sales_levels: [promemoria, sollecito]     # l'agente in copia fin dal primo passo
+  occasional_from: 1
+  frequent_from: 3
+  opening_max_chars: 400
+  opening_llm:
+    enabled: false
+    model: claude-opus-5-5
+    effort: low
+    max_calls: 100
+  late_interest: false
+  invoice_archive: []                          # senza XML le copie in PDF usano i dati importati
+  forward_replies_to: "crediti@valbruna.example"
+  send_max_delay_days: 2
+
+# --- Risposte dei clienti -------------------------------------------------------------
+replies:
+  enabled: true
+  model: claude-sonnet-5-5
+  effort: low
+  max_calls: 100
+  threshold: "0.85"
+  threshold_external: "0.90"
+  max_promise_days: 45
+  paid_claim_days: 4
+  undated_promise_days: 5
+  extension_days: 7
+  paid_claims_max: 1
+  repeat_window_days: 90
+  documents:
+    template: invio_documenti
+    requires_approval: true
+
+# --- Instradamento interno ------------------------------------------------------------
+routing:
+  roles:
+    crediti: {name: "Ufficio crediti", email: "crediti@valbruna.example"}
+    direzione: {name: "Direzione amministrativa", email: "direzione@valbruna.example"}
+    vendite: {name: "Direzione vendite", email: "vendite@valbruna.example"}
+  disputes: [vendite]              # contestazioni: oltre all'agente del cliente
+  extensions: [direzione]          # le richieste di dilazione le decide la direzione
+
+# --- Dati finti (solo per synthetic.generate) -------------------------------------------
+synthetic:
+  scenario:
+    n_customers: 28
+    n_foreign: 3
+    invoices_per_month: [70, 110]
+    annual_revenue: "7500000"
+    terms_mix: {30DF: 0.25, 60DF: 0.20, 60FM: 0.35, 30-60-90FM: 0.20}
+    riba_share: 0.25
+    foreign_terms: 60DF
+  # Come questa banca descrive le operazioni (vedi reconciliation.operation_categories).
+  bank:
+    transfer_in: "ACCREDITO BONIFICO"
+    transfer_in_foreign: "ACCREDITO BONIFICO ESTERO"
+    transfer_out: "DISPOSIZIONE BONIFICO"
+    riba_credit: "INCASSO RI.BA."
+    riba_return: "RI.BA. INSOLUTA"
+    riba_return_fee: "SPESE SU INSOLUTO"
+    riba_fees: "SPESE INCASSO EFFETTI"
+    closing_fees: "SPESE E COMPETENZE"
+    interest: "INTERESSI A CREDITO"
+    payroll: "EMOLUMENTI"
+    taxes: "DELEGA F24"
+    direct_debit: "ADDEBITO SDD"
+    riba_effect: "RIBA {effect:07d} SC.{due}"

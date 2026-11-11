@@ -1,0 +1,28 @@
+# Voci dei modelli italiani sostituite per Tessitura Valbruna: tono più diretto e asciutto.
+# Tutto il resto viene da config/templates/it.yaml. Importi, date, fatture e IBAN li mette
+# sempre il codice attraverso i segnaposti.
+
+common:
+  greeting: "Buongiorno,"
+  closing: >-
+    Se avete già pagato, rispondete a questa email indicando la data del bonifico e
+    aggiorniamo la posizione. Per qualunque chiarimento sulle fatture siamo a disposizione.
+  signature: |
+    Grazie e buon lavoro
+
+    $from_name — $company
+    Tel. $phone
+
+templates:
+  cortese:
+    subject: "Fatture scadute — $customer"
+    opening:
+      buon_pagatore: "Vi segnaliamo che quanto indicato qui sotto risulta scaduto e non ancora pagato."
+      ritardi_occasionali: "Quanto indicato qui sotto risulta scaduto e non ancora pagato: vi chiediamo di provvedere in settimana."
+      ritardi_frequenti: "Quanto indicato qui sotto risulta scaduto e non ancora pagato: vi chiediamo di provvedere subito e di confermarci la data del bonifico."
+  fermo:
+    subject: "Sollecito di pagamento — $customer"
+    opening:
+      buon_pagatore: "Non abbiamo ricevuto il pagamento di quanto indicato qui sotto, già segnalato."
+      ritardi_occasionali: "Non abbiamo ricevuto il pagamento di quanto indicato qui sotto, già segnalato: è necessario il saldo immediato."
+      ritardi_frequenti: "Non abbiamo ricevuto il pagamento di quanto indicato qui sotto, già segnalato. È necessario il saldo immediato: in mancanza saremo costretti a sospendere le nuove forniture."
