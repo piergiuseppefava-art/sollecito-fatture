@@ -1,8 +1,11 @@
 """Generatore del dataset sintetico.
 
     uv run python -m synthetic.generate --seed 42 --out data/synthetic/seed-42 [--small] [--force]
+    uv run python -m synthetic.generate --tenant valbruna   (in data/synthetic/valbruna-seed-42)
 
 Stesso seed e stessi parametri => file identici byte per byte (vedi manifest.json).
+Azienda, formati dei file e scenario vengono dal file dell'azienda (config/tenants/<slug>.yaml:
+`imports`, `payment_terms`, `scheduling`, `numbering` e la sezione `synthetic`).
 """
 
 import argparse
@@ -17,13 +20,15 @@ from random import Random
 import yaml
 
 from synthetic import customers as customers_mod
-from synthetic import hard_cases, invoices, noise
+from synthetic import formats, hard_cases, invoices, noise
 from synthetic.params import HARD_CASES, Params
 from synthetic.payments import Ledger, PaymentSimulator
 from synthetic.writers import csv_files, fatturapa_xml, truth
 
 ROOT = Path(__file__).resolve().parent.parent
-GENERATOR_VERSION = "2"  # 2: aggiunto scadenzario_gestionale.csv
+# 2: aggiunto scadenzario_gestionale.csv. I formati letti dal file dell'azienda (Fase 11) non
+# cambiano i file di lorvani, quindi la versione resta la stessa.
+GENERATOR_VERSION = "2"
 MANIFEST = "manifest.json"
 
 
@@ -75,12 +80,18 @@ def _assign_refs(led: Ledger) -> None:
 
 def _write(out_dir, tenant, params, customers, docs, all_docs, led) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    fatturapa_xml.write_all(out_dir / "fatture", tenant, all_docs)
+    sources = formats.sources(tenant)
+    if "fatturapa" in sources:
+        fatturapa_xml.write_all(out_dir / formats.invoice_folder(tenant), tenant, all_docs)
+    bank = formats.csv_spec(tenant, "bank_statement_csv", "")
     for key in led.accounts:
         txs = [tx for tx in led.txs if tx.account == key]
-        csv_files.write_bank_statement(out_dir / f"estratto_conto_{key}.csv", txs)
-    csv_files.write_customers(out_dir / "anagrafica_clienti.csv", customers)
-    csv_files.write_erp_schedule(out_dir / "scadenzario_gestionale.csv", tenant, all_docs)
+        csv_files.write_bank_statement(out_dir / formats.statement_file(tenant, key), bank, txs)
+    registry = formats.csv_spec(tenant, "customers_csv")
+    csv_files.write_customers(out_dir / registry.file, registry, customers)
+    schedule = formats.csv_spec(tenant, "invoices_csv")
+    if schedule and "invoices_csv" in sources:
+        csv_files.write_erp_schedule(out_dir / schedule.file, schedule, tenant, all_docs)
     truth.write_truth(out_dir / "verita", led, customers, docs, params.reference_date)
 
 
@@ -123,12 +134,14 @@ def _prepare_out_dir(out_dir: Path, force: bool) -> None:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Genera il dataset sintetico")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--tenant", default="lorvani", help="azienda finta (file in config)")
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--small", action="store_true", help="scenario ridotto (test)")
     parser.add_argument("--force", action="store_true", help="rigenera una cartella esistente")
     args = parser.parse_args(argv)
-    params = Params.small() if args.small else Params()
-    out_dir = args.out or ROOT / "data" / "synthetic" / f"seed-{args.seed}"
+    params = Params.for_tenant(args.tenant, load_tenant(args.tenant), small=args.small)
+    name = f"seed-{args.seed}" if args.tenant == "lorvani" else f"{args.tenant}-seed-{args.seed}"
+    out_dir = args.out or ROOT / "data" / "synthetic" / name
     _prepare_out_dir(out_dir, args.force)
     manifest = generate(args.seed, params, out_dir)
     print(f"Dataset in {out_dir}")

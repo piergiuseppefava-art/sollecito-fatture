@@ -60,6 +60,7 @@ class Customer:
     remittance_style: str  # come scrive la causale dei bonifici
     pays_cumulatively: bool  # paga in un unico bonifico le rate con la stessa scadenza
     third_party: ThirdPartyPayer | None = None
+    rule: object | None = None  # synthetic.terms.Rule: termini con le regole dell'azienda
     avg_invoice: Decimal = Decimal("0")
     selection_weight: float = 0.0
     tags: list[str] = field(default_factory=list)
@@ -109,6 +110,7 @@ class Document:
     reason: str | None = None  # causale del documento
     ddt: tuple[str, date] | None = None
     number: str = ""
+    seq: int = 0  # progressivo annuale da cui nasce il numero
     transmission_id: str = ""  # ProgressivoInvio (anche nel nome del file)
     with_payment_data: bool = True
     tags: list[str] = field(default_factory=list)

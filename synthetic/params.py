@@ -1,6 +1,6 @@
 """Parametri dello scenario sintetico. Il seed si passa a parte."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -47,6 +47,7 @@ class Params:
     terms_mix: dict[str, float] = field(
         default_factory=lambda: {"30DF": 0.20, "60FM": 0.35, "90FM": 0.30, "60-120FM": 0.15}
     )
+    foreign_terms: str = "30DF"  # i clienti esteri pagano a bonifico con questi termini
     riba_share: float = 0.35
     invoices_per_month: tuple[int, int] = (150, 250)
     annual_revenue: Decimal = Decimal("15000000")  # imponibile annuo indicativo
@@ -74,3 +75,25 @@ class Params:
             annual_revenue=Decimal("3000000"),
             hard_case_min=1,
         )
+
+    @classmethod
+    def for_tenant(cls, slug: str, tenant: dict, small: bool = False) -> "Params":
+        """Scenario dell'azienda: i valori predefiniti, corretti da `synthetic.scenario`
+        (o `synthetic.small` per lo scenario ridotto) del suo file."""
+        base = replace(cls.small() if small else cls(), tenant=slug)
+        section = (tenant.get("synthetic") or {}).get("small" if small else "scenario") or {}
+        allowed = {f.name for f in fields(cls)} - {"tenant"}
+        unknown = set(section) - allowed
+        if unknown:
+            raise ValueError(f"synthetic: chiavi non previste {', '.join(sorted(unknown))}")
+        values = dict(section)
+        if "start" in values and not isinstance(values["start"], date):
+            values["start"] = date.fromisoformat(str(values["start"]))
+        if "annual_revenue" in values:
+            values["annual_revenue"] = Decimal(str(values["annual_revenue"]))
+        if "invoices_per_month" in values:
+            values["invoices_per_month"] = tuple(int(x) for x in values["invoices_per_month"])
+        for key in ("profile_shares", "terms_mix"):
+            if key in values:
+                values[key] = {str(k): float(v) for k, v in values[key].items()}
+        return replace(base, **values)

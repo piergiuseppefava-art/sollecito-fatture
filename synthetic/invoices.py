@@ -64,7 +64,9 @@ def _invoice(rng: Random, customer: Customer, issue: date) -> Document:
     total = taxable + vat
     installments = [
         Installment(seq=i + 1, due_date=d, amount=a)
-        for i, (d, a) in enumerate(schedule(parse_terms(customer.terms), issue, total))
+        for i, (d, a) in enumerate(
+            schedule(customer.rule or parse_terms(customer.terms), issue, total)
+        )
     ]
     has_material = any(ln.unit == "KG" for ln in lines)
     ddt = ("", issue - timedelta(days=rng.randint(0, 6))) if has_material else None
@@ -192,7 +194,8 @@ def assign_numbers(documents: list[Document], tenant: dict, params: Params) -> N
         key = (doc.doc_type, year)
         counters[key] = counters.get(key, start_at(doc.doc_type, year)) + 1
         pattern = fmt["credit_note"] if doc.is_credit_note else fmt["invoice"]
-        doc.number = pattern.format(n=counters[key], year=year)
+        doc.seq = counters[key]
+        doc.number = pattern.format(n=doc.seq, year=year)
         progressive += 1
         doc.transmission_id = _base36(progressive).rjust(5, "0")
 

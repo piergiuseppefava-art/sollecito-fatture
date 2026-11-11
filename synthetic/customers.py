@@ -3,9 +3,10 @@
 import unicodedata
 from random import Random
 
-from synthetic import ids, names
+from synthetic import formats, ids, names
 from synthetic.model import Address, Contact, Customer, ThirdPartyPayer
 from synthetic.params import PROFILES, Params
+from synthetic.terms import make_rule, parse_terms
 
 REMITTANCE_STYLES = {"completa": 0.35, "breve": 0.30, "gestionale": 0.25, "scarna": 0.10}
 
@@ -85,6 +86,7 @@ def build_customers(rng: Random, params: Params, tenant: dict) -> list[Customer]
     terms_list = [t for t in params.terms_mix for _ in range(terms_counts[t])]
     rng.shuffle(terms_list)
 
+    short_terms = {t for t in params.terms_mix if parse_terms(t).days[-1] <= 60}
     # RiBa: almeno un cliente problematico (per gli insoluti) e uno non problematico.
     n_riba = max(2, round(n_it * params.riba_share))
     italian_idx = list(range(n_it))
@@ -94,7 +96,7 @@ def build_customers(rng: Random, params: Params, tenant: dict) -> list[Customer]
     for group in (problematic, others):
         # Termini brevi, così i casi RiBa (insoluti) cadono dentro il periodo anche
         # negli scenari ridotti.
-        short = [i for i in group if terms_list[i] in ("30DF", "60FM")]
+        short = [i for i in group if terms_list[i] in short_terms]
         if short or group:
             riba.add(rng.choice(short or group))
     rest = [i for i in italian_idx if i not in riba]
@@ -121,7 +123,7 @@ def build_customers(rng: Random, params: Params, tenant: dict) -> list[Customer]
             address = Address(spec["street"], str(rng.randrange(1, 120)), cap, city, None, country)
             vat = ids.random_vat_de(rng) if country == "DE" else ids.random_vat_fr(rng)
             tax_code = None
-            terms, method = "30DF", "MP05"
+            terms, method = params.foreign_terms, "MP05"
             bank, abi, cab = ("Regionalbank" if country == "DE" else "Banque Régionale"), "", ""
             iban = ids.random_iban_de(rng) if country == "DE" else ids.random_iban_fr(rng)
             recipient, pec = "XXXXXXX", None
@@ -162,8 +164,10 @@ def build_customers(rng: Random, params: Params, tenant: dict) -> list[Customer]
         ]
 
         terms_desc = _terms_description(terms)
-        erp_code = ("RB" if method == "MP12" else "BB") + terms.replace("-", "")
-        erp_desc = ("Ri.Ba. " if method == "MP12" else "Bonifico bancario ") + terms_desc
+        erp_code, custom_desc = formats.payment_code(tenant, terms, method)
+        erp_desc = custom_desc or (
+            ("Ri.Ba. " if method == "MP12" else "Bonifico bancario ") + terms_desc
+        )
 
         customers.append(
             Customer(
@@ -192,6 +196,7 @@ def build_customers(rng: Random, params: Params, tenant: dict) -> list[Customer]
                     list(REMITTANCE_STYLES), list(REMITTANCE_STYLES.values())
                 )[0],
                 pays_cumulatively=profile != "problematico" and rng.random() < 0.5,
+                rule=make_rule(tenant, terms, erp_code),
             )
         )
     return customers

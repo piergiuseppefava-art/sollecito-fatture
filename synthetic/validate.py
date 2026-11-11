@@ -4,18 +4,21 @@
 
 Controlla: XSD FatturaPA, coerenza aritmetica dei documenti, cifre di controllo di P.IVA e
 IBAN, coerenza del file di verità con estratti conto e fatture, copertura dei casi difficili.
+I CSV si leggono con i formati dichiarati dall'azienda del dataset (manifest: params.tenant).
 """
 
 import csv
 import json
 import sys
 from collections import defaultdict
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
 from lxml import etree
 
 from app.importers.fatturapa_schema import validation_errors
+from synthetic import formats
 from synthetic.ids import is_valid_iban, is_valid_vat
 from synthetic.params import HARD_CASES
 from synthetic.util import q2
@@ -28,13 +31,19 @@ def _d(text: str) -> Decimal:
     return Decimal(text)
 
 
-def _it_amount(text: str) -> Decimal:
-    return Decimal(text.replace(".", "").replace(",", ".")) if text else Decimal(0)
-
-
-def _read_csv(path: Path, delimiter: str = ",") -> list[dict[str, str]]:
-    with path.open(encoding="utf-8", newline="") as f:
+def _read_csv(path: Path, delimiter: str = ",", encoding: str = "utf-8") -> list[dict[str, str]]:
+    with path.open(encoding=encoding, newline="") as f:
         return list(csv.DictReader(f, delimiter=delimiter))
+
+
+def _read_spec(path: Path, spec: formats.CsvSpec) -> list[dict[str, str]]:
+    """Righe del CSV con i nomi logici dei campi al posto delle colonne dell'azienda."""
+    rows = _read_csv(path, spec.delimiter, spec.encoding)
+    return [{k: row.get(col, "") for k, col in spec.columns.items()} for row in rows]
+
+
+def _iso(text: str, spec: formats.CsvSpec) -> str:
+    return datetime.strptime(text, spec.date_format).date().isoformat()
 
 
 def check_xml(path: Path, anomalies: dict[str, set[str]]) -> tuple[list[str], tuple]:
@@ -91,8 +100,12 @@ def check_xml(path: Path, anomalies: dict[str, set[str]]) -> tuple[list[str], tu
 
 
 def validate_dataset(out_dir: Path) -> list[str]:
+    from synthetic.generate import load_tenant
+
     errors: list[str] = []
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    tenant = load_tenant(manifest["params"].get("tenant", "lorvani"))
+    sources = formats.sources(tenant)
     truth = out_dir / "verita"
 
     scenarios = _read_csv(truth / "scenari.csv")
@@ -101,43 +114,67 @@ def validate_dataset(out_dir: Path) -> list[str]:
         for doc in s["documenti"].split():
             anomalies[doc].add(s["caso"])
 
-    # 1. XML
-    xml_files = sorted((out_dir / "fatture").glob("*.xml"))
+    # 1. XML (se l'azienda li fornisce)
     doc_keys: set[tuple] = set()
-    for path in xml_files:
-        errs, key = check_xml(path, anomalies)
-        errors += errs
-        if key in doc_keys:
-            errors.append(f"{path.name}: documento duplicato {key}")
-        doc_keys.add(key)
+    xml_keys: set[tuple] | None = None
+    if "fatturapa" in sources:
+        xml_keys = set()
+        for path in sorted((out_dir / formats.invoice_folder(tenant)).glob("*.xml")):
+            errs, key = check_xml(path, anomalies)
+            errors += errs
+            if key in xml_keys:
+                errors.append(f"{path.name}: documento duplicato {key}")
+            xml_keys.add(key)
+        doc_keys = xml_keys
 
-    # 1b. Scadenzario del gestionale: stessi documenti e totali degli XML
-    schedule_path = out_dir / "scadenzario_gestionale.csv"
-    if schedule_path.exists():
-        types = {"FT": "TD01", "NC": "TD04"}
-        with schedule_path.open(encoding="latin-1", newline="") as f:
-            schedule = {(types[r["TipoDoc"]], r["NumDoc"], r["DataDoc"]) for r in csv.DictReader(f)}
-        if schedule != doc_keys:
-            errors.append("scadenzario_gestionale.csv: documenti diversi dagli XML")
+    # 1b. Scadenzario del gestionale: stessi documenti degli XML; rate che sommano al totale
+    spec = formats.csv_spec(tenant, "invoices_csv")
+    if spec and "invoices_csv" in sources:
+        types = spec.raw.get("document_types") or {}
+        totals: dict[tuple, Decimal] = {}
+        rates: dict[tuple, Decimal] = defaultdict(Decimal)
+        for r in _read_spec(out_dir / spec.file, spec):
+            doc_type = types.get(r["document_type"], r["document_type"])
+            key = (doc_type, r["number"], _iso(r["issue_date"], spec))
+            totals[key] = spec.parse_amount(r["total"])
+            if r.get("installment_amount"):
+                rates[key] += spec.parse_amount(r["installment_amount"])
+        for key, total in rates.items():
+            tags = anomalies.get(f"{key[0]}:{key[1]}", set())
+            if total != totals[key] and not tags & INTENTIONAL_PAYMENT_ANOMALIES:
+                errors.append(f"{spec.file}: rate di {key[1]} {total} != totale {totals[key]}")
+        if xml_keys is not None and set(totals) != xml_keys:
+            errors.append(f"{spec.file}: documenti diversi dagli XML")
+        doc_keys = doc_keys or set(totals)
 
     # 2. Anagrafica
-    for row in _read_csv(out_dir / "anagrafica_clienti.csv", ";"):
-        if not is_valid_vat(row["paese"], row["partita_iva"]):
-            errors.append(f"anagrafica {row['codice_cliente']}: P.IVA non valida")
+    spec = formats.csv_spec(tenant, "customers_csv")
+    for row in _read_spec(out_dir / spec.file, spec):
+        if not is_valid_vat(row["vat_country"], row["vat_number"]):
+            errors.append(f"anagrafica {row['erp_code']}: P.IVA non valida")
 
     # 3. Estratti conto
+    spec = formats.csv_spec(tenant, "bank_statement_csv", "")
+    signed = "amount" in spec.columns
     txs: dict[tuple[str, str], Decimal] = {}
-    for path in sorted(out_dir.glob("estratto_conto_*.csv")):
-        account = path.stem.removeprefix("estratto_conto_")
-        for row in _read_csv(path, ";"):
-            dare, avere = row["Dare"], row["Avere"]
-            if bool(dare) == bool(avere):
-                errors.append(f"{path.name} {row['Riferimento banca']}: serve Dare oppure Avere")
-            key = (account, row["Riferimento banca"])
+    for account in (a["key"] for a in tenant["bank_accounts"]):
+        path = out_dir / formats.statement_file(tenant, account)
+        for row in _read_spec(path, spec):
+            ref = row["bank_reference"]
+            if signed:
+                amount = spec.parse_amount(row["amount"])
+                if not amount:
+                    errors.append(f"{path.name} {ref}: importo mancante o zero")
+            else:
+                dare, avere = row["debit"], row["credit"]
+                if bool(dare) == bool(avere):
+                    errors.append(f"{path.name} {ref}: serve Dare oppure Avere")
+                amount = spec.parse_amount(avere) - spec.parse_amount(dare)
+            key = (account, ref)
             if key in txs:
                 errors.append(f"{path.name}: riferimento duplicato {key[1]}")
-            txs[key] = _it_amount(avere) - _it_amount(dare)
-            iban = row["IBAN controparte"]
+            txs[key] = amount
+            iban = row["payer_iban"]
             if iban and not is_valid_iban(iban):
                 errors.append(f"{path.name} {key[1]}: IBAN controparte non valido")
 
@@ -201,13 +238,20 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit("uso: python -m synthetic.validate <cartella del dataset>")
     out_dir = Path(args[0])
     errors = validate_dataset(out_dir)
-    n_xml = len(list((out_dir / "fatture").glob("*.xml")))
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    n_xml = sum(1 for name in manifest["files"] if name.endswith(".xml"))
     if errors:
         print(f"{len(errors)} errori:")
         for e in errors[:50]:
             print(" ", e)
         sys.exit(1)
-    print(f"OK: {n_xml} XML validi contro lo schema XSD, verità coerente, casi difficili coperti.")
+    documents = manifest["counts"]["fatture"] + manifest["counts"]["note_credito"]
+    what = (
+        f"{n_xml} XML validi contro lo schema XSD"
+        if n_xml
+        else f"{documents} documenti nello scadenzario del gestionale (nessun XML)"
+    )
+    print(f"OK: {what}, verità coerente, casi difficili coperti.")
 
 
 if __name__ == "__main__":

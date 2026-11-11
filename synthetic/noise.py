@@ -17,8 +17,10 @@ def _amount(rng: Random, lo: int, hi: int) -> Decimal:
 
 
 def add_noise(rng: Random, params: Params, led: Ledger) -> None:
-    main = next(k for k, a in led.accounts.items() if not a.get("riba"))
+    # Con un solo conto (che riceve anche le RiBa) non ci sono giroconti.
     riba = led.riba_account
+    main = next((k for k, a in led.accounts.items() if not a.get("riba")), riba)
+    words = led.words
     supplier_ibans = {
         s: ids.random_iban_it(rng, "0" + str(rng.randint(1000, 9999))) for s in names.SUPPLIERS
     }
@@ -57,7 +59,7 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
             date(y, mo, 27),
             main,
             -_amount(rng, 105_000, 135_000),
-            "DISPOSIZIONE STIPENDI",
+            words["payroll"],
             f"Stipendi {label}",
             "DIPENDENTI VARI",
         )
@@ -65,14 +67,14 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
             date(y, mo, 16),
             main,
             -_amount(rng, 55_000, 95_000),
-            "PAGAMENTO DELEGA F24",
+            words["taxes"],
             f"F24 scadenza 16/{label}",
         )
         out(
             date(y, mo, 5),
             main,
             -_amount(rng, 7_000, 16_000),
-            "ADDEBITO DIRETTO SDD",
+            words["direct_debit"],
             f"Fornitura energia elettrica {label}",
             "ENERGIA OROBICA SPA",
         )
@@ -84,35 +86,36 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
                 rng.choice(days),
                 account,
                 -_amount(rng, 4_000, 85_000),
-                "BONIFICO SEPA A FAVORE DI",
+                words["transfer_out"],
                 f"Pagamento ft. {rng.randint(100, 3999)}/{y} {supplier.split()[0]}",
                 supplier.upper().replace(".", ""),
                 supplier_ibans[supplier],
             )
 
         # Giroconto dal conto RiBa al conto principale: un accredito che non è un incasso.
-        giro = _amount(rng, 80_000, 300_000)
-        day = rng.choice(days[5:])
-        company = led.company_name.upper().replace(".", "")
-        out(
-            day,
-            riba,
-            -giro,
-            "GIROCONTO",
-            "Giroconto a conto principale",
-            company,
-            led.accounts[main]["iban"],
-        )
-        out(
-            day,
-            main,
-            giro,
-            "GIROCONTO",
-            "Giroconto da conto incassi",
-            company,
-            led.accounts[riba]["iban"],
-            category="giroconto",
-        )
+        if main != riba:
+            giro = _amount(rng, 80_000, 300_000)
+            day = rng.choice(days[5:])
+            company = led.company_name.upper().replace(".", "")
+            out(
+                day,
+                riba,
+                -giro,
+                words["internal_transfer"],
+                "Giroconto a conto principale",
+                company,
+                led.accounts[main]["iban"],
+            )
+            out(
+                day,
+                main,
+                giro,
+                words["internal_transfer"],
+                "Giroconto da conto incassi",
+                company,
+                led.accounts[riba]["iban"],
+                category="giroconto",
+            )
 
         n_effects = effects_per_month.get((y, mo), 0)
         if n_effects:
@@ -120,7 +123,7 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
                 end_of_month(first),
                 riba,
                 -(Decimal("1.90") * n_effects),
-                "COMMISSIONI INCASSO EFFETTI",
+                words["riba_fees"],
                 f"Commissioni su {n_effects} effetti {label}",
                 category="spese",
             )
@@ -130,7 +133,7 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
                 rng.choice(days),
                 main,
                 _amount(rng, 1_500, 9_000),
-                "BONIFICO SEPA A VOSTRO FAVORE",
+                words["transfer_in"],
                 f"Ritiro rottami ferrosi {label}",
                 "RECUPERI METALLI BASSA SRL",
                 ids.random_iban_it(rng, "08453"),
@@ -138,12 +141,12 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
             )
 
         if mo in (3, 6, 9, 12):
-            for account in (main, riba):
+            for account in dict.fromkeys((main, riba)):
                 out(
                     end_of_month(first),
                     account,
                     -_amount(rng, 80, 420),
-                    "COMPETENZE DI CHIUSURA",
+                    words["closing_fees"],
                     f"Competenze e spese trimestre {label}",
                     category="spese",
                 )
@@ -151,7 +154,7 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
                 end_of_month(first),
                 main,
                 _amount(rng, 15, 180),
-                "INTERESSI CREDITORI",
+                words["interest"],
                 f"Interessi trimestre {label}",
                 category="altro_incasso",
             )
@@ -160,7 +163,7 @@ def add_noise(rng: Random, params: Params, led: Ledger) -> None:
                 rng.choice(days),
                 main,
                 _amount(rng, 3_000, 12_000),
-                "BONIFICO SEPA A VOSTRO FAVORE",
+                words["transfer_in"],
                 "Liquidazione sinistro 2026/0457 danni magazzino",
                 "ASSICURAZIONI PADANE SPA",
                 ids.random_iban_it(rng, "03440"),

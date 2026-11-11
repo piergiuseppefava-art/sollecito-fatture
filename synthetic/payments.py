@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from random import Random
 
+from synthetic.formats import bank_wording
 from synthetic.model import (
     BankTx,
     Customer,
@@ -63,6 +64,7 @@ class Ledger:
         self.accounts = {a["key"]: a for a in tenant["bank_accounts"]}
         self.riba_account = next(a["key"] for a in tenant["bank_accounts"] if a.get("riba"))
         self.company_name = tenant["company"]["legal_name"]
+        self.words = bank_wording(tenant)  # descrizioni delle operazioni, come le scrive la banca
         self.txs: list[BankTx] = []
         self.allocations: list[TruthAllocation] = []
         self.scenarios: list[Scenario] = []
@@ -174,12 +176,12 @@ class PaymentSimulator:
             p = {"problematico": 0.15, "cronico": 0.03}.get(c.profile, 0.0)
             unpaid, note = rng.random() < p, "comportamento del profilo"
         credit_day = next_business_day(inst.due_date)
-        eff = f"EFF. N. {inst.effect_number:06d} SCAD. {it_date(inst.due_date)}"
+        eff = led.words["riba_effect"].format(effect=inst.effect_number, due=it_date(inst.due_date))
         tx = led.add_tx(
             credit_day,
             account=led.riba_account,
             amount=residual,
-            description="ACCREDITO EFFETTO RIBA",
+            description=led.words["riba_credit"],
             remittance=f"{eff} RIF. FT {inv.number}",
             counterparty=c.bank_name,
             counterparty_iban=None,
@@ -197,7 +199,7 @@ class PaymentSimulator:
             back,
             account=led.riba_account,
             amount=-residual,
-            description="INSOLUTO EFFETTO RIBA",
+            description=led.words["riba_return"],
             remittance=f"{eff} {c.bank_name} - INSOLUTO",
             counterparty=c.bank_name,
             counterparty_iban=None,
@@ -214,7 +216,7 @@ class PaymentSimulator:
             back,
             account=led.riba_account,
             amount=-RIBA_UNPAID_FEE,
-            description="COMMISSIONI SU EFFETTO INSOLUTO",
+            description=led.words["riba_return_fee"],
             remittance=eff,
             counterparty="",
             counterparty_iban=None,
@@ -394,11 +396,7 @@ class PaymentSimulator:
             booking,
             account=c.company_account,
             amount=sum((e.amount for e in it.entries), Decimal("0.00")),
-            description=(
-                "BONIFICO SEPA DALL'ESTERO A VOSTRO FAVORE"
-                if foreign
-                else "BONIFICO SEPA A VOSTRO FAVORE"
-            ),
+            description=led.words["transfer_in_foreign" if foreign else "transfer_in"],
             remittance=remittance(rng, it)[:REMITTANCE_MAX],
             counterparty=payer_name,
             counterparty_iban=payer_iban,
@@ -423,7 +421,7 @@ class PaymentSimulator:
                 add_business_days(booking, rng.randint(10, 20)),
                 account=c.company_account,
                 amount=-tx.amount,
-                description="BONIFICO SEPA A FAVORE DI",
+                description=led.words["transfer_out"],
                 remittance=f"Restituzione doppio pagamento ft {numbers}",
                 counterparty=c.bank_name,
                 counterparty_iban=c.iban,
@@ -438,9 +436,10 @@ class PaymentSimulator:
 # --- causali ---------------------------------------------------------------------------
 
 
-def misspelled_number(number: str, issue: date, rng: Random) -> str:
-    """Numero fattura scritto in un formato diverso da quello del gestionale (n/aaaa)."""
-    n, y = number.split("/")
+def misspelled_number(doc: Document, rng: Random) -> str:
+    """Numero fattura scritto in un formato diverso da quello del gestionale: progressivo e
+    anno ci sono, ma non come li scrive l'azienda (qualunque sia la sua numerazione)."""
+    n, y, issue = str(doc.seq), str(doc.issue_date.year), doc.issue_date
     return rng.choice(
         [
             f"FT {y}/{n}",
@@ -473,7 +472,7 @@ def remittance(rng: Random, it: Intent) -> str:
         return rng.choice(["", "BONIFICO", "Pagamento", "Vs. competenze"])
     if it.kind == "typo":
         prefix = rng.choice(["", "Saldo ", "Pagamento "])
-        return prefix + misspelled_number(num, first.invoice.issue_date, rng)
+        return prefix + misspelled_number(first.invoice, rng)
     if it.kind == "acconto":
         return rng.choice(
             [f"Acconto fattura {num}", f"Acconto su ft. {num}", f"Pagamento parziale fatt. {num}"]
