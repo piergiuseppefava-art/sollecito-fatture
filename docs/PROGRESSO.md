@@ -856,7 +856,8 @@ prima su seed 42, 1, 7, 99. Test: 435 passati (26 nuovi).
 - **Primo passo di Valbruna a +8 giorni, non +7 come nel piano:** con 7, sul seed 42, quattro
   promemoria automatici incrociavano pagamenti puntuali arrivati dopo Pasquetta (estratto
   visibile il giorno dopo). Con 8 nessuno. Regola pratica nel questionario: non prima di 8-10.
-- **Correzione alla riconciliazione, non prevista nel piano (commit `3880153`, da rivedere):**
+- **Correzione alla riconciliazione, non prevista nel piano (commit `3880153`, confermata
+  dall'utente il 2026-11-12):**
   con termini a tre rate la terza differisce di un centesimo (333,33 / 333,33 / 333,34). Un
   bonifico cumulativo con le fatture citate si otteneva allora in due modi diversi per quel
   centesimo: finiva in coda e, riprovato dopo i pagamenti successivi, veniva imputato alle rate
@@ -873,8 +874,9 @@ prima su seed 42, 1, 7, 99. Test: 435 passati (26 nuovi).
 - `replies.forward_disputes_to` resta accettato e si somma a `routing.disputes`.
 
 ### Cosa resta aperto
-- **La correzione alla riconciliazione va confermata da te**: allarga, di poco, ciò che il
-  sistema considera "non ambiguo". Misurata su 8 dataset di due aziende, tutti sintetici.
+- **Correzione alla riconciliazione da ricontrollare al pilota:** è misurata solo su dati
+  sintetici (8 dataset di due aziende); va verificata su un campione di bonifici cumulativi
+  veri di clienti con più rate.
 - **Movimenti in coda riprovati dopo i successivi:** un incasso rimasto in coda viene
   riprovato quando altri abbinamenti hanno tolto l'ambiguità, ma a quel punto le rate più
   vecchie possono essere già state prese da un pagamento successivo. La correzione elimina il
