@@ -10,15 +10,26 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sqlalchemy import select
+from sqlalchemy import select, text
 
+from app import config_check
 from app.config import CONFIG_DIR, ConfigError, load_tenant_config, sync_tenant
+from app.config_check import summary, warnings
 from app.dunning import manual
 from app.dunning.engine import run_day
+from app.importers import cli as import_cli
+from app.importers import report
 from app.importers.cli import dataset_files
-from app.models import Contact, DunningAction, Event
+from app.messaging.cli import generate
+from app.models import Contact, Customer, DunningAction, Event, Message
 from app.models.enums import ActionKind, ActionStatus
+from synthetic import generate as gen
+from synthetic.evaluate_dunning import evaluate as evaluate_dunning
+from synthetic.evaluate_reconciliation import evaluate as evaluate_reconciliation
+from synthetic.params import Params
+from synthetic.validate import validate_dataset
 
+ROOT = Path(__file__).resolve().parent.parent
 FIRST_DAY = date(2026, 5, 11)  # primo sollecito della fattura di prova (vedi test_dunning)
 
 
@@ -174,3 +185,122 @@ def test_conferma_della_promessa_da_approvare_resta_fuori_dalla_pratica(
     [notice] = [a for a in actions(session, tenant) if a.kind == ActionKind.NOTICE]
     assert notice.dunning_case_id is None
     assert notice.status == ActionStatus.PENDING_APPROVAL  # il motore non l'ha superata
+
+
+# --- seconda azienda: solo configurazione ------------------------------------------------------
+
+
+@pytest.fixture(scope="session")
+def valbruna_dataset(tmp_path_factory) -> Path:
+    """Scenario ridotto di Tessitura Valbruna, nei formati del suo gestionale e della sua banca."""
+    out = tmp_path_factory.mktemp("valbruna") / "seed-12"
+    raw = gen.load_tenant("valbruna")
+    gen.generate(12, Params.for_tenant("valbruna", raw, small=True), out)
+    return out
+
+
+def test_valbruna_dataset_nei_formati_dell_azienda(valbruna_dataset):
+    assert validate_dataset(valbruna_dataset) == []
+    names = {p.name for p in valbruna_dataset.iterdir()}
+    assert names == {"Clienti.csv", "Partite.csv", "Movimenti_CC.csv", "verita", "manifest.json"}
+    statement = (valbruna_dataset / "Movimenti_CC.csv").read_text(encoding="utf-8").splitlines()
+    assert statement[0] == (
+        "Data,Valuta,Importo,Tipo movimento,Descrizione,Controparte,IBAN,ID movimento"
+    )
+    assert any(",-" in line for line in statement)  # addebiti con il segno, una colonna sola
+    schedule = (valbruna_dataset / "Partite.csv").read_text(encoding="cp1252").splitlines()
+    assert schedule[0].startswith("TIPO;NUMERO;DATA;CLIENTE;")
+    assert schedule[1].split(";")[1].startswith("FV")  # numerazione dell'azienda
+
+
+def test_valbruna_dall_importazione_ai_messaggi(session, valbruna_dataset):
+    cfg = load_tenant_config("valbruna")
+    tenant = sync_tenant(session, cfg)
+    results = import_cli.import_dataset(session, cfg, tenant, valbruna_dataset)
+    assert [r.status for r in results] == ["importato"] * 3  # anagrafica, scadenzario, estratto
+    session.execute(text("ANALYZE"))
+
+    # Scadenze: il calcolo dai termini (mesi commerciali, agosto e dicembre esclusi) coincide
+    # con quello del gestionale per tutte le fatture.
+    codes = {line.code for line in report.build_report(session, cfg, tenant)}
+    assert "scadenza_xml_diversa_dai_termini" not in codes
+    assert "rata_senza_scadenza" not in codes
+
+    rec = evaluate_reconciliation(session, cfg, tenant, valbruna_dataset)
+    assert rec.auto_wrong == 0, rec.errors[:5]
+    assert rec.pct("auto_corretto", "auto_equivalente") >= 90
+    assert rec.iban_errors == []
+
+    ev = evaluate_dunning(session, cfg, tenant, valbruna_dataset, date(2025, 11, 1),
+                          date(2026, 4, 30))  # fmt: skip
+    assert ev.unjustified == [] and ev.calendar_errors == [] and ev.sequence_errors == []
+    assert ev.punctual_without_cases == []
+    assert set(ev.actions) == {"promemoria", "sollecito", "telefonata"}  # la sua scala
+
+    all_actions = actions(session, tenant)
+    excluded = session.scalar(
+        select(Customer.id).where(Customer.tenant_id == tenant.id, Customer.erp_code == "C0005")
+    )
+    assert excluded and all(a.customer_id != excluded for a in all_actions)
+    assert session.scalar(
+        select(Event.id).where(
+            Event.customer_id == excluded, Event.payload["esito"].astext == "escluso"
+        ).limit(1)
+    )  # fmt: skip
+    # Il primo passo parte da solo (salvo problemi di contatto); il secondo aspetta una persona.
+    first = [a for a in all_actions if a.level == "promemoria" and not a.issues]
+    assert first and not any(a.requires_approval for a in first)
+    assert all(a.requires_approval for a in all_actions if a.level == "sollecito")
+    assert {a.assign_to for a in all_actions if a.kind == ActionKind.TASK} == {"crediti"}
+
+    done, errors = generate(session, cfg, tenant)
+    assert errors == [] and sum(done.values()) > 0
+    message = session.scalars(
+        select(Message).where(
+            Message.tenant_id == tenant.id, Message.body_text.like("Buongiorno,%")
+        )
+    ).first()
+    assert message is not None  # modelli sostituiti dall'azienda: saluto e firma suoi
+    assert "Ufficio crediti — Tessitura Valbruna S.p.A." in message.body_text
+    assert cfg.bank_accounts[0].iban in message.body_text
+
+
+# --- verifica del file e modello --------------------------------------------------------------
+
+
+def test_modello_commentato_valido():
+    cfg = load_tenant_config("modello", ROOT / "config" / "esempi")
+    assert cfg.import_sources == ("fatturapa",) and len(cfg.dunning.escalation) == 3
+    assert "DA GUARDARE" not in summary(cfg)
+
+
+def test_riepilogo_leggibile():
+    text_ = summary(load_tenant_config("valbruna"))
+    assert (
+        "+  8 giorni dalla scadenza: promemoria (email, modello cortese) — parte da solo" in text_
+    )
+    assert "+ 22 giorni dalla scadenza: sollecito" in text_
+    assert "fattura del 31/01/2026 -> 28/02/2026, 31/03/2026, 30/04/2026" in text_
+    assert "escluso: C0005 (cliente seguito direttamente dalla direzione)" in text_
+    assert "partono senza approvazione: promemoria" in text_
+
+
+def test_modelli_mancanti_segnalati(tmp_path):
+    cfg = load(tmp_path, lambda d: d["dunning"]["escalation"][0].update(template="gentile"))
+    assert "modelli mancanti nella lingua it: gentile" in warnings(cfg)
+
+
+def test_comando_valida(tmp_path, capsys):
+    with pytest.raises(SystemExit) as ok:
+        config_check.main(["valida", "lorvani", "valbruna"])
+    assert ok.value.code == 0
+    out = capsys.readouterr().out
+    assert "Officine Metalliche Lorvani" in out and "Tessitura Valbruna" in out
+
+    data = yaml.safe_load((CONFIG_DIR / "lorvani.yaml").read_text(encoding="utf-8"))
+    data["dunning"]["send_day"] = ["mon"]
+    (tmp_path / "errata.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(SystemExit) as ko:
+        config_check.main(["valida", "errata", "--dir", str(tmp_path)])
+    assert ko.value.code == 1
+    assert "dunning.send_day (forse send_days?)" in capsys.readouterr().out

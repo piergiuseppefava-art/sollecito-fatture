@@ -86,3 +86,10 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · demo della giornata: `uv run python -m scripts.demo_fase10` (svuota Mailpit, rifà
   `sollecito_demo` al giorno prima, estratti del giorno in `data/demo/estratti/`)
   · verifica senza browser: `uv run python -m scripts.verifica_fase10` (~4 chiamate a Claude)
+- Onboarding (Fase 11): `uv run python -m app.config valida [SLUG]` (controlla il file e stampa
+  il riepilogo; senza slug tutte le aziende; `--dir config/esempi` per il modello)
+  · modello commentato: `config/esempi/modello.yaml` · questionario: `docs/ONBOARDING.md`
+  · seconda azienda finta: `uv run python -m synthetic.generate --tenant valbruna`
+  (in `data/synthetic/valbruna-seed-42`) · misura senza toccare il database principale:
+  `uv run python -m synthetic.evaluate_reconciliation data/synthetic/valbruna-seed-42 --tenant valbruna --importa --test-db`
+  (uguale per `evaluate_dunning` e `review_messages`)

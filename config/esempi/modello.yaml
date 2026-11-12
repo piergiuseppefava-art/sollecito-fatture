@@ -1,0 +1,230 @@
+# Modello per una nuova azienda. Come si usa:
+#   1. copiare questo file in config/tenants/<slug>.yaml (slug: minuscole, cifre, trattini);
+#   2. compilarlo con le risposte del questionario (docs/ONBOARDING.md): accanto a ogni
+#      sezione c'è il numero della domanda (D1, D2, ...);
+#   3. verificare:  uv run python -m app.config valida <slug>
+#      (una chiave scritta male è un errore; il riepilogo va riletto con l'azienda);
+#   4. importare:   uv run python -m app.importers.cli dataset --tenant <slug> <cartella>
+#      e guardare il report delle anomalie.
+# I valori indicati sono quelli predefiniti o un esempio; "FACOLTATIVO" = la chiave si può
+# togliere. Testi propri: config/tenants/<slug>/templates/<lingua>.yaml (solo le voci da
+# cambiare rispetto a config/templates/).
+
+company:
+  legal_name: "Ragione Sociale S.r.l."
+  country: IT
+  vat_number: "00000000000"        # P.IVA: viene controllata la cifra finale
+  tax_code: "00000000000"          # FACOLTATIVO (come i campi seguenti: servono al PDF)
+  address:
+    street: "Via Esempio"
+    number: "1"
+    postal_code: "00100"
+    city: "Comune"
+    province: RM
+    country: IT
+  phone: "000 0000000"
+  email: "amministrazione@azienda.example"
+
+# D5 — Conti su cui pagano i clienti. Il primo è quello principale; riba: true sul conto dove
+# la banca accredita le RiBa (può essere lo stesso).
+bank_accounts:
+  - key: principale                # nome breve, usato nel resto del file
+    bank_name: "Nome della banca"
+    iban: "IT60X0542811101000000123456"
+    riba: true
+
+# D1 — Come sono scritti i numeri dei documenti ({n} progressivo, {year} anno): serve a
+# riconoscerli nelle causali dei bonifici.
+numbering:
+  invoice: "{n}/{year}"
+  credit_note: "NC{n}/{year}"      # FACOLTATIVO
+
+# --- D1 · Importazione ------------------------------------------------------------------
+imports:
+  # fatturapa (XML, anche .p7m), invoices_csv (scadenzario del gestionale) o entrambi.
+  source: fatturapa
+  frequency: daily                 # daily / weekly / monthly: solo informativa
+  fatturapa:
+    folder: fatture                # cartella degli XML dentro la cartella dei dati
+    due_date_max_days: 365         # scadenza XML oltre questo limite: ricalcolata dai termini
+
+  # Anagrafica clienti. A sinistra il campo del sistema, a destra la colonna del file.
+  customers_csv:
+    file: anagrafica_clienti.csv
+    delimiter: ";"
+    encoding: utf-8                # spesso cp1252 o latin-1 nei gestionali
+    columns:
+      erp_code: codice_cliente
+      legal_name: ragione_sociale  # obbligatoria
+      vat_country: paese
+      vat_number: partita_iva
+      tax_code: codice_fiscale
+      street: indirizzo
+      postal_code: cap
+      city: comune
+      province: provincia
+      country: paese
+      erp_payment_code: cod_pagamento   # collega il cliente a payment_terms
+      recipient_code: codice_destinatario
+      pec: pec
+    contacts:                      # ruoli: administration, sales, other
+      - role: administration
+        primary: true
+        name: referente_amministrativo
+        email: email_amministrazione
+        phone: telefono_amministrazione
+      - role: sales
+        email: email_commerciale
+
+  # Scadenzario del gestionale: una riga per rata. Togliere la sezione se si usano solo gli XML.
+  invoices_csv:
+    file: scadenzario_gestionale.csv
+    delimiter: ";"
+    encoding: utf-8
+    date_format: "%d/%m/%Y"
+    decimal_separator: ","
+    thousands_separator: "."
+    columns:
+      document_type: TipoDoc       # obbligatorie: document_type, number, issue_date,
+      number: NumDoc               #   customer_vat_number, customer_name, total
+      issue_date: DataDoc
+      customer_erp_code: CodCliente
+      customer_vat_country: Paese
+      customer_vat_number: PartitaIVA
+      customer_name: RagioneSociale
+      total: TotaleDoc
+      installment_seq: NumRata
+      due_date: Scadenza
+      installment_amount: ImportoRata
+      payment_method: ModPag
+      iban: IBAN
+      related_number: RifDocNumero # per le note di credito: la fattura rettificata
+      related_date: RifDocData
+    document_types: {FT: TD01, NC: TD04}      # codice del gestionale -> tipo documento
+    payment_methods: {BB: MP05, RB: MP12}     # ... -> MP05 bonifico, MP12 RiBa
+
+  # D5 — Estratto conto dell'home banking.
+  bank_statement_csv:
+    delimiter: ";"
+    encoding: utf-8
+    date_format: "%d/%m/%Y"
+    decimal_separator: ","
+    thousands_separator: "."
+    columns:
+      booking_date: Data contabile # obbligatoria
+      value_date: Data valuta
+      debit: Dare                  # due colonne Dare/Avere, oppure una sola con il segno:
+      credit: Avere                #   amount: Importo
+      currency: Divisa
+      operation: Descrizione operazione   # tipo di movimento secondo la banca
+      description: Causale         # obbligatoria
+      payer_name: Ordinante/Beneficiario
+      payer_iban: IBAN controparte
+      bank_reference: Riferimento banca
+    accounts:                      # nome del file -> conto (chiave di bank_accounts)
+      "estratto_conto*.csv": principale
+
+# --- D4 · Termini di pagamento --------------------------------------------------------------
+# Codice del gestionale -> termini e modalità. Sintassi dei termini: 30DF (giorni data
+# fattura), 60FM (fine mese), 60-120FM (due rate), 60FM+10 (giorno fisso), 0DF (rimessa diretta).
+payment_terms:
+  BB30DF: {terms: 30DF, method: MP05}
+  RB60FM: {terms: 60FM, method: MP12}
+# Eccezioni per cliente (codice gestionale): "C0001: 90FM" oppure
+# "C0001: {terms: 60FM, excluded_months: [8]}".
+payment_terms_overrides: {}
+
+scheduling:
+  # D4 — Fine mese: add_days_then_eom (data fattura + giorni, poi fine mese) oppure
+  # add_months_then_eom (mesi commerciali: fattura di gennaio a 60FM -> 31 marzo).
+  end_of_month: add_days_then_eom
+  holidays_subdivision: null       # es. BG: aggiunge il patrono ai festivi nazionali
+  aging_buckets: [30, 60, 90]
+  default_terms: null              # termini per chi non ha un codice (vuoto: non calcolare)
+  excluded_months: []              # es. [8, 12]: le scadenze di agosto e dicembre slittano...
+  excluded_shift_day: 10           # ... a questo giorno del mese successivo
+
+# --- D5 · Riconciliazione degli incassi -------------------------------------------------------
+reconciliation:
+  # Tipo di movimento dal testo della colonna "operation" (vince la prima regola che
+  # corrisponde). Categorie: riba_credit, riba_return, bank_fee, other_income,
+  # internal_transfer. Gli altri accrediti sono incassi da clienti.
+  operation_categories:
+    - {match: "INSOLUTO", category: riba_return}
+    - {match: "ACCREDITO EFFETTO", category: riba_credit}
+    - {match: "COMMISSIONI", category: bank_fee}
+    - {match: "GIROCONTO", category: internal_transfer}
+  # Causale delle RiBa: numero dell'effetto (obbligatorio) e scadenza. FACOLTATIVO.
+  riba_effect_pattern: 'EFF\. N\. (?P<effect>\d+) SCAD\. (?P<due>\d{2}/\d{2}/\d{4})'
+  amount_tolerance: "25.00"        # differenza massima per PROPORRE un abbinamento
+  name_similarity: 90
+  llm: {enabled: false}
+
+# --- D6, D8 · Solleciti -----------------------------------------------------------------------
+dunning:
+  # per_level: decide requires_approval di ogni passo; all: una persona approva tutto.
+  approval_mode: per_level
+  # D8 — Clienti mai sollecitati in automatico: codice gestionale e motivo.
+  excluded_customers: {}           # es. {C0012: "accordo con la direzione"}
+  escalation:
+    - level: sollecito_1
+      days_from_due: 10            # dalla scadenza utile (primo giorno lavorativo)
+      channel: email               # email o pec
+      template: cortese
+      requires_approval: true
+    - level: sollecito_2
+      days_after_previous: 15      # dall'approvazione del passo precedente
+      channel: email
+      template: fermo
+      requires_approval: true
+    - level: telefonata
+      days_after_previous: 10
+      action: create_task          # un'attività per una persona, non un messaggio
+      assign_to: amministrazione   # un ruolo di routing.roles
+  reminder:                        # preavviso prima della scadenza. FACOLTATIVO
+    enabled: false
+    days_before_due: 5
+    methods: [MP05]
+    template: preavviso
+    requires_approval: false
+  min_amount_eur: "50.00"          # sotto questo scaduto non si sollecita
+  min_installment_residual_eur: "25.00"   # residui minori (spese bancarie): non sollecitati
+  send_days: [mon, tue, wed, thu]
+  quiet_periods: ["08-08/08-25", "12-23/01-06"]   # MM-GG/MM-GG
+  skip_holidays: true
+  bank_data_lag_days: 1            # giorni tra un incasso e il giorno in cui lo si vede
+  partial_payment: repeat_level    # oppure advance
+  discard_retry_days: 7
+  thank_you: {enabled: false, template: ringraziamento}
+  promise_confirmation: {enabled: true, template: conferma_promessa, requires_approval: false}
+
+# --- D7, D10, D11 · Messaggi ------------------------------------------------------------------
+messaging:
+  from_name: "Ufficio amministrazione"
+  from_address: "amministrazione@azienda.example"      # D10
+  reply_to: "{ref}@risposte.azienda.example"           # {ref} lo riempie il sistema
+  phone: "000 0000000"
+  payment_account: principale
+  languages_by_country: {IT: it}                       # D11
+  foreign_language: en
+  customer_languages: {}                               # es. {C0039: it}
+  cc_sales_levels: [sollecito_2]                       # passi con il commerciale in copia
+  late_interest: false                                 # D7: registrato, non ancora calcolato
+  invoice_archive: []                                  # cartelle degli XML per le copie in PDF
+  forward_replies_to: "amministrazione@azienda.example"
+  send_max_delay_days: 3
+
+# --- Risposte dei clienti ----------------------------------------------------------------------
+replies:
+  enabled: false                   # true: Claude classifica le risposte (serve la chiave API)
+  model: claude-sonnet-5-5
+  threshold: "0.80"
+  threshold_external: "0.90"
+  documents: {template: invio_documenti, requires_approval: true}
+
+# --- D3, D9 · Instradamento interno ------------------------------------------------------------
+routing:
+  roles:
+    amministrazione: {name: "Nome e cognome", email: "amministrazione@azienda.example"}
+  disputes: []                     # contestazioni: ruoli o indirizzi, oltre al commerciale
+  extensions: []                   # richieste di dilazione

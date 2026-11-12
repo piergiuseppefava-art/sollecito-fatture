@@ -863,3 +863,9 @@ def sync_tenant(session: Session, cfg: TenantConfig) -> Tenant:
         tenant.legal_name = cfg.legal_name
     session.flush()
     return tenant
+
+
+if __name__ == "__main__":  # uv run python -m app.config valida <slug>
+    from app.config_check import main
+
+    main()

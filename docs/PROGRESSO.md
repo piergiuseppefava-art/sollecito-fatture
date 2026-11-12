@@ -803,3 +803,90 @@ nuovi: logica e pagine con `AppTest`). La prova in Chrome non è stata possibile
   (meno di un secondo con il dataset sintetico); con molti più dati servirà una cache.
 - **Coda di riconciliazione:** mostra anche gli arretrati dei giorni precedenti (giusto), ma
   senza filtri per cliente o importo.
+
+## Fase 11 — Configurazione e onboarding (completata, 2026-11-12)
+
+**Criterio "Finita quando" soddisfatto:** la seconda azienda finta, Tessitura Valbruna S.p.A.,
+è nata con un commit che tocca solo `config/` (`valbruna.yaml` più i suoi modelli dei testi):
+gestionale che esporta lo scadenzario in CSV (niente XML, altre colonne, cp1252), un solo
+conto con l'importo in una colonna con il segno e altre parole della banca, numerazione
+`FV{n}/{year}`, termini a mesi commerciali con agosto e dicembre esclusi, tre passi di
+sollecito (il primo senza approvazione), tono più diretto, un cliente escluso, instradamento
+a crediti / direzione / vendite. Sul suo dataset (seed 42, 28 clienti, 982 fatture, 12 mesi,
+nel database di test): **zero abbinamenti automatici sbagliati**, 98,3% degli incassi senza
+intervento, **zero solleciti ingiustificati**, zero errori di calendario e di sequenza, nessun
+puntuale sollecitato senza casi difficili; 115 messaggi composti con zero errori nel controllo
+dei dati; le scadenze calcolate dai termini coincidono con quelle del gestionale per tutte le
+fatture. **Robustezza:** seed 1, 2, 3 completi e 11-14 ridotti: zero abbinamenti sbagliati e
+zero solleciti ingiustificati in tutti (senza intervento 91,6-99,3%).
+Lorvani: dataset seed-42 rigenerato **identico byte per byte** (2.195 file) e stesse misure di
+prima su seed 42, 1, 7, 99. Test: 435 passati (26 nuovi).
+
+### Fatto
+- **Chiavi sconosciute rifiutate** (`app/config_schema.py`): una chiave scritta male è un
+  errore con il percorso e il suggerimento (`dunning.send_day (forse send_days?)`).
+- **Fonte dei dati**: `imports.source` (XML, scadenzario CSV o entrambi), `frequency`
+  (informativa), nome dei file per sorgente; il comando `dataset` segue la configurazione.
+- **Clienti esclusi** (`dunning.excluded_customers`, codice: motivo): nessuna azione né
+  preavviso; esito `escluso` nel registro, avviso nella scheda cliente.
+- **Instradamento** (`routing`): ruoli con nome ed email; contestazioni (`disputes`) e
+  richieste di dilazione (`extensions`, nuove) inoltrate; le attività (`assign_to`) devono
+  indicare un ruolo esistente e la scheda mostra a chi vanno.
+- **Livello di automazione**: `dunning.approval_mode: all` forza l'approvazione di ogni passo,
+  preavviso, avvisi e invio di documenti; `per_level` lascia decidere ai passi.
+- **Verifica**: `uv run python -m app.config valida [slug]` controlla il file e stampa il
+  riepilogo in chiaro (scadenza di esempio per ogni codice, scala con i giorni cumulati,
+  pause, esclusi, instradamento) e una sezione "Da guardare" (modelli mancanti in una lingua,
+  passi senza approvazione, uso dell'API, conti senza file).
+- **Generatore guidato dal YAML** (`synthetic/formats.py`, sezione `synthetic:` del file):
+  colonne, separatori, date, codifica e nomi dei file da `imports`; codici di pagamento da
+  `payment_terms`; scenario e parole della banca da `synthetic`; fine mese a mesi commerciali
+  e mesi esclusi; un solo conto; `--tenant`. `validate` legge i CSV con gli stessi formati.
+- **Modello e questionario**: `config/esempi/modello.yaml` (commentato, con il numero della
+  domanda accanto a ogni sezione) e `docs/ONBOARDING.md` (procedura, le 12 domande della guida
+  con cosa farsi dare e quali chiavi compilano, cosa guardare dopo la prima importazione, cosa
+  il file non può cambiare).
+- `evaluate_reconciliation` ora ha `--importa --test-db` come le altre misure.
+
+### Decisioni prese
+- **Dati della seconda azienda dal generatore** (confermato), non file scritti a mano.
+- **Interessi di mora fuori** (confermato): `late_interest` si registra soltanto.
+- **Modelli dei testi in una cartella a parte** (confermato): YAML più
+  `config/tenants/<slug>/templates/`, sempre senza codice.
+- **Primo passo di Valbruna a +8 giorni, non +7 come nel piano:** con 7, sul seed 42, quattro
+  promemoria automatici incrociavano pagamenti puntuali arrivati dopo Pasquetta (estratto
+  visibile il giorno dopo). Con 8 nessuno. Regola pratica nel questionario: non prima di 8-10.
+- **Correzione alla riconciliazione, non prevista nel piano (commit `3880153`, da rivedere):**
+  con termini a tre rate la terza differisce di un centesimo (333,33 / 333,33 / 333,34). Un
+  bonifico cumulativo con le fatture citate si otteneva allora in due modi diversi per quel
+  centesimo: finiva in coda e, riprovato dopo i pagamenti successivi, veniva imputato alle rate
+  sbagliate (9 solleciti ingiustificati su Valbruna seed 42). Ora, **solo con le fatture citate
+  nella causale**, due combinazioni con le stesse fatture, lo stesso numero di rate per fattura
+  e importi per fattura diversi al più di 5 centesimi sono equivalenti: vale la più vecchia
+  (art. 1193 c.c., come già per le rate di pari importo).
+- **Ricerca delle combinazioni completa:** si fermava a 20 risultati; con rate di pari importo
+  le combinazioni equivalenti superano facilmente quel numero e la "più vecchia" veniva scelta
+  da un elenco troncato (un abbinamento sbagliato su Valbruna seed 3). Limite a 2.000; se lo si
+  raggiunge non si conferma nulla.
+- **Conferma della promessa da approvare fuori dalla pratica** (chiude il punto aperto della
+  Fase 9): altrimenti `approval_mode: all` l'avrebbe fatta superare dal motore.
+- `replies.forward_disputes_to` resta accettato e si somma a `routing.disputes`.
+
+### Cosa resta aperto
+- **La correzione alla riconciliazione va confermata da te**: allarga, di poco, ciò che il
+  sistema considera "non ambiguo". Misurata su 8 dataset di due aziende, tutti sintetici.
+- **Movimenti in coda riprovati dopo i successivi:** un incasso rimasto in coda viene
+  riprovato quando altri abbinamenti hanno tolto l'ambiguità, ma a quel punto le rate più
+  vecchie possono essere già state prese da un pagamento successivo. La correzione elimina il
+  caso trovato, non il meccanismo.
+- **Dati finti poco tessili:** clienti, fornitori e causali dei movimenti estranei di Valbruna
+  sono quelli della carpenteria (stessi elenchi di nomi); per una demo vanno resi coerenti.
+- **Dashboard e demo su Valbruna non provate:** gli script `demo_fase8/9/10` sono scritti per
+  Lorvani; Valbruna è stata verificata con importazione, misure e test, non dalla dashboard.
+- **Senza XML le copie in PDF non hanno le righe della fattura** (solo testata, rate, totale).
+- **Excel**, interessi di mora, lingue oltre a italiano e inglese: richiedono codice (elencati
+  in `docs/ONBOARDING.md`).
+- **Clienti esclusi inesistenti:** un codice sbagliato in `excluded_customers` non viene
+  segnalato (`valida` non legge il database).
+- Dalla Fase 9, invariati: etichette da rivedere, insieme di risposte scritto da te, Sonnet
+  con il prompt v3 non misurato (~0,30 $, da concordare).

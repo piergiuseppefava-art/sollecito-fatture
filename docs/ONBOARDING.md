@@ -1,0 +1,158 @@
+# Onboarding di un'azienda
+
+Tutto ciò che cambia da un'azienda all'altra sta in un file: `config/tenants/<slug>.yaml`
+(più, se l'azienda vuole testi suoi, `config/tenants/<slug>/templates/<lingua>.yaml`).
+Questo documento serve a compilarlo: il questionario da fare all'azienda, che cosa farsi
+dare, e come verificare il risultato. Il modello commentato è `config/esempi/modello.yaml`;
+due esempi completi sono `lorvani.yaml` (XML FatturaPA, due banche, cinque passi) e
+`valbruna.yaml` (solo CSV del gestionale, una banca, tre passi).
+
+## Procedura
+
+1. **Intervista** (un'ora) con chi fa oggi i solleciti, seguendo il questionario qui sotto.
+2. **File di prova**: un mese di fatture, l'anagrafica clienti, due o tre mesi di estratto conto.
+   Dati reali: prima va firmato l'accordo sul trattamento dei dati (domanda 12).
+3. **Configurazione**: copiare `config/esempi/modello.yaml` in `config/tenants/<slug>.yaml` e
+   compilarlo.
+4. **Verifica del file**: `uv run python -m app.config valida <slug>`. Una chiave scritta male è
+   un errore (con il suggerimento della chiave giusta). Il riepilogo stampato dice in chiaro che
+   cosa farà il sistema: va riletto con l'azienda, soprattutto termini, scala dei solleciti e
+   la sezione "Da guardare".
+5. **Importazione di prova**: `uv run python -m app.importers.cli dataset --tenant <slug> <cartella>`
+   e lettura del report delle anomalie (vedi "Che cosa guardare dopo la prima importazione").
+6. **Simulazione**: `uv run python -m app.dunning.cli simula --tenant <slug> --dal ... --al ...`
+   (senza `--commit` non salva nulla) per vedere quanti solleciti sarebbero partiti e a chi.
+7. **Primo mese**: `dunning.approval_mode: all`, così ogni messaggio passa da una persona.
+
+## Questionario
+
+Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
+
+### 1. Quale gestionale usate e come si esportano fatture e incassi?
+
+- Serve a scegliere la fonte: gli XML FatturaPA (uguali per tutti, già con rate e scadenze)
+  oppure lo scadenzario esportato dal gestionale in CSV.
+- Farsi dare: 20-30 XML (anche `.p7m`) oppure l'esportazione dello scadenzario con una riga
+  per rata; l'anagrafica clienti con codice, P.IVA, email dell'amministrazione, codice di
+  pagamento; un esempio di numero fattura e di nota di credito.
+- Dove va: `imports.source`, `imports.fatturapa`, `imports.invoices_csv`,
+  `imports.customers_csv` (colonne, separatore, codifica, formato di date e importi),
+  `imports.frequency`, `numbering`.
+- Attenzione: Excel non è ancora letto (va esportato in CSV); se manca l'email
+  dell'amministrazione il sollecito viene proposto ma resta da completare a mano.
+
+### 2. Quante fatture emettete al mese e a quanto ammonta oggi lo scaduto?
+
+- Serve a capire i volumi (code di lavoro, costo dell'API) e ad avere il numero di partenza
+  con cui confrontare i risultati. Non va nel file.
+- Dopo l'importazione: `uv run python -m app.scheduling.cli scadenzario --tenant <slug>`
+  deve dare uno scaduto vicino a quello dichiarato; se è molto diverso, mancano incassi o
+  le scadenze sono calcolate in un altro modo (domanda 4).
+
+### 3. Chi fa i solleciti oggi, come, e quanto tempo ci dedica?
+
+- Serve a decidere chi approva, chi telefona e chi riceve le copie; il tempo dedicato oggi è
+  il termine di paragone per la demo.
+- Dove va: `routing.roles` (ruolo, nome, email), `dunning.escalation[].assign_to` per le
+  attività, `messaging.forward_replies_to` per la copia delle risposte.
+
+### 4. Quali termini di pagamento usate e come calcolate il fine mese?
+
+- È la domanda su cui si sbaglia più facilmente: una fattura del 31 gennaio a "30 giorni fine
+  mese" scade il 31 marzo con una convenzione e il 28 febbraio con l'altra.
+- Farsi dare: l'elenco dei codici di pagamento del gestionale con la descrizione; tre fatture
+  di fine mese con la scadenza calcolata dal gestionale; se agosto e dicembre sono "esclusi" e
+  a che giorno slittano; i clienti con condizioni particolari.
+- Dove va: `payment_terms` (codice → termini e modalità), `payment_terms_overrides`,
+  `scheduling.end_of_month`, `scheduling.excluded_months`, `scheduling.excluded_shift_day`,
+  `scheduling.default_terms`.
+- Verifica: il riepilogo di `valida` mostra per ogni codice la scadenza di una fattura del
+  31/01; il report dell'importazione segnala `scadenza_xml_diversa_dai_termini` quando il
+  calcolo non coincide con la scadenza scritta nel documento.
+
+### 5. Come vi pagano i clienti: bonifico, RiBa, altro? Quali banche?
+
+- Farsi dare: un estratto conto esportato dall'home banking di ogni banca (CSV), con almeno
+  una RiBa accreditata e, se possibile, una insoluta; quali conti ricevono i bonifici e quali
+  le RiBa.
+- Dove va: `bank_accounts`, `imports.bank_statement_csv` (colonne; importo in due colonne
+  Dare/Avere oppure in una con il segno; nome del file di ogni conto),
+  `reconciliation.operation_categories` (come quella banca chiama accrediti RiBa, insoluti,
+  spese, giroconti), `reconciliation.riba_effect_pattern`, `reconciliation.amount_tolerance`.
+- Attenzione: assegni e contanti non hanno un movimento riconoscibile; vanno abbinati a mano.
+
+### 6. Quanti passaggi di sollecito volete e dopo quanti giorni?
+
+- Dove va: `dunning.escalation` (un elemento per passo: giorni, canale, modello, attività),
+  `dunning.reminder` (preavviso prima della scadenza), `dunning.min_amount_eur`,
+  `dunning.send_days`, `dunning.quiet_periods`, `dunning.partial_payment`.
+- Consiglio: il primo passo non prima di 8-10 giorni dalla scadenza. I pagamenti puntuali
+  arrivano fino a una settimana dopo (fine settimana, ponti) e l'estratto conto si vede il
+  giorno dopo: con 7 giorni, sui dati di prova, il promemoria incrociava il pagamento.
+- Livello di automazione: `dunning.approval_mode: all` (una persona approva tutto) oppure
+  `per_level` con `requires_approval: false` sui primi passi. La messa in mora (canale `pec`)
+  non parte mai da sola.
+
+### 7. Che tono volete usare? Citate gli interessi di mora?
+
+- Farsi dare: due solleciti veri inviati di recente (il primo e uno "fermo").
+- Dove va: i modelli per passo (`template` in `dunning.escalation`); testi propri in
+  `config/tenants/<slug>/templates/it.yaml`, sostituendo solo le voci che cambiano (saluto,
+  aperture, chiusura, firma). Importi, date, fatture e IBAN li scrive sempre il codice.
+- Interessi di mora: oggi la risposta si registra soltanto (`messaging.late_interest`); il
+  calcolo secondo il D.Lgs. 231/2002 non è ancora nel sistema. La messa in mora è una bozza da
+  far validare a un avvocato.
+
+### 8. Quali clienti non devono mai ricevere solleciti automatici?
+
+- Tipicamente: società del gruppo, clienti con un accordo in corso, clienti seguiti dalla
+  direzione, enti pubblici.
+- Dove va: `dunning.excluded_customers` (codice gestionale: motivo). Il motore non propone
+  nulla per loro e la scheda del cliente lo dice. Per una sospensione temporanea si usa
+  invece un blocco dalla dashboard.
+
+### 9. A chi vanno le contestazioni e le richieste di dilazione?
+
+- Dove va: `routing.disputes` (oltre al commerciale del cliente, preso dall'anagrafica) e
+  `routing.extensions`; i ruoli sono quelli di `routing.roles`.
+- Che cosa succede: una contestazione blocca il sollecito delle fatture citate finché una
+  persona non lo sblocca; una richiesta di dilazione lo sospende per qualche giorno
+  (`replies.extension_days`) e arriva a chi deve decidere.
+
+### 10. Da quale indirizzo devono partire i messaggi, e chi gestisce il vostro DNS?
+
+- Dove va: `messaging.from_name`, `messaging.from_address`, `messaging.reply_to` (un
+  sottodominio dedicato alle risposte, es. `{ref}@risposte.azienda.it`).
+- Fuori dal file: SPF, DKIM e DMARC sul dominio dell'azienda e il servizio d'invio
+  (Postmark o SES). In sviluppo non parte nessuna email reale: solo Mailpit.
+
+### 11. Ci sono clienti esteri? In quali lingue?
+
+- Dove va: `messaging.languages_by_country`, `messaging.foreign_language`,
+  `messaging.customer_languages` (eccezioni per cliente).
+- Oggi ci sono i modelli in italiano e in inglese. La messa in mora ai clienti esteri non ha
+  la PEC: serve un altro canale, da decidere con l'azienda.
+
+### 12. Chi è il referente privacy per la firma dell'accordo sul trattamento dei dati?
+
+- Non va nel file, ma viene prima di tutto il resto: senza accordo (art. 28 GDPR) non si
+  caricano dati reali.
+- Da prevedere nell'accordo: referenti dei clienti e testo delle email; invio all'API di
+  Claude delle risposte dei clienti (`replies.enabled`) e, se accesi, delle causali
+  (`reconciliation.llm`); tempi di conservazione; hosting in UE.
+
+## Che cosa guardare dopo la prima importazione
+
+- **Report delle anomalie** (lo stampa `dataset`): documenti rifiutati, clienti senza email,
+  rate senza scadenza, scadenze diverse dai termini.
+- **Scaduto totale** contro quello dichiarato (domanda 2).
+- **Coda di riconciliazione** (`uv run python -m app.reconciliation.cli coda --tenant <slug>`):
+  se molti incassi finiscono in coda, quasi sempre manca una regola in
+  `operation_categories` o la numerazione in `numbering` non è quella vera.
+- **Simulazione dei solleciti** su un periodo passato: nessun sollecito a chi aveva pagato.
+
+## Che cosa il file non può cambiare
+
+Richiedono lavoro sul codice: file Excel, un gestionale che esporta le rate in un formato
+non tabellare, lingue oltre a italiano e inglese (servono i modelli), interessi di mora,
+canali diversi da email e PEC, regole di abbinamento specifiche di un cliente.
