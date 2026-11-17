@@ -9,6 +9,7 @@ dati del database (intestazione, totale, scadenze) e lo dice. In ogni caso porta
 
 import io
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -28,6 +29,11 @@ from app.models import Customer, Installment, Invoice, SourceFile
 from app.models.enums import CREDIT_NOTE_TYPES
 
 PROJECT_DIR = CONFIG_DIR.parent.parent
+
+
+def _dec(value: Decimal | None) -> Decimal:
+    """Vuoto → zero. Non `value or 0`: uno zero Decimal è falso e diventerebbe l'intero 0."""
+    return Decimal(0) if value is None else value
 
 
 @dataclass(frozen=True)
@@ -139,9 +145,9 @@ def invoice_pdf(
         summary = [labels["vat_summary"]] + [
             [
                 v.nature if v.vat_rate is not None and v.vat_rate == 0 and v.nature
-                else lang.number(v.vat_rate or 0),
-                lang.number(v.taxable or 0),
-                lang.number(v.tax or 0),
+                else lang.number(_dec(v.vat_rate)),
+                lang.number(_dec(v.taxable)),
+                lang.number(_dec(v.tax)),
             ]
             for v in original.vat_summary
         ]  # fmt: skip

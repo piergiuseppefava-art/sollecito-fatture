@@ -17,6 +17,7 @@ from app.config import load_tenant_config, sync_tenant
 from app.dunning import manual
 from app.dunning.engine import run_day
 from app.importers.common import sha256
+from app.importers.documents import ParsedDocument, ParsedLine, ParsedVatSummary
 from app.importers.fatturapa import read_fatturapa
 from app.messaging import inbound
 from app.messaging.cli import generate, simulated_reply
@@ -108,6 +109,22 @@ def test_email_con_testo_html_allegati_e_risposta_alla_pratica(session, cfg, ten
     (att,) = list(parsed.iter_attachments())
     assert att.get_filename() == "fattura_77-2026.pdf"
     assert att.get_content().startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("nature", ["N3.2", None])
+def test_copia_della_fattura_senza_iva(cfg, customer, invoice, nature):
+    """Riepilogo IVA a zero (cliente estero, non imponibile): `Decimal(0) or 0` dava l'intero
+    0 e la copia in PDF si rompeva all'invio."""
+    original = ParsedDocument(
+        source_ref="x", supplier_vat=("IT", "1"), customer=None, document_type="TD01",
+        number=invoice.number, issue_date=invoice.issue_date, currency="EUR", total=None,
+        lines=[ParsedLine(1, "Carpenteria", D(1), "pz", D("100.00"), D("100.00"), D(0))],
+        vat_summary=[ParsedVatSummary(D(0), D("100.00"), D(0), nature),
+                     ParsedVatSummary(None, None, None)],
+    )  # fmt: skip
+    pdf = invoice_pdf(cfg, load_language("lorvani", "it"), invoice, invoice.installments,
+                      customer, original)  # fmt: skip
+    assert pdf.content.startswith(b"%PDF")
 
 
 def test_mai_email_reali_in_sviluppo(monkeypatch):
