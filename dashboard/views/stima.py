@@ -12,7 +12,7 @@ import streamlit as st
 
 from app.reporting.estimate import EstimateConfigError, estimate, load_assumptions, measured
 from app.reporting.overview import overview
-from dashboard.common import ctx, eur
+from dashboard.common import ctx
 
 
 def _num(value: Decimal, decimals: int = 0) -> str:
@@ -61,9 +61,9 @@ def render() -> None:
                       help=f"Su {_num(s.hours_year)} ore all'anno dedicate oggi a incassi "
                            "e solleciti")  # fmt: skip
             st.metric("Giorni di incasso recuperati", _num(s.days_recovered, 1))
-            st.metric("Liquidità liberata (una volta)", eur(s.cash_freed),
+            st.metric("Liquidità liberata (una volta)", f"{_num(s.cash_freed)} €",
                       help="Fatturato giornaliero × giorni recuperati")  # fmt: skip
-            st.metric("Oneri finanziari risparmiati all'anno", eur(s.interest_saved),
+            st.metric("Oneri finanziari risparmiati all'anno", f"{_num(s.interest_saved)} €",
                       help="Liquidità liberata × costo del denaro")  # fmt: skip
 
     m = measured(c.session, c.tenant.id, c.day)

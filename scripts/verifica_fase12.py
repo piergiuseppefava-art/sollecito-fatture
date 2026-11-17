@@ -5,12 +5,12 @@
     uv run python -m scripts.verifica_fase12  # 2 chiamate a Claude (classificazione)
 
 Apre le pagine della dashboard come un utente (`streamlit.testing`, senza browser), fa i
-clic del copione e controlla che succeda quello che il copione dice: panoramica, estratto del
-giorno abbinato quasi tutto da solo, proposta confermata con un clic e bonifico cumulativo
-lasciato a una persona, solleciti approvati e inviati, una promessa che sospende il sollecito
-fino alla data detta dal cliente, una contestazione che blocca la fattura e arriva al
-commerciale (in Mailpit), stima. Legge il database solo per scegliere a quali messaggi
-rispondere e per i controlli finali. Si ferma al primo errore.
+clic del copione e controlla che succeda quello che il copione dice: panoramica; estratto del
+giorno abbinato quasi tutto da solo (acconti, RiBa insoluta, insoluto recuperato); la sola
+proposta incerta confermata con un clic; solleciti approvati e inviati; una promessa che
+sospende il sollecito fino alla data detta dal cliente; una contestazione che blocca la
+fattura e arriva al commerciale (in Mailpit); stima. Legge il database solo per scegliere a
+quali messaggi rispondere e per i controlli finali. Si ferma al primo errore.
 """
 
 import json
@@ -79,8 +79,8 @@ def main() -> None:
     for e in items:
         print(f"   {e.label[:110]}")
     proposals = [e for e in items if e.label.startswith("[PROPOSTA]")]
-    if len(proposals) != 1 or len(items) != 2:
-        fail(f"attesi una proposta e un movimento in coda, trovati {len(items)} elementi")
+    if len(proposals) != 1 or len(items) != 1:
+        fail(f"attesa una sola proposta da confermare, trovati {len(items)} elementi")
     click(at, "✅ Conferma", proposals[0])
 
     print("4. Motore, testi, approvazioni, invio")
@@ -136,15 +136,17 @@ def main() -> None:
         )
         if hold is None:
             fail("contestazione: nessun blocco")
-        what = "la fattura" if hold.invoice_id else "tutto il cliente"
-        print(f"   contestazione: {name(s, notice.customer_id)}, bloccato {what} ({hold.reason})")
+        what = "sulla fattura" if hold.invoice_id else "su tutto il cliente"
+        print(f"   contestazione: {name(s, notice.customer_id)}, blocco {what} ({hold.reason})")
         queued = s.execute(
             select(BankTransaction.description)
             .join(ReconciliationResult,
                   ReconciliationResult.bank_transaction_id == BankTransaction.id)
             .where(ReconciliationResult.outcome == "queued")
         ).scalars().all()  # fmt: skip
-        print(f"   in coda per una persona: {queued}")
+        if queued:
+            fail(f"movimenti ancora in coda dopo la conferma: {queued}")
+        print("   coda di riconciliazione vuota")
     with urllib.request.urlopen(MAILPIT, timeout=5) as resp:  # noqa: S310 (solo Mailpit locale)
         subjects = [m["Subject"] for m in json.load(resp)["messages"]]
     forwarded = [x for x in subjects if x.startswith("[Contestazione]")]

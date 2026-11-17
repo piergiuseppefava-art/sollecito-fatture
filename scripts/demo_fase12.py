@@ -29,6 +29,7 @@ from app.dunning.engine import run_day
 from app.models import BankTransaction, Installment, Invoice, ReconciliationResult, Tenant
 from app.models.enums import ReconciliationOutcome
 from app.reconciliation import manual
+from app.reconciliation.engine import reconcile
 from app.reporting.overview import overview
 from scripts.demo_fase8 import DATASET, ROOT, check_mailpit, demo_url
 from scripts.demo_fase10 import prepare_day
@@ -97,8 +98,22 @@ def _installment(session: Session, tenant: Tenant, t: dict) -> int:
     return inst
 
 
+def day_cases(day: date, folder: Path = DATASET) -> Counter:
+    """Casi difficili dell'estratto del giorno, dalla verità (acconti, RiBa insolute...)."""
+    moves, _ = _truth(folder)
+    return Counter(
+        case
+        for m in moves.values()
+        if m["data_contabile"] == day.isoformat()
+        for case in m["casi"].split("|")
+        if case
+    )
+
+
 def check_day(session: Session, cfg: TenantConfig, tenant: Tenant, day: date) -> dict:
-    """I numeri e i casi del giorno; DemoNotReady se manca qualcosa che il copione usa."""
+    """I numeri e i casi del giorno; DemoNotReady se manca qualcosa che il copione usa.
+    La coda prima dell'estratto del giorno può essere vuota: con un operatore che la chiude
+    ogni giorno è normale; il caso da decidere arriva con l'estratto del giorno."""
     ov = overview(session, cfg, tenant.id, day, months=12)
     over60 = sum(v for k, v in ov.buckets.items() if k not in ("1-30", "31-60"))
     queue = session.execute(
@@ -115,14 +130,15 @@ def check_day(session: Session, cfg: TenantConfig, tenant: Tenant, day: date) ->
     problems = []
     if ov.overdue <= 0:
         problems.append("nessuno scaduto da mostrare in panoramica")
-    if not queue:
-        problems.append("coda di riconciliazione vuota")
+    cases = day_cases(day)
+    if not cases:
+        problems.append("nessun caso difficile nell'estratto del giorno")
     email_levels = {k for k in levels if k.startswith("sollecito") or k == "preavviso"}
     if len(email_levels) < 2 or not any(k.startswith("sollecito") for k in levels):
         problems.append(f"solleciti del giorno troppo pochi per il copione: {dict(levels)}")
     if problems:
         raise DemoNotReady("; ".join(problems))
-    return {"overview": ov, "over60": over60, "queue": queue, "levels": levels}
+    return {"overview": ov, "over60": over60, "queue": queue, "levels": levels, "cases": cases}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -140,6 +156,10 @@ def main(argv: list[str] | None = None) -> None:
         closed.append(resolve_backlog(session, tenant, keep_from))
         print(f"   operatore simulato: {closed[0]} movimenti arretrati chiusi "
               f"(prima del {keep_from:%d/%m})")  # fmt: skip
+        # Chiusi gli arretrati, i movimenti rimasti in coda si riprovano (come farebbe il giro
+        # del giorno dopo): un incasso ambiguo per colpa di un arretrato ora può essere certo.
+        run = reconcile(session, load_tenant_config("lorvani"), tenant)
+        print(f"   riconciliazione ripetuta: {run.processed - run.unchanged} esiti cambiati")
 
     daily_files = prepare_day(day, before_engine=operator)
 
@@ -158,8 +178,9 @@ def main(argv: list[str] | None = None) -> None:
     print(f"\n5. Controlli del giorno superati. Numeri da dire ({day:%d/%m/%Y}):")
     print(f"   scaduto {_meur(ov.overdue)}, {pct}% da oltre 60 giorni, {ov.customers_overdue} "
           f"clienti; DSO {ov.dso} giorni, ritardo medio {ov.days_late} giorni")  # fmt: skip
-    print("   coda di riconciliazione prima dell'estratto del giorno:")
-    print("\n".join(queue))
+    print("   coda di riconciliazione prima dell'estratto del giorno: "
+          + ("\n".join(["", *queue]) if queue else "vuota"))  # fmt: skip
+    print(f"   casi difficili nell'estratto del giorno: {dict(info['cases'])}")
     print(f"   azioni che il motore proporrà: {dict(info['levels'])}")
     print(f"\nPronto. Estratti conto del {day:%d/%m/%Y} da caricare nella pagina Giornata:")
     for path, n in daily_files:
