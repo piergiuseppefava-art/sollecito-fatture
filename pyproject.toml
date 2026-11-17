@@ -25,7 +25,8 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not lento'"
+markers = ["lento: simulazione su 12 mesi, minuti (uv run pytest -m lento)"]
 
 [tool.ruff]
 line-length = 100
