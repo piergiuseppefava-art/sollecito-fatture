@@ -18,6 +18,7 @@ invio a Mailpit, risposte (pagina Simulatore), ricezione e classificazione, code
 import argparse
 import csv
 import io
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from sqlalchemy.orm import Session
 from app.config import load_tenant_config, sync_tenant
 from app.dunning.engine import simulate
 from app.importers.cli import import_bank, import_customers, import_invoices
-from app.models import DunningAction
+from app.models import DunningAction, Tenant
 from app.models.enums import ActionStatus
 from app.reconciliation.engine import reconcile
 from app.reconciliation.llm import proposer_from_config
@@ -58,15 +59,10 @@ def split_statement(path: Path, cfg, day: date) -> tuple[Path, Path, int, int]:
     return history, daily, len(before), len(today)
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Demo della Fase 10")
-    parser.add_argument("--giorno", type=date.fromisoformat, default=date(2026, 3, 12))
-    parser.add_argument("--tieni-mailpit", action="store_true",
-                        help="non svuotare Mailpit (di norma si svuota: le risposte di una demo "
-                        "precedente citano pratiche che non esistono più)")  # fmt: skip
-    args = parser.parse_args(argv)
-    day = args.giorno
-    check_mailpit(empty=not args.tieni_mailpit)
+def prepare_day(day: date, before_engine: Callable[[Session, Tenant], None] | None = None):
+    """Rifà il database della demo fermandosi al giorno prima; restituisce gli estratti del
+    giorno (percorso, movimenti). `before_engine` gira dopo la riconciliazione e prima del
+    motore (es. un operatore simulato che svuota la coda arretrata)."""
     url = demo_url()
     print(f"1. Database della demo rifatto da zero ({make_url(url).database})")
     reset(url)
@@ -87,6 +83,10 @@ def main(argv: list[str] | None = None) -> None:
             print(f"   {path.name}: {n_before} movimenti importati, {n_today} del giorno")
         update_schedule(session, cfg, tenant)
         reconcile(session, cfg, tenant, llm=proposer_from_config(cfg))
+        session.commit()
+        if before_engine:
+            before_engine(session, tenant)
+            session.commit()
         session.execute(text("ANALYZE"))
         session.commit()
         print(f"4. Motore dal {cfg_start()} al {day - timedelta(days=1)} (azioni già inviate)…")
@@ -97,6 +97,19 @@ def main(argv: list[str] | None = None) -> None:
             .values(status=ActionStatus.DONE)
         )
         session.commit()
+    return daily_files
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Demo della Fase 10")
+    parser.add_argument("--giorno", type=date.fromisoformat, default=date(2026, 3, 12))
+    parser.add_argument("--tieni-mailpit", action="store_true",
+                        help="non svuotare Mailpit (di norma si svuota: le risposte di una demo "
+                        "precedente citano pratiche che non esistono più)")  # fmt: skip
+    args = parser.parse_args(argv)
+    day = args.giorno
+    check_mailpit(empty=not args.tieni_mailpit)
+    daily_files = prepare_day(day)
     print(f"\nPronto. Estratti conto del {day:%d/%m/%Y} da caricare nella pagina Giornata:")
     for path, n in daily_files:
         print(f"   {path.relative_to(ROOT)}  ({n} movimenti)")

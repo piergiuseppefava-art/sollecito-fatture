@@ -1,0 +1,177 @@
+"""Demo della Fase 12: la giornata di lunedì 7 settembre 2026 in Officine Metalliche Lorvani.
+
+    mailpit                                   # in un altro terminale
+    uv run python -m scripts.demo_fase12 [--giorno 2026-09-07] [--tieni-mailpit]
+    SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py
+
+Il servizio è attivo da novembre 2025: lo script rifà il database della demo fino al giorno
+prima (come `demo_fase10`) e in più fa lavorare un operatore simulato, che ha chiuso la coda
+di riconciliazione giorno per giorno secondo la verità del dataset. Restano da gestire solo i
+movimenti degli ultimi giorni, quelli che la demo mostra. Poi controlla che il giorno abbia
+quello che il copione (docs/DEMO.md) racconta e stampa i numeri da dire.
+
+Nessuna chiamata a Claude qui: la riconciliazione con il modello è spenta per Lorvani; le
+risposte dei clienti si classificano durante la demo (circa 2 chiamate).
+"""
+
+import argparse
+import csv
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.config import TenantConfig, load_tenant_config
+from app.dunning.engine import run_day
+from app.models import BankTransaction, Installment, Invoice, ReconciliationResult, Tenant
+from app.models.enums import ReconciliationOutcome
+from app.reconciliation import manual
+from app.reporting.overview import overview
+from scripts.demo_fase8 import DATASET, ROOT, check_mailpit, demo_url
+from scripts.demo_fase10 import prepare_day
+
+DAY = date(2026, 9, 7)
+KEEP_DAYS = 7  # la coda degli ultimi giorni resta da gestire: è quella che si mostra
+OPERATOR = "operatore (storico demo)"
+PENDING = (ReconciliationOutcome.PROPOSED, ReconciliationOutcome.QUEUED)
+
+
+class DemoNotReady(Exception):
+    """Il giorno scelto non ha quello che il copione racconta."""
+
+
+def _truth(folder: Path) -> tuple[dict[str, dict], dict[str, list[dict]]]:
+    with open(folder / "verita" / "movimenti.csv", encoding="utf-8") as f:
+        moves = {r["riferimento"]: r for r in csv.DictReader(f)}
+    allocs: dict[str, list[dict]] = defaultdict(list)
+    with open(folder / "verita" / "allocazioni.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            if r["origine"] == "movimento" and r["stato"] == "confermata":
+                allocs[r["riferimento"]].append(r)
+    return moves, allocs
+
+
+def resolve_backlog(session: Session, tenant: Tenant, before: date, folder: Path = DATASET) -> int:
+    """L'operatore simulato chiude la coda arretrata (movimenti prima di `before`) come avrebbe
+    fatto giorno per giorno: incassi dei clienti abbinati alle rate della verità, il resto
+    escluso. Restituisce quanti movimenti ha chiuso."""
+    moves, allocs = _truth(folder)
+    ctx = manual.Context.make(session, tenant, OPERATOR)
+    rows = session.execute(
+        select(BankTransaction)
+        .join(ReconciliationResult, ReconciliationResult.bank_transaction_id == BankTransaction.id)
+        .where(
+            BankTransaction.tenant_id == tenant.id,
+            BankTransaction.booking_date < before,
+            ReconciliationResult.outcome.in_(PENDING),
+        )
+        .order_by(BankTransaction.booking_date, BankTransaction.id)
+    ).scalars().all()  # fmt: skip
+    for tx in rows:
+        truth = moves.get(tx.bank_reference or "")
+        targets = allocs.get(tx.bank_reference or "", [])
+        if truth is None or truth["categoria"] != "incasso_cliente" or not targets:
+            manual.ignore(ctx, tx.id, "non è un incasso da clienti (storico della demo)")
+            continue
+        pairs = [(_installment(session, tenant, t), Decimal(t["importo"])) for t in targets]
+        manual.allocate(ctx, tx.id, pairs)
+    return len(rows)
+
+
+def _installment(session: Session, tenant: Tenant, t: dict) -> int:
+    inst = session.execute(
+        select(Installment.id)
+        .join(Invoice, Invoice.id == Installment.invoice_id)
+        .where(
+            Invoice.tenant_id == tenant.id,
+            Invoice.number == t["fattura_numero"],
+            Invoice.issue_date == date.fromisoformat(t["fattura_data"]),
+            Installment.seq == int(t["rata"]),
+        )
+    ).scalar_one_or_none()  # fmt: skip
+    if inst is None:
+        raise DemoNotReady(f"rata della verità non trovata: {t['fattura_numero']} rata {t['rata']}")
+    return inst
+
+
+def check_day(session: Session, cfg: TenantConfig, tenant: Tenant, day: date) -> dict:
+    """I numeri e i casi del giorno; DemoNotReady se manca qualcosa che il copione usa."""
+    ov = overview(session, cfg, tenant.id, day, months=12)
+    over60 = sum(v for k, v in ov.buckets.items() if k not in ("1-30", "31-60"))
+    queue = session.execute(
+        select(BankTransaction, ReconciliationResult)
+        .join(ReconciliationResult, ReconciliationResult.bank_transaction_id == BankTransaction.id)
+        .where(BankTransaction.tenant_id == tenant.id, ReconciliationResult.outcome.in_(PENDING))
+        .order_by(BankTransaction.booking_date)
+    ).all()  # fmt: skip
+    # Le azioni che il motore proporrà oggi: provate e annullate.
+    nested = session.begin_nested()
+    result = run_day(session, cfg, tenant, day)
+    levels = Counter(result.actions)
+    nested.rollback()
+    problems = []
+    if ov.overdue <= 0:
+        problems.append("nessuno scaduto da mostrare in panoramica")
+    if not queue:
+        problems.append("coda di riconciliazione vuota")
+    email_levels = {k for k in levels if k.startswith("sollecito") or k == "preavviso"}
+    if len(email_levels) < 2 or not any(k.startswith("sollecito") for k in levels):
+        problems.append(f"solleciti del giorno troppo pochi per il copione: {dict(levels)}")
+    if problems:
+        raise DemoNotReady("; ".join(problems))
+    return {"overview": ov, "over60": over60, "queue": queue, "levels": levels}
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Demo della Fase 12 (copione in docs/DEMO.md)")
+    parser.add_argument("--giorno", type=date.fromisoformat, default=DAY)
+    parser.add_argument("--tieni-mailpit", action="store_true",
+                        help="non svuotare Mailpit (di norma si svuota)")  # fmt: skip
+    args = parser.parse_args(argv)
+    day = args.giorno
+    check_mailpit(empty=not args.tieni_mailpit)
+    keep_from = day - timedelta(days=KEEP_DAYS)
+    closed = []
+
+    def operator(session: Session, tenant: Tenant) -> None:
+        closed.append(resolve_backlog(session, tenant, keep_from))
+        print(f"   operatore simulato: {closed[0]} movimenti arretrati chiusi "
+              f"(prima del {keep_from:%d/%m})")  # fmt: skip
+
+    daily_files = prepare_day(day, before_engine=operator)
+
+    cfg = load_tenant_config("lorvani")
+    with Session(create_engine(demo_url())) as session:
+        tenant = session.execute(select(Tenant).where(Tenant.slug == cfg.slug)).scalar_one()
+        info = check_day(session, cfg, tenant, day)
+        queue = [
+            f"     {tx.booking_date:%d/%m}  {tx.amount} EUR  {(tx.description or '')[:45]}"
+            f"  — {res.reason or res.rule}"
+            for tx, res in info["queue"]
+        ]
+        session.rollback()
+    ov = info["overview"]
+    pct = round(100 * info["over60"] / ov.overdue) if ov.overdue else 0
+    print(f"\n5. Controlli del giorno superati. Numeri da dire ({day:%d/%m/%Y}):")
+    print(f"   scaduto {_meur(ov.overdue)}, {pct}% da oltre 60 giorni, {ov.customers_overdue} "
+          f"clienti; DSO {ov.dso} giorni, ritardo medio {ov.days_late} giorni")  # fmt: skip
+    print("   coda di riconciliazione prima dell'estratto del giorno:")
+    print("\n".join(queue))
+    print(f"   azioni che il motore proporrà: {dict(info['levels'])}")
+    print(f"\nPronto. Estratti conto del {day:%d/%m/%Y} da caricare nella pagina Giornata:")
+    for path, n in daily_files:
+        print(f"   {path.relative_to(ROOT)}  ({n} movimenti)")
+    print("\nAvvio della dashboard (Mailpit acceso per invio e risposte), poi docs/DEMO.md:")
+    print(f"   SOLLECITO_DB=demo SOLLECITO_OGGI={day.isoformat()} "
+          "uv run streamlit run dashboard/app.py")  # fmt: skip
+
+
+def _meur(value: Decimal) -> str:
+    return f"{value / Decimal(1_000_000):.2f} milioni di euro".replace(".", ",")
+
+
+if __name__ == "__main__":
+    main()
