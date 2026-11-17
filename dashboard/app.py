@@ -26,6 +26,7 @@ from dashboard.views import (  # noqa: E402
     riconciliazione,
     risposte,
     simulatore,
+    stima,
 )
 
 st.set_page_config(page_title="Sollecito", page_icon="📬", layout="wide")
@@ -40,6 +41,7 @@ pages = [
     st.Page(risposte.render, title="Risposte", url_path="risposte"),
     st.Page(clienti.render, title="Clienti", url_path="clienti"),
     st.Page(anomalie.render, title="Anomalie", url_path="anomalie"),
+    st.Page(stima.render, title="Stima", url_path="stima"),
 ]
 if ctx.demo:
     pages.append(st.Page(simulatore.render, title="Simulatore (demo)", url_path="simulatore"))

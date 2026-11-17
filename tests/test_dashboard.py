@@ -189,7 +189,7 @@ def test_estratto_del_giorno_importato_e_riconciliato(session, cfg, tenant, cust
 # --- pagine ------------------------------------------------------------------------------
 
 PAGES = ["panoramica", "giornata", "approvazioni", "riconciliazione", "risposte", "clienti",
-         "anomalie", "simulatore"]  # fmt: skip
+         "anomalie", "simulatore", "stima"]  # fmt: skip
 
 
 def app_for(page: str) -> AppTest:

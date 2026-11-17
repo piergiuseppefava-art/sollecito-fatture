@@ -1,0 +1,26 @@
+# Ipotesi della pagina "Stima" della dashboard (Fase 12): la chiusura della demo.
+# Non dipendono da un'azienda: sono le ipotesi commerciali del servizio. Ogni numero ha la
+# sua fonte; dove ci sono due valori, sono [prudente, ottimista].
+# I dati dell'azienda (fatturato, ritardo attuale) si scrivono nella pagina.
+
+ore_settimanali:                 # ore dedicate a incassi e solleciti
+  valori: [4, 7]
+  fonte: "ricerca di mercato (novembre 2026), PMI manifatturiera con 150-200 fatture al mese"
+quota_risparmiata:               # parte di quelle ore che il sistema toglie
+  valori: [0.5, 0.7]
+  fonte: "ipotesi di progetto da confermare: approvazioni e telefonate restano a una persona"
+giorni_recuperati:               # riduzione del ritardo medio di pagamento
+  valori: [3, 5]
+  fonte: "obiettivo della ricerca di mercato, non ancora misurato (si misura al pilota)"
+settimane_lavorative:
+  valore: 46
+  fonte: "52 settimane meno ferie e festivi"
+costo_denaro:                    # tasso annuo su fido o anticipo fatture
+  valore: 0.045
+  fonte: "ricerca di mercato (novembre 2026), costo del denaro ipotizzato per una PMI"
+ritardo_medio_settore:           # giorni oltre la scadenza, industria
+  valore: 7.3
+  fonte: "Cerved, terzo trimestre 2025 (dalla ricerca di mercato; aggiungere il link)"
+minuti_telefonata:               # solo per il copione, non entra nel calcolo
+  valori: [25, 40]
+  fonte: "ricerca di mercato (novembre 2026), costo operativo di una telefonata di sollecito"
