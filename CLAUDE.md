@@ -93,3 +93,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (in `data/synthetic/valbruna-seed-42`) · misura senza toccare il database principale:
   `uv run python -m synthetic.evaluate_reconciliation data/synthetic/valbruna-seed-42 --tenant valbruna --importa --test-db`
   (uguale per `evaluate_dunning` e `review_messages`)
+- Demo (Fase 12): copione `docs/DEMO.md`, video `docs/VIDEO.md`
+  · prepara (1 minuto, nessuna chiamata API): `uv run python -m scripts.demo_fase12`
+  · dashboard: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py`
+  · prova a vuoto del copione (2 chiamate a Claude): `uv run python -m scripts.verifica_fase12`
+  · ipotesi della pagina Stima: `config/stima.yaml` · test sull'anno intero: `uv run pytest -m lento`

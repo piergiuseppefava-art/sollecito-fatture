@@ -892,3 +892,72 @@ prima su seed 42, 1, 7, 99. Test: 435 passati (26 nuovi).
   segnalato (`valida` non legge il database).
 - Dalla Fase 9, invariati: etichette da rivedere, insieme di risposte scritto da te, Sonnet
   con il prompt v3 non misurato (~0,30 $, da concordare).
+
+## Fase 12 — Test e demo (materiali pronti, 2026-11-17; manca la prova con una persona)
+
+**Criterio "Finita quando" non ancora verificabile da me:** una persona che non conosce il
+progetto deve guardare la demo e saper spiegare cosa fa il servizio e perché le servirebbe.
+Tutto il resto è pronto e provato: la demo si prepara in un minuto e la prova a vuoto
+(`scripts.verifica_fase12`) rifà il copione dalla dashboard e passa (2 chiamate a Sonnet).
+Test: 448 passati più quello lento sull'anno (13 nuovi).
+
+### Fatto
+- **Simulazione dell'anno come test** (`tests/test_anno_completo.py`, `uv run pytest -m lento`,
+  circa 1 minuto, esclusa dal giro normale): dataset seed 42 completo importato, riconciliato e
+  sollecitato giorno per giorno dal 1/11/2025 al 31/10/2026; zero abbinamenti automatici
+  sbagliati, zero solleciti a chi aveva pagato, zero errori di calendario e di sequenza.
+- **Demo del 7 settembre 2026** (`scripts/demo_fase12.py`): rifà `sollecito_demo` fino al giorno
+  prima (preparazione di `demo_fase10`, ora in `prepare_day`); un **operatore simulato** chiude
+  secondo la verità la coda di riconciliazione arretrata (28 movimenti), poi la riconciliazione
+  si ripete; controlla che il giorno abbia ciò che il copione usa e stampa i numeri da dire.
+- **Prova a vuoto** (`scripts/verifica_fase12.py`): panoramica, estratto del giorno (15 su 16
+  movimenti dei clienti gestiti da soli: 7 acconti, RiBa insoluta, insoluto recuperato), la sola
+  proposta confermata, 4 azioni del motore e 3 email, promessa di C.M.B. Strutture (sospeso fino
+  al 18/09, conferma inviata), contestazione di Colombo Impiantistica (blocco sulla fattura
+  1338/2026, inoltro al commerciale e all'ufficio qualità in Mailpit), stima.
+- **Simulatore:** le risposte «Promessa» e «Contestazione» citano le fatture del messaggio
+  scelto e una data (il primo venerdì dopo una settimana).
+- **Pagina Stima** (`app/reporting/estimate.py`, `dashboard/views/stima.py`): ore risparmiate,
+  giorni recuperati, liquidità liberata, oneri finanziari, in due scenari (prudente/ottimista);
+  ipotesi con la fonte in `config/stima.yaml` (chiavi sconosciute o senza fonte rifiutate);
+  accanto, quanto il sistema ha fatto davvero negli ultimi 90 giorni (98,4% degli incassi
+  abbinati senza intervento sulla demo).
+- **Copioni:** `docs/DEMO.md` (15 minuti nei 7 passi della guida, con battute, clic, numeri
+  attesi, domande probabili, cosa fare se qualcosa va storto) e `docs/VIDEO.md` (3-4 minuti,
+  scene con tempi e voce, come registrare).
+- **Bug trovato dalla prova:** la copia della fattura in PDF si rompeva all'invio per le fatture
+  con riepilogo IVA a zero (clienti esteri): `Decimal(0) or 0` dà l'intero 0. Corretto, con test.
+
+### Decisioni prese
+- **Invio reale rimandato** (decisione dell'utente): la demo usa Mailpit come casella dei
+  clienti; la prova verso Gmail/Outlook con un dominio (~10-15 €/anno) e Brevo (gratuito) si fa
+  prima del pilota, senza nuove dipendenze (SMTP con autenticazione).
+- **Storia della demo: servizio attivo da mesi** (scelta dell'utente), azienda Lorvani,
+  chiamate a Claude ammesse (2 per demo, pochi centesimi).
+- **Giorno: lunedì 7 settembre 2026**, scelto su tutto l'anno: estratto ricco di casi difficili
+  risolti da soli, una proposta incerta, livelli diversi da approvare, un sollecito e un
+  preavviso a cui far rispondere i clienti.
+- **Numeri della panoramica quelli veri del dataset** (743 mila € scaduti, 22% oltre 60 giorni,
+  DSO 81), non quelli d'esempio della guida (1,2 milioni, 30%).
+- **Un solo caso da risolvere con un clic invece di due** (la guida ne chiede due): con la coda
+  chiusa ogni giorno, il 7/9 ha un solo movimento incerto; il bonifico cumulativo del 3/9, che
+  sembrava il secondo, era in coda solo perché la preparazione non chiudeva gli arretrati prima
+  di riconciliare (con la coda gestita viene abbinato da solo, e giusto). La demo mostra invece i
+  casi difficili risolti da soli: racconta meglio la regola «nel dubbio chiede».
+- **Ipotesi della stima dalla ricerca di mercato dell'utente** (ore 4-7 a settimana, giorni
+  recuperati 3-5, costo del denaro 4,5%, ritardo di settore 7,3 giorni Cerved Q3 2025, telefonata
+  25-40 minuti solo nel copione); **quota di ore risparmiate 50-70% è un'ipotesi mia**, segnata
+  come tale nel file.
+
+### Cosa resta aperto
+- **Prova con una persona** che non conosce il progetto (criterio della fase): dell'utente.
+- **Video** da registrare (copione in `docs/VIDEO.md`).
+- **Invio reale** verso caselle vere (spam, lettura da telefono): prima del pilota.
+- **Fonti della stima:** link al rapporto Cerved; quota di ore risparmiate da confermare con le
+  interviste; i giorni recuperati sono un obiettivo, da misurare al pilota (nei dati sintetici i
+  clienti non reagiscono ai solleciti, quindi non si possono misurare qui).
+- **Aspetto grafico della dashboard** non visto in un browser (verifiche con `streamlit.testing`):
+  da guardare prima della prima demo dal vivo.
+- **Condizioni del pilota** (durata, costo, cosa misurare) da decidere prima di presentarlo.
+- Dalle fasi precedenti, invariati: accesso e ruoli della dashboard, etichette delle risposte e
+  insieme scritto dall'utente, correzione della riconciliazione da ricontrollare su dati veri.
