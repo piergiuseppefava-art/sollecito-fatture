@@ -961,3 +961,33 @@ Test: 448 passati più quello lento sull'anno (13 nuovi).
 - **Condizioni del pilota** (durata, costo, cosa misurare) da decidere prima di presentarlo.
 - Dalle fasi precedenti, invariati: accesso e ruoli della dashboard, etichette delle risposte e
   insieme scritto dall'utente, correzione della riconciliazione da ricontrollare su dati veri.
+
+## Sicurezza — da fare prima del pilota (revisione del 2026-11-22)
+
+Rimandata per scelta dell'utente: prima la demo funzionante (LinkedIn e cliente), poi questi
+punti, **tutti prima di caricare dati reali**. Già a posto: niente segreti in git, XML letto
+senza rete né entità esterne, nessun SQL composto a mano, nomi dei file caricati ripuliti,
+email dei clienti trattate come dati non fidati (prompt, mascheramento, regole nel codice,
+testo semplice in dashboard), importi e IBAN solo dal codice, registro eventi in sola
+aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
+
+1. **Dashboard aperta sulla rete locale** (nuovo): Streamlit ascolta su tutti gli indirizzi;
+   chi è sullo stesso Wi-Fi apre `http://<IP>:8501` e approva o scarta azioni. Correzione:
+   `.streamlit/config.toml` con `address = "127.0.0.1"` (da fare già per la demo dal vivo).
+2. **Nessun login sulla dashboard:** il nome si scrive nella barra laterale. Serve un accesso
+   protetto da password (la guida ne chiede uno solo) e HTTPS.
+3. **Solleciti fermabili da chiunque** (nuovo): gli indirizzi di risposta sono sequenziali
+   (`pratica-123@...`); un'email da un mittente che non è tra i referenti, se collegata per
+   indirizzo, può bloccare le fatture con una «contestazione» (fino a `sblocca`) o sospendere
+   5 giorni con «già pagato». Il controllo sul mittente oggi c'è solo per i documenti.
+   Ipotesi: contestazione e «già pagato» da mittenti sconosciuti in coda manuale; codice
+   casuale nell'indirizzo di risposta.
+4. **PostgreSQL in `trust`:** password `scram-sha-256` in `pg_hba.conf`, ruolo applicativo
+   separato da quello delle migrazioni (niente UPDATE/DELETE su `events`), row level security
+   per `tenant_id`.
+5. **Server esposto:** `WEBHOOK_TOKEN` (o firma del provider) e HTTPS; SPF/DKIM/DMARC sul
+   dominio di invio.
+6. **GDPR:** DPA art. 28 con Anthropic tra i sotto-responsabili (email dei clienti, causali),
+   hosting UE, cifratura a riposo, backup, conservazione dei messaggi e anonimizzazione.
+7. **Controllo delle librerie:** `uvx pip-audit` mai eseguito (manda l'elenco dei pacchetti a
+   un servizio esterno: chiedere prima).
