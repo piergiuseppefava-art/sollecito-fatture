@@ -1,8 +1,8 @@
 """Verifica della Fase 10: una giornata completa fatta SOLO dalla dashboard.
 
     mailpit                                   # in un altro terminale
-    uv run python -m scripts.demo_fase10      # prepara la demo al giorno prima
-    uv run python -m scripts.verifica_fase10  # ~5 chiamate a Claude (classificazione)
+    uv run python -m scripts.demo.giornata_12_marzo      # prepara la demo al giorno prima
+    uv run python -m scripts.demo.prova_12_marzo  # ~5 chiamate a Claude (classificazione)
 
 Apre le pagine della dashboard come un utente (`streamlit.testing`, senza browser) e clicca
 gli stessi pulsanti: estratto del giorno, motore, testi, approvazioni (una modifica, un
@@ -15,7 +15,7 @@ import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 os.environ["SOLLECITO_DB"] = "demo"
 os.environ.setdefault("SOLLECITO_OGGI", "2026-03-12")
 
@@ -67,7 +67,7 @@ def main() -> None:
     at = page("giornata")
     files = sorted((ROOT / "data" / "demo" / "estratti").glob(f"*_{day}.csv"))
     if not files:
-        sys.exit("Nessun estratto del giorno: lanciare prima scripts.demo_fase10")
+        sys.exit("Nessun estratto del giorno: lanciare prima scripts.demo.giornata_12_marzo")
     for f in files:
         at.file_uploader[0].upload(f.name, f.read_bytes(), "text/csv")
     click(at, "Importa e riconcilia")

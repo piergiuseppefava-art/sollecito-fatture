@@ -46,7 +46,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (vista e trigger sono scritti a mano nella migrazione, non da autogenerate)
 - Test: `uv run pytest` (usa `TEST_DATABASE_URL`, ricrea lo schema del database `*_test`)
 - Lint e formattazione: `uv run ruff check . && uv run ruff format .`
-- Verifica Fase 1: `uv run python -m scripts.demo_fase1` (`--commit` per salvare i dati)
+- Verifica Fase 1: `uv run python -m scripts.esempio_residui` (`--commit` per salvare i dati)
 - Dataset sintetico: `uv run python -m synthetic.generate` (seed 42 in `data/synthetic/seed-42`;
   `--seed N`, `--small` per lo scenario ridotto, `--force` per rigenerare)
   · verifica: `uv run python -m synthetic.validate data/synthetic/seed-42`
@@ -71,21 +71,21 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (casella su http://127.0.0.1:8025) · server: `uv run uvicorn app.api.main:app --port 8000`
   · `uv run python -m app.messaging.cli invia|ricevi --tenant lorvani`
   · `simula-risposta MESSAGGIO --testo "..."` · `esporta-pec AZIONE --file x.pdf` · `segna-inviata AZIONE`
-  · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo_fase8 [--svuota-mailpit]`
+  · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo.posta_12_marzo [--svuota-mailpit]`
   · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
 - Risposte (Fase 9): `uv run python -m app.replies.cli classifica --tenant lorvani [--al ...]`
   (anche da sola dopo `ricevi` e dopo il webhook) · `coda` · `mostra|chiudi|riclassifica MESSAGGIO`
   · `collega MESSAGGIO CLIENTE` · `contatto conferma|rifiuta MESSAGGIO`
   · misura del classificatore (chiama l'API, risposte in cache):
   `uv run python -m synthetic.evaluate_replies --insieme verifica [--modello ...] [--ripetizioni N]`
-  · demo: `uv run python -m scripts.demo_fase9 [--svuota-mailpit] [--senza-api]`
+  · demo: `uv run python -m scripts.demo.risposte_claude [--svuota-mailpit] [--senza-api]`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
   `tests/test_migrations.py` sul database di test
 - Dashboard (Fase 10): `uv run streamlit run dashboard/app.py` (http://localhost:8501)
   · sulla demo: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py`
-  · demo della giornata: `uv run python -m scripts.demo_fase10` (svuota Mailpit, rifà
+  · demo della giornata: `uv run python -m scripts.demo.giornata_12_marzo` (svuota Mailpit, rifà
   `sollecito_demo` al giorno prima, estratti del giorno in `data/demo/estratti/`)
-  · verifica senza browser: `uv run python -m scripts.verifica_fase10` (~4 chiamate a Claude)
+  · verifica senza browser: `uv run python -m scripts.demo.prova_12_marzo` (~4 chiamate a Claude)
 - Onboarding (Fase 11): `uv run python -m app.config valida [SLUG]` (controlla il file e stampa
   il riepilogo; senza slug tutte le aziende; `--dir config/esempi` per il modello)
   · modello commentato: `config/esempi/modello.yaml` · questionario: `docs/ONBOARDING.md`
@@ -94,7 +94,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   `uv run python -m synthetic.evaluate_reconciliation data/synthetic/valbruna-seed-42 --tenant valbruna --importa --test-db`
   (uguale per `evaluate_dunning` e `review_messages`)
 - Demo (Fase 12): copione `docs/DEMO.md`, video `docs/VIDEO.md`
-  · prepara (1 minuto, nessuna chiamata API): `uv run python -m scripts.demo_fase12`
+  · prepara (1 minuto, nessuna chiamata API): `uv run python -m scripts.demo.giornata_7_settembre`
   · dashboard: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py`
-  · prova a vuoto del copione (2 chiamate a Claude): `uv run python -m scripts.verifica_fase12`
+  · prova a vuoto del copione (2 chiamate a Claude): `uv run python -m scripts.demo.prova_7_settembre`
   · ipotesi della pagina Stima: `config/stima.yaml` · test sull'anno intero: `uv run pytest -m lento`

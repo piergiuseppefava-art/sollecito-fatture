@@ -1,8 +1,8 @@
 """Verifica della Fase 1: un cliente, una fattura con due rate, un pagamento parziale.
 
 Uso:
-    uv run python -m scripts.demo_fase1            # inserisce, mostra, poi annulla
-    uv run python -m scripts.demo_fase1 --commit   # lascia i dati nel database
+    uv run python -m scripts.esempio_residui            # inserisce, mostra, poi annulla
+    uv run python -m scripts.esempio_residui --commit   # lascia i dati nel database
 """
 
 import argparse

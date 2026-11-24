@@ -1,7 +1,7 @@
 """Demo della Fase 9: risposte dei clienti classificate da Claude e azioni conseguenti.
 
     mailpit                                   # in un altro terminale (o brew services)
-    uv run python -m scripts.demo_fase9 [--giorno 2026-03-12] [--svuota-mailpit]
+    uv run python -m scripts.demo.risposte_claude [--giorno 2026-03-12] [--svuota-mailpit]
 
 Lavora SOLO sul database della demo (DEMO_DATABASE_URL, nome *_demo), che rifà da zero:
 1-3. come la demo della Fase 8: dati, solleciti fino al giorno, invio del giorno a Mailpit;
@@ -31,7 +31,7 @@ from app.models import Customer, Message
 from app.models.enums import MessageDirection
 from app.replies.actions import add_business_days, classifier_from_config, classify_pending
 from app.replies.classifier import ModelAnswer
-from scripts.demo_fase8 import check_mailpit, prepare, sent_reminders
+from scripts.demo.posta_12_marzo import check_mailpit, prepare, sent_reminders
 
 # (sollecito a cui rispondere, testo, mittente diverso, categoria per --senza-api)
 REPLIES = [

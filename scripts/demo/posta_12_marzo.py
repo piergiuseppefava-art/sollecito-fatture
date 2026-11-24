@@ -1,7 +1,7 @@
 """Demo della Fase 8: una giornata di solleciti inviati a Mailpit e risposte ricevute.
 
     mailpit                                   # in un altro terminale (o brew services)
-    uv run python -m scripts.demo_fase8 [--giorno 2026-03-12] [--svuota-mailpit]
+    uv run python -m scripts.demo.posta_12_marzo [--giorno 2026-03-12] [--svuota-mailpit]
 
 Lavora SOLO sul database della demo (DEMO_DATABASE_URL, nome *_demo), che rifà da zero:
 1. importa il dataset seed-42 (anagrafica, fatture, estratti, riconciliazione);
@@ -37,7 +37,7 @@ from app.replies.inbound import mailpit_api
 from app.sending.dispatcher import Outbox
 from app.sending.transport import SendError, sender_from_env
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 DATASET = ROOT / "data" / "synthetic" / "seed-42"
 
 REPLIES = [

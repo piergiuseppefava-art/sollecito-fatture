@@ -1,8 +1,8 @@
 """Prova a vuoto della demo della Fase 12: il copione di docs/DEMO.md, passo per passo.
 
     mailpit                                   # in un altro terminale
-    uv run python -m scripts.demo_fase12      # prepara la demo al 6 settembre 2026
-    uv run python -m scripts.verifica_fase12  # 2 chiamate a Claude (classificazione)
+    uv run python -m scripts.demo.giornata_7_settembre      # prepara la demo al 6 settembre 2026
+    uv run python -m scripts.demo.prova_7_settembre  # 2 chiamate a Claude (classificazione)
 
 Apre le pagine della dashboard come un utente (`streamlit.testing`, senza browser), fa i
 clic del copione e controlla che succeda quello che il copione dice: panoramica; estratto del
@@ -36,8 +36,8 @@ from app.models import (  # noqa: E402
 )
 from app.models.enums import ActionKind, MessageStatus  # noqa: E402
 from dashboard.views.simulatore import promise_day  # noqa: E402
-from scripts.demo_fase8 import ROOT, demo_url  # noqa: E402
-from scripts.verifica_fase10 import click, page, report  # noqa: E402
+from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
+from scripts.demo.prova_12_marzo import click, page, report  # noqa: E402
 
 MAILPIT = "http://127.0.0.1:8025/api/v1/messages?limit=200"
 
@@ -68,7 +68,7 @@ def main() -> None:
     at = page("giornata")
     files = sorted((ROOT / "data" / "demo" / "estratti").glob(f"*_{day}.csv"))
     if not files:
-        fail("nessun estratto del giorno: lanciare prima scripts.demo_fase12")
+        fail("nessun estratto del giorno: lanciare prima scripts.demo.giornata_7_settembre")
     for f in files:
         at.file_uploader[0].upload(f.name, f.read_bytes(), "text/csv")
     click(at, "Importa e riconcilia")

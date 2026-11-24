@@ -1,7 +1,7 @@
 """Demo della Fase 10: una giornata di lavoro fatta solo dalla dashboard.
 
     mailpit                                   # in un altro terminale
-    uv run python -m scripts.demo_fase10 [--giorno 2026-03-12] [--tieni-mailpit]
+    uv run python -m scripts.demo.giornata_12_marzo [--giorno 2026-03-12] [--tieni-mailpit]
     SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py
 
 Svuota Mailpit e rifà da zero il database della demo (DEMO_DATABASE_URL, *_demo) fermandosi
@@ -34,7 +34,7 @@ from app.models.enums import ActionStatus
 from app.receivables.apply import update_schedule
 from app.reconciliation.engine import reconcile
 from app.reconciliation.llm import proposer_from_config
-from scripts.demo_fase8 import DATASET, ROOT, cfg_start, check_mailpit, demo_url, reset
+from scripts.demo.posta_12_marzo import DATASET, ROOT, cfg_start, check_mailpit, demo_url, reset
 
 OUT = ROOT / "data" / "demo" / "estratti"
 

@@ -6,7 +6,7 @@ from decimal import Decimal
 from app.models import Installment
 from app.models.enums import AllocationMethod, AllocationStatus
 from app.receivables.balances import installment_balances, invoice_residual
-from scripts.demo_fase1 import populate
+from scripts.esempio_residui import populate
 
 
 def test_demo_fase1_pagamento_parziale(session):

@@ -8,7 +8,7 @@ La storia in una frase: *il denaro fermo nei crediti costa, inseguirlo a mano co
 servizio fa da solo quello che è certo e porta alla persona solo quello che richiede una
 decisione.*
 
-I numeri qui sotto sono quelli della prova a vuoto (`scripts.verifica_fase12`): se la demo è
+I numeri qui sotto sono quelli della prova a vuoto (`scripts.demo.prova_7_settembre`): se la demo è
 preparata con lo script, escono uguali.
 
 ---
@@ -18,7 +18,7 @@ preparata con lo script, escono uguali.
 1. Database: `brew services start postgresql@17`
 2. Mailpit, in un terminale: `mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit`
 3. Preparazione (1 minuto, nessuna chiamata a Claude):
-   `uv run python -m scripts.demo_fase12`
+   `uv run python -m scripts.demo.giornata_7_settembre`
    Deve finire con «Controlli del giorno superati» e i numeri da dire.
 4. Dashboard, in un altro terminale:
    `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py`
@@ -182,8 +182,8 @@ della demo.
 - **Un pulsante è grigio:** manca il nome nella barra laterale.
 - **«Mailpit non raggiungibile»:** il terminale di Mailpit è chiuso; riaprirlo e riprovare.
 - **Numeri diversi da questo copione:** la demo non è stata preparata da capo; rilanciare
-  `scripts.demo_fase12` (1 minuto).
+  `scripts.demo.giornata_7_settembre` (1 minuto).
 - **La classificazione non risponde (rete o credito API):** dire «qui la risposta viene letta
   dall'intelligenza artificiale» e mostrare la pagina Risposte dopo una prova fatta prima.
-- **Prova completa senza pubblico:** `uv run python -m scripts.verifica_fase12` rifà tutto il
+- **Prova completa senza pubblico:** `uv run python -m scripts.demo.prova_7_settembre` rifà tutto il
   copione da solo e dice se regge (2 chiamate a Claude; prima rilanciare la preparazione).

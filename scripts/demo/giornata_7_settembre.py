@@ -1,11 +1,11 @@
 """Demo della Fase 12: la giornata di lunedì 7 settembre 2026 in Officine Metalliche Lorvani.
 
     mailpit                                   # in un altro terminale
-    uv run python -m scripts.demo_fase12 [--giorno 2026-09-07] [--tieni-mailpit]
+    uv run python -m scripts.demo.giornata_7_settembre [--giorno 2026-09-07] [--tieni-mailpit]
     SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py
 
 Il servizio è attivo da novembre 2025: lo script rifà il database della demo fino al giorno
-prima (come `demo_fase10`) e in più fa lavorare un operatore simulato, che ha chiuso la coda
+prima (come `giornata_12_marzo`) e in più fa lavorare un operatore simulato, che ha chiuso la coda
 di riconciliazione giorno per giorno secondo la verità del dataset. Restano da gestire solo i
 movimenti degli ultimi giorni, quelli che la demo mostra. Poi controlla che il giorno abbia
 quello che il copione (docs/DEMO.md) racconta e stampa i numeri da dire.
@@ -31,8 +31,8 @@ from app.models.enums import ReconciliationOutcome
 from app.reconciliation import manual
 from app.reconciliation.engine import reconcile
 from app.reporting.overview import overview
-from scripts.demo_fase8 import DATASET, ROOT, check_mailpit, demo_url
-from scripts.demo_fase10 import prepare_day
+from scripts.demo.giornata_12_marzo import prepare_day
+from scripts.demo.posta_12_marzo import DATASET, ROOT, check_mailpit, demo_url
 
 DAY = date(2026, 9, 7)
 KEEP_DAYS = 7  # la coda degli ultimi giorni resta da gestire: è quella che si mostra
