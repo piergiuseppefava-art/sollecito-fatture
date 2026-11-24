@@ -228,7 +228,7 @@ messaging:
 replies:
   enabled: false                   # true: Claude classifica le risposte (serve la chiave API)
   model: claude-sonnet-5-5
-  threshold: "0.80"
+  threshold: "0.85"
   threshold_external: "0.90"
   documents: {template: invio_documenti, requires_approval: true}
 

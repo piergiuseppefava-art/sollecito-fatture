@@ -308,7 +308,7 @@ def decide(
     text: str,
     received: date,
     *,
-    threshold: Decimal = Decimal("0.80"),
+    threshold: Decimal = Decimal("0.85"),
     threshold_external: Decimal = Decimal("0.90"),
     max_promise_days: int = 60,
 ) -> Decision:

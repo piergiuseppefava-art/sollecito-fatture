@@ -234,7 +234,7 @@ class RepliesConfig:
     model: str = ""
     effort: str = "low"
     max_calls: int = 200  # chiamate massime per esecuzione
-    threshold: Decimal = Decimal("0.80")
+    threshold: Decimal = Decimal("0.85")  # sotto: decide una persona (specifica, sez. 7)
     threshold_external: Decimal = Decimal("0.90")  # richiesta documenti, contatto sbagliato
     max_promise_days: int = 60  # promessa più lontana: la conferma una persona
     paid_claim_days: int = 5  # "già pagato": sospensione in attesa dell'incasso

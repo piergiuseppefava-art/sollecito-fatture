@@ -23,6 +23,11 @@ Per ogni risposta in entrata ancora da classificare (`received`):
   * contatto_errato: proposta del nuovo indirizzo, sempre da confermare (`contatto`);
   * dilazione: sospensione mentre una persona decide;
   * risposta_automatica: nessuna azione.
+Mittente che non è tra i referenti attivi del cliente (gli indirizzi di risposta si
+indovinano): nessun effetto sul sollecito (niente blocchi, promesse, sospensioni), coda
+manuale; si eseguono da soli solo la richiesta di documenti (che in quel caso passa comunque
+dall'approvazione) e la risposta automatica. Una risposta collegata a mano da una persona
+vale come verificata.
 Ogni azione è registrata in `events` con l'attore `classificatore`; il risultato completo
 in `messages.classification_data` (categorie, dati calcolati, azioni, cose da fare).
 """
@@ -75,6 +80,8 @@ from app.sending.transport import Sender, SendError
 ACTOR = "classificatore"
 LOCAL = ZoneInfo("Europe/Rome")
 SENDABLE_DOCUMENTS = {"fatture", "estratto_conto"}
+# Categorie che si eseguono da sole anche se il mittente non è un referente del cliente.
+SAFE_FROM_STRANGERS = {"richiesta_documenti", "risposta_automatica"}
 
 
 @dataclass
@@ -152,9 +159,16 @@ class ReplyHandler:
             max_promise_days=self.rc.max_promise_days,
         )  # fmt: skip
         result = ReplyResult(msg.id, decision.category, MessageStatus.CLASSIFIED)
+        known = self.known_sender(msg)
         if decision.needs_review:
             result.todo.append("verificare la classificazione e decidere")
-            self._suspend_once(msg, on, result, "risposta da leggere")
+            if known:
+                self._suspend_once(msg, on, result, "risposta da leggere")
+        elif not known and not {decision.category, *decision.categories} <= SAFE_FROM_STRANGERS:
+            result.todo.append(
+                f"mittente {msg.from_address or 'sconosciuto'} non tra i referenti del cliente: "
+                "nessuna azione automatica, verificare e decidere"
+            )
         else:
             self.apply(msg, decision, on, result)
         if result.todo:
@@ -163,6 +177,27 @@ class ReplyHandler:
                  "data_riferimento": received.isoformat()}  # fmt: skip
         self._save(msg, decision, result, extra)
         return result
+
+    def known_sender(self, msg: Message) -> bool:
+        """Il mittente è un referente attivo del cliente collegato, oppure una persona ha
+        collegato a mano la risposta al cliente (e quindi l'ha verificata)."""
+        contact = self.session.scalar(
+            select(Contact.id).where(
+                Contact.tenant_id == self.tenant.id,
+                Contact.customer_id == msg.customer_id,
+                Contact.active,
+                Contact.email == (msg.from_address or "").lower(),
+            )
+        )
+        linked = self.session.scalar(
+            select(Event.id).where(
+                Event.tenant_id == self.tenant.id,
+                Event.event_type == "reply_linked",
+                Event.entity_type == "message",
+                Event.entity_id == msg.id,
+            )
+        )
+        return bool(contact or linked)
 
     @staticmethod
     def reference_date(msg: Message, on: date) -> date:

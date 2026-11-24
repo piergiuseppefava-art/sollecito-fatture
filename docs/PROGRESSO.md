@@ -976,7 +976,8 @@ aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
    `gatherUsageStats = false` (Streamlit mandava statistiche d'uso dal browser).
 2. **Nessun login sulla dashboard:** il nome si scrive nella barra laterale. Serve un accesso
    protetto da password (la guida ne chiede uno solo) e HTTPS.
-3. **Solleciti fermabili da chiunque** (nuovo): gli indirizzi di risposta sono sequenziali
+3. **Solleciti fermabili da chiunque** (controllo sul mittente fatto il 2026-11-24, lacuna d;
+   resta il codice casuale nell'indirizzo di risposta): gli indirizzi di risposta sono sequenziali
    (`pratica-123@...`); un'email da un mittente che non è tra i referenti, se collegata per
    indirizzo, può bloccare le fatture con una «contestazione» (fino a `sblocca`) o sospendere
    5 giorni con «già pagato». Il controllo sul mittente oggi c'è solo per i documenti.
@@ -1156,3 +1157,28 @@ soglia minima).
 **Cosa resta aperto.**
 - Interruttore generale da `.env`: si cambia riavviando i comandi e il server; un pulsante
   generale servirà con l'accesso per ruoli (amministratore del servizio).
+
+### (d) Risposte da mittenti sconosciuti e soglia 0,85 (fatta, 2026-11-24)
+
+**Fatto.** Una risposta collegata a una pratica (per indirizzo o riferimenti) ma arrivata da
+chi non è un referente attivo del cliente non ha effetti sul sollecito: niente blocchi,
+promesse, sospensioni, nemmeno la sospensione breve delle risposte incerte; va nella coda
+manuale con il motivo. Da soli partono solo la richiesta di documenti (che in quel caso passa
+comunque dall'approvazione, come prima) e la risposta automatica. Una risposta collegata a mano
+da una persona vale come verificata. Soglia di confidenza per agire da soli portata a 0,85
+(specifica, sez. 7) in `lorvani.yaml`, nel modello e nei valori predefiniti; 0,90 resta per ciò
+che tocca il cliente o i contatti. Test: 5 in `tests/test_reply_senders.py` (4 fallivano
+prima); i 448 di prima con esito identico (uno, il collegamento a mano, ha guidato la regola
+della risposta verificata); test lento e demo invariati.
+
+**Decisioni prese.**
+- **Solo l'indirizzo esatto di un referente attivo**, non lo stesso dominio: un collega del
+  cliente che risponde finisce nella coda manuale. Più lavoro a mano, nessuna porta aperta.
+- **Effetto della soglia 0,85:** sulle risposte di prova in cache, il 4,7% di quelle di Sonnet
+  (18 su 380) ha confidenza tra 0,80 e 0,85: d'ora in poi le legge una persona.
+
+**Cosa resta aperto.**
+- **Codice casuale nell'indirizzo di risposta** (`pratica-<id>-<codice>@`), dal punto 3 della
+  sicurezza: cambia il formato degli indirizzi (e un test esistente), da fare con quel punto.
+- Mittente falsificato (stesso indirizzo del referente): si chiude con i controlli SPF/DKIM/
+  DMARC del servizio di posta reale (punto 5 della sicurezza).

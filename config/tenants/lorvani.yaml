@@ -286,7 +286,7 @@ replies:
   model: claude-sonnet-5-5
   effort: low
   max_calls: 200
-  threshold: "0.80"               # confidenza minima per agire in automatico
+  threshold: "0.85"               # confidenza minima per agire in automatico (specifica: 0,85)
   threshold_external: "0.90"      # ... per ciò che tocca il cliente (documenti, contatti)
   max_promise_days: 60            # promessa più lontana: la conferma una persona
   paid_claim_days: 5              # "già pagato": sospensione (giorni lavorativi)
