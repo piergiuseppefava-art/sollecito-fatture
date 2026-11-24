@@ -3,7 +3,7 @@
 import streamlit as st
 from sqlalchemy import func, select
 
-from app import daily
+from app import pipeline
 from app.dunning.engine import EFFECTIVE
 from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
@@ -42,7 +42,7 @@ def render() -> None:
         def run():
             out = []
             for f in files:
-                res, rec = daily.import_bank_statement(c.session, c.cfg, c.tenant, f.name,
+                res, rec = pipeline.import_bank_statement(c.session, c.cfg, c.tenant, f.name,
                                                        f.getvalue(), account)  # fmt: skip
                 out.append((f.name, res, rec))
             return out
@@ -62,7 +62,7 @@ def render() -> None:
     last = last_engine_day(c)
     st.write(f"Ultimo giorno lavorato dal motore: **{last or 'mai'}**")
     if st.button("Esegui il motore per oggi", disabled=not c.can_act):
-        act(c, lambda: daily.run_engine(c.session, c.cfg, c.tenant, c.day),
+        act(c, lambda: pipeline.run_engine(c.session, c.cfg, c.tenant, c.day),
             lambda r: f"Motore del {c.day:%d/%m}: azioni {dict(r.actions)}, pratiche aperte "
                       f"{r.opened}, chiuse {dict(r.closed)}, superate {r.superseded}")  # fmt: skip
     pending = c.session.scalar(
@@ -86,7 +86,7 @@ def render() -> None:
     if st.button("Genera i testi", disabled=not c.can_act or not missing):
 
         def compose():
-            done, errors = daily.compose_messages(c.session, c.cfg, c.tenant)
+            done, errors = pipeline.compose_messages(c.session, c.cfg, c.tenant)
             if errors:
                 raise ValueError("; ".join(errors))
             return sum(done.values())
@@ -108,7 +108,7 @@ def render() -> None:
     if st.button("Ricontrolla e invia", disabled=not c.can_act or not ready):
 
         def send():
-            r = daily.send_messages(c.session, c.cfg, c.tenant, c.day, sender_from_env())
+            r = pipeline.send_messages(c.session, c.cfg, c.tenant, c.day, sender_from_env())
             if r.error:
                 raise ValueError(f"invio interrotto: {r.error}")
             return r
@@ -136,7 +136,7 @@ def render() -> None:
 
         def receive():
             try:
-                return daily.receive_replies(c.session, c.day, sender_from_env())
+                return pipeline.receive_replies(c.session, c.day, sender_from_env())
             except OSError as exc:
                 raise ValueError(f"Mailpit non raggiungibile: {exc}") from exc
 

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from streamlit.testing.v1 import AppTest
 
-from app import daily
+from app import pipeline
 from app.config import load_tenant_config, sync_tenant
 from app.customer_admin import AdminError, add_contact, add_note, notes, set_active, set_primary
 from app.dunning.engine import DunningError, discard, run_day
@@ -167,22 +167,22 @@ STATEMENT = (
 
 def test_estratto_del_giorno_importato_e_riconciliato(session, cfg, tenant, customer, invoice,
                                                       monkeypatch, tmp_path):  # fmt: skip
-    monkeypatch.setattr(daily, "UPLOADS", tmp_path)
+    monkeypatch.setattr(pipeline, "UPLOADS", tmp_path)
     no_llm = replace(cfg, reconciliation=replace(cfg.reconciliation,
                      llm=replace(cfg.reconciliation.llm, enabled=False)))  # fmt: skip
     data = STATEMENT.encode()
-    result, run = daily.import_bank_statement(session, no_llm, tenant,
+    result, run = pipeline.import_bank_statement(session, no_llm, tenant,
                                               "estratto_conto_orobica_2026-05-11.csv", data,
                                               None)  # fmt: skip
     assert (result.status, result.counts["movimenti"]) == ("importato", 1)
     assert run.processed == 1
     [saved] = list(tmp_path.rglob("*.csv"))
     assert saved.name == "estratto_conto_orobica_2026-05-11.csv"  # conto riconosciuto dal nome
-    again, _ = daily.import_bank_statement(
+    again, _ = pipeline.import_bank_statement(
         session, no_llm, tenant, "estratto_conto_orobica_2026-05-11.csv", data, None
     )
     assert again.status == "già importato"  # stesso file: nessun duplicato
-    queue = daily.reconciliation_queue(session, tenant, until=DAY)
+    queue = pipeline.reconciliation_queue(session, tenant, until=DAY)
     assert all(i.tx.booking_date <= DAY for i in queue)
 
 
