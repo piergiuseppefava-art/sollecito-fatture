@@ -1216,3 +1216,11 @@ MESSAGGIO [--ruolo administration]`): il mittente diventa un referente attivo de
 ruolo `other` per default (riconosciuto, ma non destinatario dei solleciti); poi «Classifica di
 nuovo» fa agire la risposta. Test: 4 in `tests/test_reply_senders.py` (2 fallivano prima, 2
 confermano domini pubblici e condivisi); 493 test passati; test lento e demo invariati.
+- **Mai un sollecito di livello più basso di quello della pratica** (verifica chiesta
+  dall'utente, 2026-11-24): prima della regola unica un'azione era superata solo perché
+  vecchia, non per il livello. Nell'uso normale le due azioni non convivono (il livello dopo
+  arriva dopo 10-15 giorni e un'azione in approvazione impedisce nuove proposte), ma nulla lo
+  vietava: con intervalli brevi o due approvazioni a mano partivano entrambe. Ora il
+  dispatcher, prima dell'invio, supera un sollecito se nella pratica c'è un'azione di livello
+  più alto approvata o eseguita. Test `test_mai_un_sollecito_di_livello_inferiore_a_quello_della_pratica`
+  (falliva prima).

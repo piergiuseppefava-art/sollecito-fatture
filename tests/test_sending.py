@@ -388,3 +388,23 @@ def test_webhook_con_token(client, monkeypatch):
     assert client.post("/webhooks/inbound", json=body).status_code == 401
     assert client.post("/webhooks/inbound?token=sbagliato", json=body).status_code == 401
     assert client.post("/webhooks/inbound?token=segreto", json=body).status_code == 200
+
+
+def test_mai_un_sollecito_di_livello_inferiore_a_quello_della_pratica(session, cfg, tenant,
+                                                                    customer, invoice):  # fmt: skip
+    """Se la pratica è già a un livello superiore (azione approvata o eseguita), un sollecito
+    di livello più basso rimasto da inviare non parte mai: è superato."""
+    action, msg = ready(session, cfg, tenant)  # sollecito_1 approvato, da inviare
+    session.add(DunningAction(
+        tenant_id=tenant.id, customer_id=action.customer_id,
+        dunning_case_id=action.dunning_case_id, kind="message", level="sollecito_2",
+        channel="email", template="fermo", planned_on=FIRST_DAY, status=ActionStatus.DONE,
+        requires_approval=False, total=action.total, decided_by="test", decided_on=FIRST_DAY,
+    ))  # fmt: skip
+    session.flush()
+    sender = FakeSender()
+    result = Outbox(session, cfg, tenant, sender).dispatch(FIRST_DAY)
+    assert sender.sent == []
+    assert action.status == ActionStatus.SUPERSEDED and msg.status == MessageStatus.DISCARDED
+    assert "livello superiore" in action.decision_note
+    assert sum(result.superseded.values()) == 1

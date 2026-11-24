@@ -15,7 +15,9 @@ Prima di inviare, per ogni messaggio approvato in bozza:
    nuovi importi);
 4. per i solleciti: blocco, promessa, abbinamento in attesa o movimento in coda arrivati
    dopo l'approvazione fermano l'invio (stesse regole del motore);
-5. senza destinatario non si invia (resta da completare il contatto).
+5. pratica già a un livello superiore (un'azione di livello più alto approvata o eseguita):
+   un sollecito di livello più basso non parte mai, è superato;
+6. senza destinatario non si invia (resta da completare il contatto).
 Le messe in mora via PEC non partono da qui: si esportano in PDF e si inviano a mano.
 
 Interruttore e limite di sicurezza (scenario T-17): con gli invii sospesi per l'azienda
@@ -252,6 +254,9 @@ class Outbox:
     # --- controlli -----------------------------------------------------------------------
 
     def recheck(self, action: DunningAction, engine: DunningEngine, today: date) -> str | None:
+        higher = self.higher_level(action, engine)
+        if higher:
+            return f"pratica già a un livello superiore ({higher})"
         items = list(
             self.session.scalars(
                 select(DunningActionItem).where(
@@ -287,6 +292,22 @@ class Outbox:
             if invoice_ids & held:
                 return "fattura bloccata prima dell'invio"
         return None
+
+    def higher_level(self, action: DunningAction, engine: DunningEngine) -> str | None:
+        """Livello più alto di questo già approvato o eseguito nella stessa pratica."""
+        if action.dunning_case_id is None or action.level not in engine.levels:
+            return None
+        mine = engine.levels[action.level]
+        others = self.session.scalars(
+            select(DunningAction.level).where(
+                DunningAction.tenant_id == self.tenant.id,
+                DunningAction.dunning_case_id == action.dunning_case_id,
+                DunningAction.id != action.id,
+                DunningAction.status.in_(EFFECTIVE),
+            )
+        )
+        above = [lv for lv in others if engine.levels.get(lv, -1) > mine]
+        return max(above, key=engine.levels.get) if above else None
 
     def supersede(self, action: DunningAction, today: date, reason: str, result) -> None:
         action.status = ActionStatus.SUPERSEDED
