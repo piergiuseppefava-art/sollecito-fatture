@@ -28,7 +28,7 @@ M = qualche giorno, L = una settimana o più.
 | # | Lacuna | Rischio | Rif. | Effort |
 | --- | --- | --- | --- | --- |
 | 1 | ~~**Nessun blocco se l'estratto conto del giorno manca.**~~ **Fatta il 2026-11-24** (`app/reconciliation/bank_data.py`). Il motore presume che l'estratto di ieri sia stato importato (`bank_data_lag_days`). Se l'importazione salta, chi ha pagato ieri viene sollecitato lo stesso, e il ricontrollo prima dell'invio non lo vede. | Sollecito a chi ha pagato | T-04, RNF-01, regola 2 | S |
-| 2 | **Nessuna chiave di idempotenza sull'invio.** Se il processo cade tra la consegna SMTP e il salvataggio, al giro dopo il messaggio riparte. | Messaggio doppio | RNF-02 | S |
+| 2 | ~~**Nessuna chiave di idempotenza sull'invio.**~~ **Fatta il 2026-11-24** (stato «in invio» salvato prima della consegna; indice unico pratica + livello + giorno). Se il processo cade tra la consegna SMTP e il salvataggio, al giro dopo il messaggio riparte. | Messaggio doppio | RNF-02 | S |
 | 3 | **Nessun limite di sicurezza sul volume né un interruttore generale** («3× la media dei 30 giorni» e kill switch). Un import sbagliato produce un batch enorme di azioni. Oggi le ferma solo l'approvazione manuale di Lorvani; con `requires_approval: false` (come il primo passo di Valbruna) partirebbero. | Molti solleciti sbagliati | T-17, sez. 11 | S |
 | 4 | **Mittenti sconosciuti possono fermare i solleciti** (punto 3 della lista di sicurezza): una «contestazione» o un «già pagato» da un indirizzo non tra i referenti agisce lo stesso. In più la soglia automatica è 0,80 contro lo 0,85 della specifica. | Solleciti fermati a torto | RF-13, sez. 7 | S |
 | 5 | ~~**Ri.Ba. sollecitate senza aspettare l'esito della banca:**~~ **Fatta il 2026-11-24** (insoluto visibile prima del sollecito; avviso in Giornata oltre `riba_outcome_days`). dopo +10 giorni una Ri.Ba. senza accredito né insoluto verrebbe sollecitata. Nei dati sintetici l'esito arriva sempre prima. | Sollecito prematuro | T-12 | S |
@@ -79,7 +79,7 @@ M = qualche giorno, L = una settimana o più.
 | ID | Stato | Note |
 | --- | --- | --- |
 | RNF-01 | Presente | Zero solleciti ingiustificati in tutte le simulazioni, ricontrollo prima dell'invio; senza estratti aggiornati o con movimenti non riconciliati motore e invio fermi (`app/reconciliation/bank_data.py`) |
-| RNF-02 | Parziale | Una pratica aperta e un'azione in attesa per pratica (indici unici); motore rieseguibile; manca la chiave sull'invio (lacuna 2) |
+| RNF-02 | Presente | Una pratica aperta e un'azione in attesa per pratica; una sola azione di sollecito valida per pratica, livello e giorno (indice unico); messaggio «in invio» salvato prima della consegna, mai rimandato da solo (`tests/test_send_once.py`) |
 | RNF-03 | Assente | Solo locale |
 | RNF-04 | Non misurato | Anno intero simulato (~2.500 rate) in meno di 1 minuto; mai provato con 20.000 partite |
 | RNF-05 | Assente | Solo Mailpit |
@@ -126,7 +126,7 @@ in un container; qui gira sul database di test locale.
 | Motore separato dall'invio | Presente | `engine.py` scrive `dunning_actions`, `app/sending/dispatcher.py` invia |
 | Regole di precedenza complete | Parziale | Mancano segmenti, «riconciliazione non eseguita», salto dopo promessa mancata |
 | Macchina a stati esplicita | Parziale | Lacuna 17 |
-| Chiave di idempotenza per invio | Parziale | Lacuna 2 |
+| Chiave di idempotenza per invio | Presente | Indice unico pratica + livello + giorno; stato «in invio» |
 | Residuo ricontrollato prima dell'invio | Presente | Con blocchi, promesse e abbinamenti in attesa; azioni approvate da più di 3 giorni superate |
 | Template versionati e snapshot | Parziale | Snapshot sì (`dunning_action_items`, testo salvato); versioni solo in git |
 | Risposte lette e collegate | Presente | Per indirizzo della pratica, In-Reply-To, mittente |

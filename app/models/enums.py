@@ -120,6 +120,7 @@ class MessageStatus(StrEnum):
     DRAFT = "draft"
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
+    SENDING = "sending"  # consegna in corso: se resta così, una persona verifica se è partito
     SENT = "sent"
     DELIVERED = "delivered"
     BOUNCED = "bounced"

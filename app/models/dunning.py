@@ -165,6 +165,17 @@ class DunningAction(TenantScoped, Base):
             unique=True,
             postgresql_where=text("status = 'pending_approval'"),
         ),
+        # Chiave di idempotenza dei solleciti (RNF-02): una sola azione valida per pratica,
+        # livello e giorno.
+        Index(
+            "uq_dunning_actions_message_per_case_level_day",
+            "tenant_id",
+            "dunning_case_id",
+            "level",
+            "planned_on",
+            unique=True,
+            postgresql_where=text("kind = 'message' AND status IN ('approved', 'done')"),
+        ),
     )
 
     customer_id: Mapped[int] = mapped_column(index=True)

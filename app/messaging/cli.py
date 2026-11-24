@@ -8,6 +8,7 @@ uv run python -m app.messaging.cli simula-risposta --tenant lorvani MESSAGGIO --
     [--da indirizzo] [--senza-riferimenti]
 uv run python -m app.messaging.cli esporta-pec --tenant lorvani AZIONE --file lettera.pdf
 uv run python -m app.messaging.cli segna-inviata --tenant lorvani AZIONE
+uv run python -m app.messaging.cli verifica-invio --tenant lorvani MESSAGGIO --partito|--non-partito
 
 `genera` compone in bozza i messaggi delle azioni in attesa di approvazione o approvate che
 non ne hanno ancora uno (le attività hanno una scheda, non un messaggio). `mostra` stampa il
@@ -37,7 +38,7 @@ from app.messaging.pdf import letter_pdf
 from app.models import DunningAction, Message, Tenant
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
 from app.replies.inbound import sync_mailpit
-from app.sending.dispatcher import Outbox, mark_sent_manually
+from app.sending.dispatcher import Outbox, mark_sent_manually, resolve_sending
 from app.sending.transport import SendError, sender_from_env
 
 
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Messaggi: testi, invio, ricezione")
     sub = parser.add_subparsers(dest="command", required=True)
     names = ("genera", "mostra", "invia", "ricevi", "simula-risposta", "esporta-pec",
-             "segna-inviata")  # fmt: skip
+             "segna-inviata", "verifica-invio")  # fmt: skip
     for name in names:
         p = sub.add_parser(name)
         p.add_argument("--tenant", required=True)
@@ -111,6 +112,11 @@ def main(argv: list[str] | None = None) -> None:
             )
         if name == "esporta-pec":
             p.add_argument("--file", type=Path, required=True)
+        if name == "verifica-invio":
+            p.add_argument("messaggio", type=int, help="id del messaggio rimasto «in invio»")
+            esito = p.add_mutually_exclusive_group(required=True)
+            esito.add_argument("--partito", dest="partito", action="store_true")
+            esito.add_argument("--non-partito", dest="partito", action="store_false")
     args = parser.parse_args(argv)
     try:
         cfg = load_tenant_config(args.tenant)
@@ -132,6 +138,17 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"Non generati (controlli falliti): {len(errors)}")
                 for e in errors:
                     print(f"  {e}")
+            return
+        if cmd == "verifica-invio":
+            msg = resolve_sending(session, tenant, args.messaggio, args.utente,
+                                  sent=args.partito, on=date.today())  # fmt: skip
+            session.commit()
+            outcome = (
+                "registrato come inviato"
+                if args.partito
+                else "torna da inviare (parte al prossimo invio, dopo i controlli)"
+            )
+            print(f"Messaggio {msg.id}: {outcome}")
             return
         if cmd == "invia":
             result = Outbox(session, cfg, tenant, sender_from_env()).dispatch(
@@ -196,6 +213,9 @@ def main(argv: list[str] | None = None) -> None:
 def print_dispatch(r) -> None:
     if r.error:
         print(f"Invio interrotto: {r.error}")
+    if r.unverified:
+        print(f"Da verificare (invio interrotto, non si rimandano da soli): "
+              f"{', '.join(str(m.id) for m in r.unverified)} — `verifica-invio`")  # fmt: skip
     if r.returned:
         print(f"Tornate in approvazione (ferme troppo a lungo): {r.returned}")
     if r.not_allowed:

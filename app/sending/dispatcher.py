@@ -17,6 +17,11 @@ Prima di inviare, per ogni messaggio approvato in bozza:
    dopo l'approvazione fermano l'invio (stesse regole del motore);
 5. senza destinatario non si invia (resta da completare il contatto).
 Le messe in mora via PEC non partono da qui: si esportano in PDF e si inviano a mano.
+
+Un messaggio non parte mai due volte (RNF-02): prima della consegna è segnato «in invio» e
+salvato; dopo la consegna diventa «inviato» e si salva di nuovo. Se il processo si interrompe
+nel mezzo, il messaggio resta «in invio»: al giro dopo non si rimanda, una persona verifica se
+è partito (`resolve_sending`). Un errore di connessione (nulla consegnato) lo rimette in bozza.
 """
 
 from collections import Counter
@@ -65,6 +70,7 @@ class DispatchResult:
     superseded: Counter = field(default_factory=Counter)  # per motivo
     skipped: Counter = field(default_factory=Counter)  # per motivo
     returned: int = 0  # tornate in approvazione dopo il blocco degli estratti
+    unverified: list = field(default_factory=list)  # messaggi «in invio» da verificare
     not_allowed: str | None = None  # motivo per cui oggi non si invia nulla
     error: str | None = None
 
@@ -112,6 +118,7 @@ class Outbox:
             result.not_allowed = f"estratti conto non aggiornati: {bank}"
             self.blocked(today, bank)
             return result
+        result.unverified = unverified_sends(self.session, self.tenant)
         candidates = self.candidates()
         engine = DunningEngine(self.session, self.cfg, self.tenant, today)
         problem = send_day_problem(self.cfg, today)
@@ -305,7 +312,17 @@ class Outbox:
 
     def send(self, action: DunningAction, msg: Message, today: date) -> None:
         email = build_email(self.cfg, msg, self.attachments(action, msg))
-        sent = self.sender.send(email)
+        # Prima della consegna: «in invio», salvato. Se il processo cade dopo la consegna,
+        # al giro dopo il messaggio non è più tra quelli da inviare.
+        msg.status = MessageStatus.SENDING
+        msg.internet_message_id = email["Message-ID"].strip("<>")
+        self.session.commit()
+        try:
+            sent = self.sender.send(email)
+        except SendError:
+            msg.status = MessageStatus.DRAFT  # nulla consegnato: si riproverà
+            self.session.commit()
+            raise
         msg.status = MessageStatus.SENT
         msg.sent_at = datetime.now(UTC)
         msg.from_address = self.cfg.messaging.from_address
@@ -318,6 +335,7 @@ class Outbox:
                      "modello": action.template, "destinatari": len(msg.to_addresses),
                      "allegati": len(email.get_payload()) - 1
                      if email.is_multipart() else 0})  # fmt: skip
+        self.session.commit()
 
     def _event(self, event_type, entity_type, entity_id, customer_id, reason, payload) -> None:
         self.session.add(
@@ -356,6 +374,54 @@ def mark_sent_manually(
             entity_id=msg.id,
             customer_id=action.customer_id,
             payload={"data": on.isoformat(), "azione": action.id, "canale": "pec"},
+        )
+    )
+    session.flush()
+    return msg
+
+
+def unverified_sends(session: Session, tenant: Tenant) -> list[Message]:
+    """Messaggi rimasti «in invio»: il processo si è interrotto durante la consegna."""
+    return list(
+        session.scalars(
+            select(Message)
+            .where(Message.tenant_id == tenant.id, Message.status == MessageStatus.SENDING)
+            .order_by(Message.id)
+        )
+    )
+
+
+def resolve_sending(
+    session: Session, tenant: Tenant, message_id: int, who: str, *, sent: bool, on: date
+) -> Message:
+    """Una persona ha verificato (casella inviata, servizio di posta) se il messaggio è
+    partito: sì -> inviato; no -> torna in bozza e parte al prossimo invio, dopo i controlli."""
+    if not who:
+        raise SendError("serve il nome di chi ha verificato")
+    msg = session.get(Message, message_id)
+    if msg is None or msg.tenant_id != tenant.id or msg.status != MessageStatus.SENDING:
+        raise SendError(f"messaggio {message_id}: nessun invio da verificare")
+    action = session.scalar(
+        select(DunningAction).where(
+            DunningAction.tenant_id == tenant.id, DunningAction.message_id == msg.id
+        )
+    )
+    if sent:
+        msg.status, msg.sent_at = MessageStatus.SENT, datetime.now(UTC)
+        if action is not None:
+            action.status = ActionStatus.DONE
+    else:
+        msg.status = MessageStatus.DRAFT
+    session.add(
+        Event(
+            tenant_id=tenant.id,
+            actor_type=ActorType.USER,
+            actor=who,
+            event_type="message_send_verified",
+            entity_type="message",
+            entity_id=msg.id,
+            customer_id=action.customer_id if action else None,
+            payload={"data": on.isoformat(), "partito": sent},
         )
     )
     session.flush()

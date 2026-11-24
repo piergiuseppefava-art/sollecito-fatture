@@ -9,6 +9,7 @@ from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
 from app.reconciliation.bank_data import bank_data_status, queued_payments, riba_awaiting_outcome
 from app.replies.inbound import mailpit_api
+from app.sending.dispatcher import resolve_sending, unverified_sends
 from app.sending.transport import sender_from_env
 from dashboard.common import act, ctx
 
@@ -133,6 +134,16 @@ def render() -> None:
         )
     )
     st.write(f"Messaggi approvati pronti: **{ready}** — vanno in Mailpit ({mailpit_api()})")
+    for m in unverified_sends(c.session, c.tenant):
+        st.warning(f"Messaggio {m.id} a {', '.join(m.to_addresses or [])}: l'invio si è "
+                   "interrotto e non riparte da solo. Controllare nella posta inviata se è "
+                   "partito.")  # fmt: skip
+        yes, no = st.columns(2)
+        for col, sent, label in ((yes, True, "È partito"), (no, False, "Non è partito: rimanda")):
+            if col.button(label, key=f"verifica-{m.id}-{sent}", disabled=not c.can_act):
+                act(c, lambda m=m, sent=sent: resolve_sending(
+                        c.session, c.tenant, m.id, c.user, sent=sent, on=c.day),
+                    lambda r: f"Messaggio {r.id}: {r.status}")  # fmt: skip
     if st.button("Ricontrolla e invia", disabled=not c.can_act or not ready):
 
         def send():

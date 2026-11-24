@@ -1107,3 +1107,27 @@ bonifici come prima); i 448 di prima con esito identico; test lento e demo del 7
   l'insoluto fuori dall'estratto, l'esito non arriva mai come movimento: la Ri.Ba. resta in
   attesa e compare solo nell'avviso. Con il flusso CBI degli esiti (non ancora importato)
   si chiude il caso.
+
+### (b) Nessun messaggio doppio — T-02, RNF-02 (fatta, 2026-11-24)
+
+**Fatto.** L'invio è in due tempi: prima della consegna il messaggio passa a «in invio»
+(`sending`) e si salva; dopo la consegna diventa «inviato» e si salva di nuovo. Se il processo
+si interrompe nel mezzo, al giro dopo il messaggio non è più tra quelli da inviare: compare
+nella pagina Giornata e nel comando `invia` come «da verificare», e una persona dice se è
+partito (`verifica-invio MESSAGGIO --partito|--non-partito`, o i due pulsanti in Giornata). Un
+errore di connessione (nulla consegnato) lo rimette in bozza come prima. Nel database un indice
+unico impedisce due azioni di sollecito valide per la stessa pratica, livello e giorno (la
+chiave di idempotenza della specifica). Migrazione `0239ef767b9e` (stato `sending`, indice;
+nessun doppione nei dati esistenti). Test: 7 in `tests/test_send_once.py` (4 fallivano prima;
+i due T-02 letterali passavano già); i 448 di prima con esito identico; test lento e demo
+invariati.
+
+**Decisioni prese.**
+- **Al massimo una volta, non almeno una volta:** dopo un'interruzione il sistema non rimanda
+  da solo. Meglio un messaggio da verificare che un sollecito doppio al cliente.
+- Il dispatcher ora salva (commit) messaggio per messaggio: un invio riuscito resta registrato
+  anche se un messaggio successivo fallisce.
+
+**Cosa resta aperto.**
+- Con un servizio di posta reale (Postmark, SES) la verifica si potrà fare in automatico con il
+  Message-ID, già salvato prima della consegna.
