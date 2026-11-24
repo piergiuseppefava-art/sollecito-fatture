@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.ai.opening import parse_answer
 from app.config import ConfigError, load_tenant_config, sync_tenant
 from app.config.loader import _messaging
 from app.dunning import manual
@@ -17,6 +16,7 @@ from app.importers import cli as import_cli
 from app.messaging.checks import Expected, check_opening, verify_message
 from app.messaging.cli import generate
 from app.messaging.compose import ComposeError, Composer, task_sheet
+from app.messaging.opening import parse_answer
 from app.messaging.templates import CLASSES, load_language
 from app.models import Contact, DunningAction, Message
 from app.models.enums import ActionKind, ActionStatus, MessageStatus

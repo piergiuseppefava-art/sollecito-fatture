@@ -29,11 +29,11 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from app.ai.opening import opening_from_config
 from app.config import ConfigError, load_tenant_config
 from app.db import get_session
 from app.messaging.compose import ComposeError, Composer, task_sheet
 from app.messaging.inbound import sync_mailpit
+from app.messaging.opening import opening_from_config
 from app.messaging.outbox import Outbox, mark_sent_manually
 from app.messaging.pdf import letter_pdf
 from app.messaging.send import SendError, sender_from_env
