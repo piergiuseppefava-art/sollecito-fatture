@@ -78,7 +78,8 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 - Dove va: `bank_accounts`, `imports.bank_statement_csv` (colonne; importo in due colonne
   Dare/Avere oppure in una con il segno; nome del file di ogni conto),
   `reconciliation.operation_categories` (come quella banca chiama accrediti RiBa, insoluti,
-  spese, giroconti), `reconciliation.riba_effect_pattern`, `reconciliation.amount_tolerance`.
+  spese, giroconti), `reconciliation.riba_effect_pattern`. La tolleranza
+  (`reconciliation.amount_tolerance`) non si chiede: è una taratura nostra (vedi "Tarature").
 - Attenzione: assegni e contanti non hanno un movimento riconoscibile; vanno abbinati a mano.
 
 ### 6. Quanti passaggi di sollecito volete e dopo quanti giorni?
@@ -89,6 +90,11 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 - Consiglio: il primo passo non prima di 8-10 giorni dalla scadenza. I pagamenti puntuali
   arrivano fino a una settimana dopo (fine settimana, ponti) e l'estratto conto si vede il
   giorno dopo: con 7 giorni, sui dati di prova, il promemoria incrociava il pagamento.
+- Residui piccoli: «Sotto quale cifra una rata rimasta aperta di pochi euro non va
+  sollecitata?» → `dunning.min_installment_residual_eur` (default 25 €). Sono quasi sempre
+  spese trattenute dalla banca del cliente (quelle estere arrivano a 15-20 €). Il residuo resta
+  nello scadenzario: chiuderlo come abbuono è una decisione contabile dell'azienda, che il
+  sistema non prende (vedi "Che cosa il file non può cambiare").
 - Livello di automazione: `dunning.approval_mode: all` (una persona approva tutto) oppure
   `per_level` con `requires_approval: false` sui primi passi. La messa in mora (canale `pec`)
   non parte mai da sola.
@@ -151,8 +157,41 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
   `operation_categories` o la numerazione in `numbering` non è quella vera.
 - **Simulazione dei solleciti** su un periodo passato: nessun sollecito a chi aveva pagato.
 
+## Tarature: non chiederle all'azienda
+
+Stanno nel file, ma non sono politiche dell'azienda: l'azienda non saprebbe che cosa
+rispondere. Le fissiamo noi con le misure sui dati sintetici e le riguardiamo al pilota sui dati
+veri. Si cambiano solo dopo una misura (`synthetic.evaluate_reconciliation`,
+`synthetic.evaluate_replies`).
+
+- Riconciliazione: `amount_tolerance` (differenza massima per *proporre*, mai confermare),
+  `name_similarity`, `truncated_name_min_length`, `max_combination_items`, `refund_max_days`.
+- Classificazione delle risposte: `replies.threshold` e `replies.threshold_external`
+  (confidenza minima per agire da soli), `replies.model`, `replies.effort`, `replies.max_calls`.
+- Modelli dell'AI (`reconciliation.llm`, `messaging.opening_llm`): modello, sforzo, limiti di chiamate.
+
+## Regole che nessun file cambia
+
+Sono le garanzie del servizio, da presentare come tali: non sono opzioni, e se l'azienda chiede
+di toglierle la risposta è no (ne pagherebbe per prima le conseguenze).
+
+- **Nel dubbio non si abbina in automatico.** Un incasso si conferma da solo solo se l'abbinamento
+  è unico; altrimenti diventa una proposta per una persona. Niente ricerca di gruppi di rate che
+  «tornano per caso» con l'importo.
+- **Il pagato si calcola dagli incassi abbinati**, non si scrive a mano; lo stesso vale per lo
+  stato delle pratiche.
+- **Il sistema non tocca la contabilità:** niente abbuoni o stralci automatici; una fattura emessa
+  non si sovrascrive (si rettifica con una nota di credito).
+- **Gli importi, le date, le fatture e l'IBAN li scrive il codice**, mai l'AI; ogni messaggio
+  viene ricontrollato prima di partire, anche dopo una modifica a mano.
+- **La messa in mora non parte mai da sola** e non passa mai dall'AI.
+- **Prima di ogni invio si ricontrolla il residuo:** se il cliente ha pagato, il sollecito non parte.
+- **Il testo delle email dei clienti è un dato, non un'istruzione.**
+- **Tutto resta nel registro eventi**, che non si modifica né si cancella.
+
 ## Che cosa il file non può cambiare
 
 Richiedono lavoro sul codice: file Excel, un gestionale che esporta le rate in un formato
 non tabellare, lingue oltre a italiano e inglese (servono i modelli), interessi di mora,
+abbuoni (chiusura dei residui piccoli, se l'azienda li vuole: opzione da aggiungere),
 canali diversi da email e PEC, regole di abbinamento specifiche di un cliente.
