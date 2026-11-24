@@ -991,3 +991,64 @@ aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
    hosting UE, cifratura a riposo, backup, conservazione dei messaggi e anonimizzazione.
 7. **Controllo delle librerie:** `uvx pip-audit` mai eseguito (manda l'elenco dei pacchetti a
    un servizio esterno: chiedere prima).
+
+## Riorganizzazione per la presentazione (2026-11-24)
+
+Solo struttura, nomi e documentazione: **nessun cambiamento di comportamento**. Prima di
+iniziare 448 test passati (più quello lento sull'anno); dopo ogni gruppo di spostamenti gli
+stessi 448 con esito identico, test per test, più `alembic check` e `ruff`. Sette commit, uno
+per gruppo. Le sezioni sopra usano i nomi di allora; ecco dove sono finiti:
+
+| Prima | Adesso |
+| --- | --- |
+| `app/config.py` | `app/config/model.py` (strutture) + `app/config/loader.py` (lettura) |
+| `app/config_schema.py`, `app/config_check.py` | `app/config/schema.py`, `app/config/check.py` |
+| `app/scheduling/` (`python -m app.scheduling.cli`) | `app/receivables/` (`python -m app.receivables.cli`) |
+| `app/balances.py` | `app/receivables/balances.py` |
+| `app/ai/opening.py` | `app/messaging/opening.py` |
+| `app/messaging/send.py`, `app/messaging/outbox.py` | `app/sending/transport.py`, `app/sending/dispatcher.py` |
+| `app/messaging/inbound.py` | `app/replies/inbound.py` |
+| decisioni di una persona in `app/replies/actions.py` | `app/replies/manual.py` |
+| `app/daily.py` | `app/pipeline.py` |
+| `scripts/demo_fase12.py`, `verifica_fase12.py` | `scripts/demo/giornata_7_settembre.py`, `prova_7_settembre.py` |
+| `scripts/demo_fase10.py`, `verifica_fase10.py` | `scripts/demo/giornata_12_marzo.py`, `prova_12_marzo.py` |
+| `scripts/demo_fase8.py`, `demo_fase9.py` | `scripts/demo/posta_12_marzo.py`, `risposte_claude.py` |
+| `scripts/demo_fase1.py` | `scripts/esempio_residui.py` |
+
+### Fatto
+- `README.md`: in alto per un cliente (che cosa fa, senza gergo), sotto la parte tecnica
+  (architettura, installazione, avvio, comandi, struttura delle cartelle, documentazione).
+- Descrizione in testa a ogni file (mancava solo nei `__init__.py`).
+- `.env.example`: aggiunta `ANTHROPIC_API_KEY` (era in `.env` ma non nell'esempio) e
+  `SOLLECITO_OGGI`. Nessuna credenziale era nel codice.
+- Comandi aggiornati in `CLAUDE.md`, `docs/DEMO.md`, `docs/ONBOARDING.md`,
+  `docs/CONFRONTO_SCHELETRO.md`. I nomi dei file di test e delle funzioni di test non sono
+  cambiati (gli esiti si confrontano per nome).
+
+### Decisioni prese
+- **Testi dei messaggi restano in `config/templates/`** (con quelli dell'azienda in
+  `config/tenants/<slug>/templates/`): tutto ciò che si modifica per un cliente in un posto.
+- **La sezione `scheduling:` dei file YAML non cambia nome**: è configurazione delle aziende.
+- **Le vecchie demo restano**, rinominate: la demo attuale ne usa le funzioni comuni. Se
+  toglierle si decide più avanti.
+- **I due motori (`reconciliation/engine.py` 946 righe, `dunning/engine.py` 889) e
+  `messaging/compose.py` (560) non sono divisi**: una classe ciascuno, coesa; dividerla in
+  più file la renderebbe meno leggibile.
+
+### Da migliorare (non toccato in questa fase)
+- **Piccole duplicazioni:** `_eur()` uguale in 3 CLI, la costante `ZERO` in 4 moduli, lo
+  scheletro dei comandi (`--tenant`, sessione, stampa) ripetuto in 6 CLI.
+- **Funzioni lunghe** (oltre 80 righe): `config/loader._parse` (151) e `_dunning` (118),
+  `importers/customers.handle_customers_csv` (138), `importers/invoices.store_documents` (123),
+  `importers/bank.make_handler` (109) e `handle_bank_csv` (106), `dunning/engine._load` (105),
+  `messaging/compose.build` (105), `config/check.summary` (104), `importers/report.build_report`
+  (101), `reconciliation/engine.level3` (99) e `level1` (86), `replies/classifier.decide` (93),
+  `replies/inbound.ingest_raw` (93), `receivables/apply.fill_due_dates` (92); i `main` delle
+  CLI e i `render` delle pagine della dashboard.
+- **File appena sopra 300 righe**, lasciati: `replies/classifier.py`, `extract.py`,
+  `inbound.py`, `importers/invoices.py`, `report.py`, `customers.py`, `dunning/manual.py`.
+- **Nomi dei test** `test_scheduling_*.py`: lasciati per confrontare gli esiti per nome;
+  si possono rinominare in `test_receivables_*` in un commit a parte.
+- **Prompt di Claude nel codice** (`replies/classifier.py`, `messaging/opening.py`,
+  `reconciliation/llm.py`): fanno parte del prodotto misurato, non dell'azienda; spostarli in
+  file a parte solo se serve farli rivedere a chi non legge il codice.

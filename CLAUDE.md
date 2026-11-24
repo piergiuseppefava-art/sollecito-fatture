@@ -15,7 +15,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - API di Claude per classificazione e generazione testi (output JSON)
 - Streamlit per la dashboard, Mailpit per le email in sviluppo, pytest per i test
 - uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
-- Struttura cartelle: vedi sezione "Stack e struttura del progetto" in `docs/GUIDA.md`
+- Struttura cartelle: vedi `README.md` (riorganizzata il 2026-11-24; la guida in `docs/GUIDA.md`
+  descrive quella iniziale, i nomi vecchi → nuovi sono in `docs/PROGRESSO.md`)
 
 ## Regole di lavoro
 - Lavora UNA fase alla volta. Prima di scrivere codice proponi un piano e aspetta la mia conferma.

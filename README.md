@@ -1,0 +1,164 @@
+# Sollecito fatture
+
+## Che cosa fa
+
+Il servizio segue al posto vostro i pagamenti dei clienti. Ogni mattina legge le fatture emesse e
+i movimenti della banca, capisce da solo chi ha pagato e chi no, e prepara il sollecito giusto per
+ciascuno: prima un promemoria cortese, poi uno più fermo, poi una telefonata. Non scrive mai a chi
+ha già pagato, e niente di importante parte senza il vostro via libera. Legge anche le risposte dei
+clienti («ho già pagato», «pago venerdì», «la fattura è sbagliata») e si comporta di conseguenza.
+Meno ore spese tra fogli di calcolo ed email, meno clienti dimenticati, incassi che arrivano prima.
+
+---
+
+## Parte tecnica
+
+Prototipo per aziende manifatturiere italiane, oggi provato **solo su dati sintetici** (due aziende
+finte, un anno di fatture e movimenti). Prima di caricare dati reali vanno chiusi i punti di
+sicurezza elencati in `docs/PROGRESSO.md` («Sicurezza — da fare prima del pilota»).
+
+### Architettura
+
+Una catena di passi separati che leggono e scrivono solo sul database: se un passo si ferma,
+quelli dopo non producono solleciti sbagliati.
+
+```
+ Gestionale (FatturaPA XML o CSV)        Banca (estratto conto CSV)
+                │                                    │
+                └──────────► app/importers ◄─────────┘   importazione idempotente
+                                   │
+                                   ▼
+                     PostgreSQL  (app/models, migrazioni in alembic/)
+                                   │
+        app/receivables    scadenzario: scadenze dai termini, residui, anzianità
+                                   │
+        app/reconciliation quale incasso paga quale rata (nel dubbio: coda manuale)
+                                   │
+        app/dunning        motore di escalation: quale azione proporre oggi
+                                   │
+              approvazione di una persona (dashboard/)
+                                   │
+        app/messaging      testo dal modello, ogni importo e data ricontrollati
+                                   │
+        app/sending        ricontrollo del residuo subito prima dell'invio, poi email
+                                   │
+                                clienti
+                                   │ risposte
+                                   ▼
+        app/replies        ricezione (webhook in app/api o lettura della casella),
+                           classificazione con Claude, blocchi, promesse, coda manuale
+```
+
+`app/pipeline.py` mette in fila i passi di una giornata (li lancia la dashboard). Tutto ciò che
+cambia da un'azienda all'altra sta in `config/`, mai nel codice.
+
+Regole che valgono ovunque:
+- importi in `Decimal`, mai in virgola mobile; il pagato di una rata si calcola dalle allocazioni;
+- nessun abbinamento automatico incerto: nel dubbio una proposta o la coda manuale;
+- l'AI non scrive mai importi, date o IBAN: li produce il codice; il testo delle email dei
+  clienti è un dato, non un'istruzione;
+- ogni azione resta nel registro `events`, che il database non lascia modificare né cancellare;
+- in sviluppo nessuna email reale: l'invio è permesso solo verso Mailpit locale.
+
+Stack: Python 3.12, FastAPI, PostgreSQL 17 + SQLAlchemy 2 + Alembic, Streamlit, API di Claude,
+Mailpit, pytest. Gestione delle dipendenze con `uv`.
+
+### Installazione (macOS)
+
+```bash
+brew install uv postgresql@17 mailpit
+brew services start postgresql@17
+export PATH="/opt/homebrew/opt/postgresql@17/bin:$PATH"
+
+createuser -P sollecito                       # la password va in .env
+for db in sollecito sollecito_test sollecito_demo; do createdb -O sollecito $db; done
+
+cp .env.example .env                          # URL dei database, chiave di Claude
+uv sync
+uv run alembic upgrade head
+```
+
+Dati di prova (un anno dell'azienda finta Lorvani) e importazione:
+
+```bash
+uv run python -m synthetic.generate
+uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-42
+```
+
+### Avvio
+
+**Demo** (database separato `sollecito_demo`, copione in `docs/DEMO.md`):
+
+```bash
+mailpit                                                   # casella dei clienti: http://127.0.0.1:8025
+uv run python -m scripts.demo.giornata_7_settembre        # prepara la giornata (1 minuto)
+SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py
+```
+
+La dashboard si apre su http://127.0.0.1:8501 e ascolta solo su questo computer.
+
+**Uso normale:** `uv run streamlit run dashboard/app.py`. Per ricevere le risposte dai webhook di
+Mailpit: `mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit` e
+`uv run uvicorn app.api.main:app --port 8000`.
+
+**Test:** `uv run pytest` (database di test ricreato ogni volta); l'anno intero simulato:
+`uv run pytest -m lento`. Formattazione: `uv run ruff check . && uv run ruff format .`
+
+### Comandi principali
+
+Ogni parte ha i suoi comandi da terminale (`--help` per l'elenco completo; tutti con `--tenant`):
+
+| Parte | Comando | Esempi |
+| --- | --- | --- |
+| Configurazione | `uv run python -m app.config valida [slug]` | controlla il file e riassume cosa farà il sistema |
+| Importazione | `uv run python -m app.importers.cli` | `dataset`, `fatture`, `anagrafica`, `estratto-conto`, `report` |
+| Scadenzario | `uv run python -m app.receivables.cli` | `aggiorna`, `scadenzario --al AAAA-MM-GG` |
+| Riconciliazione | `uv run python -m app.reconciliation.cli` | `esegui`, `coda`, `conferma`, `abbina`, `ignora` |
+| Solleciti | `uv run python -m app.dunning.cli` | `esegui`, `azioni`, `approva`, `blocca`, `promessa`, `simula` |
+| Testi e invio | `uv run python -m app.messaging.cli` | `genera`, `mostra`, `invia`, `ricevi`, `esporta-pec` |
+| Risposte | `uv run python -m app.replies.cli` | `classifica`, `coda`, `collega`, `chiudi` |
+
+Le misure sulla verità del dataset sintetico sono in `synthetic/evaluate_*.py`. L'elenco completo
+dei comandi, con le opzioni, è in `CLAUDE.md`.
+
+### Struttura delle cartelle
+
+```
+app/
+  config/            configurazione per azienda: strutture, lettura del YAML, schema, `valida`
+  models/            tabelle del database (ogni tabella ha tenant_id)
+  importers/         importazione: FatturaPA XML e .p7m, CSV del gestionale, anagrafica, banca
+  receivables/       scadenzario: termini, giorni lavorativi, residui, anzianità
+  reconciliation/    riconciliazione degli incassi (motore a livelli, combinazioni, causali)
+  dunning/           regole ed escalation dei solleciti, decisioni di una persona
+  messaging/         testi: modelli, composizione, controlli, apertura con Claude, PDF
+  sending/           invio: dispatcher (ricontrollo prima dell'invio) e trasporto email
+  replies/           risposte: ricezione, classificazione con Claude, azioni, coda manuale
+  reporting/         panoramica per la direzione e stima del valore del servizio
+  api/               server dei webhook (FastAPI)
+  pipeline.py        i passi della giornata
+  db.py, identifiers.py, customer_admin.py   connessione, P.IVA e IBAN, scheda cliente
+dashboard/           interfaccia dell'operatore (Streamlit), una pagina per file in views/
+config/
+  tenants/           un file YAML per azienda (+ testi personalizzati in <slug>/templates/)
+  templates/         testi dei messaggi in italiano e inglese
+  esempi/            modello commentato per una nuova azienda
+  stima.yaml         ipotesi della pagina Stima, con le fonti
+alembic/             migrazioni del database (viste e trigger scritti a mano)
+schemas/fatturapa/   schema XSD ufficiale FatturaPA
+synthetic/           generatore deterministico del dataset finto e misure sulla verità
+scripts/             esempio del modello dati e demo (scripts/demo/)
+tests/               test automatici, un file per parte
+docs/                documentazione (sotto)
+```
+
+### Documentazione
+
+| File | Contenuto |
+| --- | --- |
+| `docs/scheletro.md` | Specifica di riferimento del sistema (con gli scostamenti voluti, sez. 13) |
+| `docs/CONFRONTO_SCHELETRO.md` | Confronto voce per voce tra specifica e prototipo, lacune in ordine di impatto |
+| `docs/GUIDA.md` | Guida in 12 fasi con cui è stato costruito il prototipo |
+| `docs/PROGRESSO.md` | Cosa è fatto, decisioni prese, cosa resta aperto, fase per fase |
+| `docs/ONBOARDING.md` | Questionario e procedura per configurare una nuova azienda |
+| `docs/DEMO.md`, `docs/VIDEO.md` | Copione della demo dal vivo e del video |
