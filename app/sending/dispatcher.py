@@ -2,14 +2,14 @@
 
 Senza gli estratti conto aggiornati, o con movimenti importati e non ancora riconciliati,
 non parte nulla, avvisi compresi (scenario T-04, `app/reconciliation/bank_data.py`): le azioni
-restano approvate. Tolto il blocco, un'azione rimasta ferma passa dai controlli qui sotto; se
-dall'approvazione sono passati più di `send_max_delay_days` giorni lavorativi torna in
-approvazione (una persona la rivede con i dati nuovi).
+restano approvate e, tolto il blocco, passano dai controlli qui sotto.
 
 Prima di inviare, per ogni messaggio approvato in bozza:
 1. calendario: giorni d'invio, festivi e periodi di pausa valgono anche qui (preavvisi e
    avvisi compresi); in un giorno non ammesso non parte nulla;
-2. azione troppo vecchia (approvata da più di `send_max_delay_days`): superata;
+2. azione approvata da più di `send_max_delay_days` giorni lavorativi e non ancora inviata,
+   per qualunque motivo (estratti, interruttore, giorni non d'invio, approvazione e invio in
+   giorni diversi): torna in approvazione, una persona la rivede con i dati di oggi;
 3. residui ricalcolati con tutti gli estratti importati: se una rata citata è stata pagata
    o ridotta, il messaggio non parte (l'azione è superata, il motore la ripropone con i
    nuovi importi);
@@ -151,17 +151,10 @@ class Outbox:
         result.not_allowed = problem
         limit = self.cfg.messaging.send_max_delay_days
         for action, msg in candidates:
-            approved_on = action.decided_on or action.planned_on
-            if self.held_since(approved_on):
-                waited = self.business_days(approved_on, today)
-                if waited > limit:
-                    self.back_to_approval(action, today, waited, result)
-                    continue
-            else:
-                age = (today - action.planned_on).days
-                if age > limit:
-                    self.supersede(action, today, f"non inviata entro {age} giorni", result)
-                    continue
+            waited = self.business_days(action.decided_on or action.planned_on, today)
+            if waited > limit:
+                self.back_to_approval(action, today, waited, result)
+                continue
             if problem:
                 continue
             reason = self.recheck(action, engine, today)
@@ -211,27 +204,18 @@ class Outbox:
     # --- estratti non aggiornati ---------------------------------------------------------
 
     def blocked(self, today: date, reason: str) -> None:
-        """Registra il blocco (una volta al giorno): serve a riconoscere le azioni ferme."""
-        if not self._blocked_on(today, today):
+        """Registra il blocco nel registro, una volta al giorno."""
+        already = self.session.scalar(
+            select(func.count(Event.id)).where(
+                Event.tenant_id == self.tenant.id,
+                Event.event_type == "dispatch_blocked",
+                Event.payload["data"].astext == today.isoformat(),
+            )
+        )
+        if not already:
             self._event("dispatch_blocked", None, None, None, reason,
                         {"data": today.isoformat()})  # fmt: skip
             self.session.flush()
-
-    def _blocked_on(self, start: date, end: date) -> bool:
-        return bool(
-            self.session.scalar(
-                select(func.count(Event.id)).where(
-                    Event.tenant_id == self.tenant.id,
-                    Event.event_type == "dispatch_blocked",
-                    Event.payload["data"].astext >= start.isoformat(),
-                    Event.payload["data"].astext <= end.isoformat(),
-                )
-            )
-        )
-
-    def held_since(self, approved_on: date) -> bool:
-        """L'azione è rimasta ferma per il blocco degli estratti dopo l'approvazione."""
-        return self._blocked_on(approved_on, date.max)
 
     def business_days(self, start: date, end: date) -> int:
         """Giorni lavorativi dopo `start` fino a `end` compreso."""
@@ -243,8 +227,9 @@ class Outbox:
         return days
 
     def back_to_approval(self, action: DunningAction, today: date, waited: int, result) -> None:
-        """Ferma troppo a lungo: torna da una persona, che la rivede con i dati di oggi."""
-        reason = f"ferma {waited} giorni lavorativi per gli estratti conto"
+        """Approvata e non inviata da troppo: torna da una persona, che la rivede con i dati
+        di oggi."""
+        reason = f"non inviata entro {waited} giorni lavorativi dall'approvazione"
         other = action.dunning_case_id and self.session.scalar(
             select(DunningAction.id).where(
                 DunningAction.tenant_id == self.tenant.id,

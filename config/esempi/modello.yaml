@@ -218,7 +218,7 @@ messaging:
   late_interest: false                                 # D7: registrato, non ancora calcolato
   invoice_archive: []                                  # cartelle degli XML per le copie in PDF
   forward_replies_to: "amministrazione@azienda.example"
-  send_max_delay_days: 3
+  send_max_delay_days: 3           # approvata e non inviata entro N giorni lavorativi: torna in approvazione
   # FACOLTATIVO. Limite di sicurezza: se i messaggi del giorno superano `factor` volte la
   # media degli ultimi `window_days` giorni (e sono più di `min_messages`), l'invio si ferma
   # e chiede la conferma di una persona (protegge da un import sbagliato).

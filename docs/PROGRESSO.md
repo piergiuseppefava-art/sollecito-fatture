@@ -1078,9 +1078,8 @@ numeri della demo del 7/9 invariati.
   «già importato», perdendo la sua data (anche tra conti diversi). L'evento si scrive solo se
   porta una data nuova per il conto: reimportare lo stesso file resta senza effetti.
 - **`statement_required`** per conto (predefinito `true`), nome inglese come le altre chiavi.
-- **Regola dei giorni lavorativi solo per le azioni ferme per gli estratti** (riconosciute dal
-  blocco registrato dopo l'approvazione); per le altre resta quella di prima (giorni di
-  calendario dalla data dell'azione, poi superata).
+- ~~Regola dei giorni lavorativi solo per le azioni ferme per gli estratti~~ — estesa a tutte
+  le azioni il 2026-11-24 (vedi sotto, «Regola unica»).
 - Allarme: messaggio nella pagina Giornata, nei comandi e nel registro; l'email con la
   pipeline programmata.
 
@@ -1096,8 +1095,7 @@ in Giornata e sospendono solo il cliente ipotizzato, se c'è (motore e dispatche
   entra in `record_statement` (oggi il posto c'è, il CSV non la contiene).
 - **Un estratto senza movimenti e senza data nel nome** non sposta l'«aggiornato al»: va
   indicata a mano. Da verificare con le esportazioni vere del pilota.
-- **Regola unica per le azioni approvate e non inviate** (giorni lavorativi e ritorno in
-  approvazione per tutte, non solo per quelle ferme per gli estratti): da decidere.
+- ~~Regola unica per le azioni approvate e non inviate~~ — decisa e fatta il 2026-11-24 (sotto).
 
 ### (e) Ri.Ba. sollecitate solo dopo l'esito della banca — T-12 (fatta, 2026-11-24)
 
@@ -1189,3 +1187,19 @@ della risposta verificata); test lento e demo invariati.
   sicurezza: cambia il formato degli indirizzi (e un test esistente), da fare con quel punto.
 - Mittente falsificato (stesso indirizzo del referente): si chiude con i controlli SPF/DKIM/
   DMARC del servizio di posta reale (punto 5 della sicurezza).
+
+### Regola unica per le azioni approvate e non inviate (decisione dell'utente, 2026-11-24)
+
+**Regola cambiata.** Un'azione approvata e non inviata entro `send_max_delay_days` giorni
+**lavorativi dall'approvazione** torna in approvazione (una persona la rivede con i dati di
+oggi), qualunque sia il motivo per cui non è partita: estratti mancanti, interruttore, giorni
+non d'invio, approvazione e invio in giorni diversi. Prima: giorni di calendario dalla data
+dell'azione e azione superata (messaggio scartato, il motore la riproponeva); dalla lacuna (a)
+la regola nuova valeva solo per le azioni ferme per gli estratti.
+**Test cambiato perché la regola voluta è cambiata:** `test_azione_troppo_vecchia_non_si_invia`
+(superata) → `test_azione_troppo_vecchia_torna_in_approvazione` (stesso scenario: approvata
+lunedì 11/5, invio lunedì 18/5, 5 giorni lavorativi). Gli altri 447 test di partenza con esito
+identico; test lento e demo del 7/9 invariati.
+Effetto pratico: un'azione approvata giovedì e inviata martedì (3 giorni lavorativi, 5 di
+calendario) ora parte; prima era superata. Se c'è già un'altra proposta in attesa per la stessa
+pratica, l'azione vecchia è superata come prima.

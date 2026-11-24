@@ -167,11 +167,15 @@ def test_niente_invii_nei_giorni_non_ammessi(session, cfg, tenant, customer, inv
     assert tuesday.not_allowed is None and tuesday.sent == {"cortese": 1}
 
 
-def test_azione_troppo_vecchia_non_si_invia(session, cfg, tenant, customer, invoice):
+def test_azione_troppo_vecchia_torna_in_approvazione(session, cfg, tenant, customer, invoice):
+    """Approvata lunedì 11/5, non inviata fino a lunedì 18/5 (5 giorni lavorativi, oltre i 3
+    di `send_max_delay_days`): torna in approvazione, qualunque sia il motivo. Prima della
+    regola del 2026-11-24 era superata (e il messaggio scartato)."""
     action, msg = ready(session, cfg, tenant)
     result = Outbox(session, cfg, tenant, FakeSender()).dispatch(date(2026, 5, 18))
-    assert result.sent == {} and action.status == ActionStatus.SUPERSEDED
-    assert msg.status == MessageStatus.DISCARDED
+    assert result.sent == {} and result.returned == 1
+    assert action.status == ActionStatus.PENDING_APPROVAL and action.requires_approval
+    assert msg.status == MessageStatus.DRAFT
 
 
 def test_pagata_prima_dell_invio_non_parte(session, cfg, tenant, make, customer, invoice):

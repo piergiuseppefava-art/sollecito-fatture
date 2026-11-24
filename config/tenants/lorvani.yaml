@@ -274,7 +274,7 @@ messaging:
   # Invio e ricezione (Fase 8)
   invoice_archive: [data/synthetic/seed-42/fatture]   # XML originali per la copia in PDF
   forward_replies_to: "amministrazione@lorvani.example"   # copia di ogni risposta
-  send_max_delay_days: 3                       # azione approvata e non inviata entro N giorni: superata
+  send_max_delay_days: 3                       # approvata e non inviata entro N giorni lavorativi: torna in approvazione
 
 # --- Risposte dei clienti (Fase 9) -------------------------------------------------------
 # Claude classifica ogni risposta; date, importi e fatture li calcola il codice.
