@@ -26,9 +26,9 @@ from app.importers.invoices import handle_fatturapa, link_pending_credit_notes
 from app.importers.invoices_csv import handle_invoices_csv
 from app.models import Tenant
 from app.models.enums import SourceKind
+from app.receivables.apply import update_schedule
 from app.reconciliation.engine import reconcile
 from app.reconciliation.llm import proposer_from_config
-from app.scheduling.apply import update_schedule
 
 ROOT = Path(__file__).resolve().parents[2]
 INVOICE_SUFFIXES = (".xml", ".p7m")

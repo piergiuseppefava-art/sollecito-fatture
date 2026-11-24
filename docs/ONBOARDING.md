@@ -45,7 +45,7 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 
 - Serve a capire i volumi (code di lavoro, costo dell'API) e ad avere il numero di partenza
   con cui confrontare i risultati. Non va nel file.
-- Dopo l'importazione: `uv run python -m app.scheduling.cli scadenzario --tenant <slug>`
+- Dopo l'importazione: `uv run python -m app.receivables.cli scadenzario --tenant <slug>`
   deve dare uno scaduto vicino a quello dichiarato; se è molto diverso, mancano incassi o
   le scadenze sono calcolate in un altro modo (domanda 4).
 

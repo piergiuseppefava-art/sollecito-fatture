@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-from app.scheduling.terms import EndOfMonth, TermsRule, make_rule
+from app.receivables.terms import EndOfMonth, TermsRule, make_rule
 
 
 class ConfigError(ValueError):

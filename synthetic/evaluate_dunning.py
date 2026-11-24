@@ -48,7 +48,7 @@ from app.models import (
     Tenant,
 )
 from app.models.enums import ActionKind, ActionStatus
-from app.scheduling.calendar import get_calendar
+from app.receivables.calendar import get_calendar
 
 ZERO = Decimal("0.00")
 # Comportamenti abituali, non casi difficili.

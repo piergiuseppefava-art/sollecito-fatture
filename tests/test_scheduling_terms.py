@@ -5,9 +5,9 @@ from decimal import Decimal
 
 import pytest
 
-from app.scheduling.aging import bucket_for, bucket_labels
-from app.scheduling.calendar import BusinessCalendar
-from app.scheduling.terms import due_dates, make_rule, parse_terms, schedule, split_amount
+from app.receivables.aging import bucket_for, bucket_labels
+from app.receivables.calendar import BusinessCalendar
+from app.receivables.terms import due_dates, make_rule, parse_terms, schedule, split_amount
 from synthetic import terms as synthetic_terms
 
 DAYS = "add_days_then_eom"

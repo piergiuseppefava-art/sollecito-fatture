@@ -1,7 +1,7 @@
 """Comandi dello scadenzario.
 
-uv run python -m app.scheduling.cli aggiorna --tenant lorvani
-uv run python -m app.scheduling.cli scadenzario --tenant lorvani [--al 2026-10-31] [--csv DIR]
+uv run python -m app.receivables.cli aggiorna --tenant lorvani
+uv run python -m app.receivables.cli scadenzario --tenant lorvani [--al 2026-10-31] [--csv DIR]
 """
 
 import argparse
@@ -15,14 +15,14 @@ from sqlalchemy import select
 from app.config import ConfigError, load_tenant_config
 from app.db import get_session
 from app.models import Customer, Tenant
-from app.scheduling.aging import (
+from app.receivables.aging import (
     UNDATED,
     bucket_labels,
     customer_balances,
     installment_lines,
     totals_by_bucket,
 )
-from app.scheduling.apply import update_schedule
+from app.receivables.apply import update_schedule
 
 ROOT = Path(__file__).resolve().parents[2]
 

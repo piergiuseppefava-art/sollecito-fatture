@@ -12,7 +12,6 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from app.balances import installment_balances, invoice_residual
 from app.db import get_session
 from app.models import (
     Allocation,
@@ -31,6 +30,7 @@ from app.models.enums import (
     ContactRole,
     DueDateSource,
 )
+from app.receivables.balances import installment_balances, invoice_residual
 
 
 @dataclass

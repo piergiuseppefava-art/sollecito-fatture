@@ -3,9 +3,9 @@
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from app.balances import installment_balances, invoice_residual
 from app.models import Installment
 from app.models.enums import AllocationMethod, AllocationStatus
+from app.receivables.balances import installment_balances, invoice_residual
 from scripts.demo_fase1 import populate
 
 

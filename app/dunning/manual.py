@@ -249,7 +249,7 @@ def _confirm_promise(
     promise_row: Promise,
     on: date,
 ) -> DunningAction | None:
-    from app.scheduling.aging import installment_lines
+    from app.receivables.aging import installment_lines
 
     dc = cfg.dunning
     lines = [

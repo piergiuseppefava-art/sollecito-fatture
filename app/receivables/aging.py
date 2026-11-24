@@ -33,7 +33,7 @@ from app.models import (
     ReconciliationResult,
 )
 from app.models.enums import CREDIT_NOTE_TYPES, AllocationStatus, ReconciliationOutcome
-from app.scheduling.calendar import get_calendar
+from app.receivables.calendar import get_calendar
 
 ZERO = Decimal("0.00")
 NOT_DUE = "non_scaduto"

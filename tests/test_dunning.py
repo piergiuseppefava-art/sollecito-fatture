@@ -32,7 +32,7 @@ from app.models.enums import (
     CaseStatus,
     PromiseStatus,
 )
-from app.scheduling.aging import installment_lines
+from app.receivables.aging import installment_lines
 from synthetic.evaluate_dunning import evaluate
 
 D = Decimal

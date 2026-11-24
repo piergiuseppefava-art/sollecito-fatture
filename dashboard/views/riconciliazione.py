@@ -8,8 +8,8 @@ from sqlalchemy import select
 from app.daily import reconciliation_queue
 from app.models import Customer, CustomerBankAccount
 from app.models.enums import BankAccountStatus
+from app.receivables.aging import installment_lines
 from app.reconciliation import manual
-from app.scheduling.aging import installment_lines
 from dashboard.common import act, ctx, eur, untrusted
 
 

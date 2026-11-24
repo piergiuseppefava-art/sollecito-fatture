@@ -54,9 +54,9 @@ M = qualche giorno, L = una settimana o più.
 | ID | Stato | Dove | Note |
 | --- | --- | --- | --- |
 | RF-01 | Presente | `app/importers/` | FatturaPA XML (anche `.p7m`), scadenzario CSV, anagrafica, estratti conto; reimport identico non crea nulla (verificato con impronta md5) |
-| RF-02 | Presente | `installments`, `app/scheduling/` | Rate dall'XML o dai termini; il motore sollecita per rata |
-| RF-03 | Presente | `app/scheduling/apply.py` | Allocazione `credit_note` dalla rata più vecchia |
-| RF-04 | Presente | `app/scheduling/aging.py` | Calcolato a qualunque data (`as_of`), non salvato |
+| RF-02 | Presente | `installments`, `app/receivables/` | Rate dall'XML o dai termini; il motore sollecita per rata |
+| RF-03 | Presente | `app/receivables/apply.py` | Allocazione `credit_note` dalla rata più vecchia |
+| RF-04 | Presente | `app/receivables/aging.py` | Calcolato a qualunque data (`as_of`), non salvato |
 | RF-05 | Presente | `dunning_cases`, `app/messaging/compose.py` | Una pratica aperta per cliente (indice unico), un messaggio con la tabella delle partite |
 | RF-06 | Parziale | `dunning.escalation` nel YAML | Per azienda sì; per segmento no |
 | RF-07 | Parziale | `config/templates/`, `messages.generation` | Variabili presenti (mancano interessi e link al portale); versioni solo in git |

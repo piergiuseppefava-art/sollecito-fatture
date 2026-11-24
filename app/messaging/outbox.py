@@ -45,8 +45,8 @@ from app.models.enums import (
     MessageChannel,
     MessageStatus,
 )
-from app.scheduling.aging import installment_lines
-from app.scheduling.calendar import get_calendar
+from app.receivables.aging import installment_lines
+from app.receivables.calendar import get_calendar
 
 ACTOR = "outbox"
 

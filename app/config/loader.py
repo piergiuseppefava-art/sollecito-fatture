@@ -40,7 +40,7 @@ from app.config.schema import unknown_keys
 from app.identifiers import is_valid_iban, is_valid_vat
 from app.models import Tenant
 from app.models.enums import ContactRole, TransactionCategory
-from app.scheduling.terms import EndOfMonth, make_rule
+from app.receivables.terms import EndOfMonth, make_rule
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config" / "tenants"
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")

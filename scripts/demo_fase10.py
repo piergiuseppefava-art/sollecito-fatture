@@ -31,9 +31,9 @@ from app.dunning.engine import simulate
 from app.importers.cli import import_bank, import_customers, import_invoices
 from app.models import DunningAction, Tenant
 from app.models.enums import ActionStatus
+from app.receivables.apply import update_schedule
 from app.reconciliation.engine import reconcile
 from app.reconciliation.llm import proposer_from_config
-from app.scheduling.apply import update_schedule
 from scripts.demo_fase8 import DATASET, ROOT, cfg_start, check_mailpit, demo_url, reset
 
 OUT = ROOT / "data" / "demo" / "estratti"

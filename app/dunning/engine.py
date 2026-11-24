@@ -61,8 +61,8 @@ from app.models.enums import (
     PromiseStatus,
     ReconciliationOutcome,
 )
-from app.scheduling.aging import InstallmentLine, installment_lines, unapplied_credits
-from app.scheduling.calendar import get_calendar
+from app.receivables.aging import InstallmentLine, installment_lines, unapplied_credits
+from app.receivables.calendar import get_calendar
 
 ACTOR = "dunning"
 ZERO = Decimal("0.00")

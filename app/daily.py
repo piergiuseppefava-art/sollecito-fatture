@@ -31,10 +31,10 @@ from app.models import (
     Tenant,
 )
 from app.models.enums import AllocationStatus, ReconciliationOutcome
+from app.receivables.apply import update_schedule
 from app.reconciliation.engine import RunResult, reconcile
 from app.reconciliation.llm import proposer_from_config
 from app.replies.actions import ReplyResult, classify_all
-from app.scheduling.apply import update_schedule
 
 ROOT = Path(__file__).resolve().parent.parent
 UPLOADS = ROOT / "data" / "uploads"

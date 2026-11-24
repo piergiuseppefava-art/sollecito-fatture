@@ -14,8 +14,8 @@ from app.config import load_tenant_config, sync_tenant
 from app.importers import cli, report
 from app.models import Allocation, Event, ImportIssue, Installment, Invoice
 from app.models.enums import AllocationMethod, DueDateSource, IssueSeverity
-from app.scheduling.aging import customer_balances, installment_lines
-from app.scheduling.apply import update_schedule
+from app.receivables.aging import customer_balances, installment_lines
+from app.receivables.apply import update_schedule
 
 D = Decimal
 

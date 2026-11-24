@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.config import TenantConfig
 from app.models import Allocation, BankTransaction, Installment, Invoice
 from app.models.enums import CREDIT_NOTE_TYPES, AllocationStatus
-from app.scheduling.aging import (
+from app.receivables.aging import (
     NOT_DUE,
     UNDATED,
     CustomerBalance,

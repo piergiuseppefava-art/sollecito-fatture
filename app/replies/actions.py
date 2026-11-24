@@ -68,9 +68,9 @@ from app.models.enums import (
     PromiseSource,
     PromiseStatus,
 )
+from app.receivables.aging import installment_lines
+from app.receivables.calendar import get_calendar
 from app.replies.classifier import PROMPT_VERSION, ClaudeClassifier, Decision, classify_text
-from app.scheduling.aging import installment_lines
-from app.scheduling.calendar import get_calendar
 
 ACTOR = "classificatore"
 LOCAL = ZoneInfo("Europe/Rome")

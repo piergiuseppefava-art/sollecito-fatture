@@ -34,8 +34,8 @@ from app.models.enums import (
     DueDateSource,
     IssueSeverity,
 )
-from app.scheduling.apply import terms_for_customer
-from app.scheduling.terms import due_dates
+from app.receivables.apply import terms_for_customer
+from app.receivables.terms import due_dates
 
 SEVERITY_ORDER = {IssueSeverity.ERROR: 0, IssueSeverity.WARNING: 1, IssueSeverity.INFO: 2}
 

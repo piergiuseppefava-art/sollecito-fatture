@@ -26,7 +26,7 @@ from app.models.enums import (
     MessageDirection,
     PromiseSource,
 )
-from app.scheduling.aging import customer_balances, installment_lines
+from app.receivables.aging import customer_balances, installment_lines
 from dashboard.common import CATEGORY_LABELS, HOLD_LABELS, act, ctx, eur, untrusted
 
 

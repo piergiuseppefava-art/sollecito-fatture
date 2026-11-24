@@ -27,7 +27,7 @@ from app.models.enums import (
     DueDateSource,
 )
 from app.models.views import installment_balance as ib
-from app.scheduling.terms import TermsRule, due_dates, schedule
+from app.receivables.terms import TermsRule, due_dates, schedule
 
 ACTOR = "scheduler"
 # Anomalie d'importazione che indicano una rata unica pari al totale, da calcolare.
