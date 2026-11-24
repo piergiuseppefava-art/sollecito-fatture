@@ -62,7 +62,7 @@ M = qualche giorno, L = una settimana o più.
 | RF-07 | Parziale | `config/templates/`, `messages.generation` | Variabili presenti (mancano interessi e link al portale); versioni solo in git |
 | RF-08 | Parziale | `app/sending/dispatcher.py`, `inbound.py` | Invio e risposte sì; consegna, rimbalzo e apertura no (solo Mailpit) |
 | RF-09 | Parziale | `esporta-pec`, `segna-inviata` | Invio PEC manuale, ricevute non conservate |
-| RF-10 | Presente | `app/reconciliation/engine.py`, `outbox.py` | Estratti e insoluti Ri.Ba. dall'estratto conto (non dal flusso CBI esiti); residuo ricontrollato prima dell'invio |
+| RF-10 | Presente | `app/reconciliation/engine.py`, `app/sending/dispatcher.py` | Estratti e insoluti Ri.Ba. dall'estratto conto (non dal flusso CBI esiti); residuo ricontrollato prima dell'invio |
 | RF-11 | Presente | `holds`, `promises`, `excluded_customers` | Blocco per cliente o per fattura; piano di rientro solo come blocco `agreement`, senza rate del piano |
 | RF-12 | Presente | `engine._check_promises` | Mantenuta / non mantenuta alla data |
 | RF-13 | Presente | `app/replies/` | 8 categorie (più di quelle della specifica), 100% sull'insieme di verifica |
@@ -123,7 +123,7 @@ in un container; qui gira sul database di test locale.
 | Allocazione parziale pagamento→rata | Presente | Con stato proposta / confermata / annullata e trigger sui limiti |
 | Reimport senza duplicati | Presente | |
 | Riconciliazione che blocca gli invii se fallisce | Parziale | Blocca il cliente con proposte o movimenti in coda; nessun blocco generale |
-| Motore separato dall'invio | Presente | `engine.py` scrive `dunning_actions`, `outbox.py` invia |
+| Motore separato dall'invio | Presente | `engine.py` scrive `dunning_actions`, `app/sending/dispatcher.py` invia |
 | Regole di precedenza complete | Parziale | Mancano segmenti, «riconciliazione non eseguita», salto dopo promessa mancata |
 | Macchina a stati esplicita | Parziale | Lacuna 17 |
 | Chiave di idempotenza per invio | Parziale | Lacuna 2 |
