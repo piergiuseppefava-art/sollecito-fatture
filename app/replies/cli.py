@@ -29,10 +29,9 @@ from app.db import get_session
 from app.dunning.engine import DunningError
 from app.dunning.manual import find_customer
 from app.models import Customer, Message, Tenant
-from app.replies.actions import (
+from app.replies.actions import classifier_from_config, classify_pending
+from app.replies.manual import (
     ReplyError,
-    classifier_from_config,
-    classify_pending,
     close_reply,
     confirm_contact,
     link_reply,

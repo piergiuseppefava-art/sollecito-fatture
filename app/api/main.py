@@ -23,14 +23,14 @@ from fastapi import BackgroundTasks, Body, Depends, FastAPI, HTTPException, Quer
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.messaging.inbound import (
+from app.replies.actions import classify_all
+from app.replies.inbound import (
     InboundResult,
     email_from_json,
     ingest_raw,
     mailpit_raw,
     sync_mailpit,
 )
-from app.replies.actions import classify_all
 from app.sending.transport import Sender, sender_from_env
 
 app = FastAPI(title="Sollecito", version="0.1")

@@ -5,9 +5,9 @@ from sqlalchemy import func, select
 
 from app import daily
 from app.dunning.engine import EFFECTIVE
-from app.messaging.inbound import mailpit_api
 from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
+from app.replies.inbound import mailpit_api
 from app.sending.transport import sender_from_env
 from dashboard.common import act, ctx
 

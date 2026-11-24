@@ -4,7 +4,7 @@ import streamlit as st
 from sqlalchemy import select
 
 from app.models import Customer, Message
-from app.replies.actions import (
+from app.replies.manual import (
     close_reply,
     confirm_contact,
     link_reply,

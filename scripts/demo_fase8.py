@@ -31,9 +31,9 @@ from app.config import load_tenant_config, sync_tenant
 from app.dunning.engine import run_day, simulate
 from app.importers.cli import import_dataset
 from app.messaging.cli import generate, receive_from_mailpit, simulated_reply
-from app.messaging.inbound import mailpit_api
 from app.models import DunningAction, DunningCase, Message
 from app.models.enums import ActionKind, ActionStatus, MessageDirection, MessageStatus
+from app.replies.inbound import mailpit_api
 from app.sending.dispatcher import Outbox
 from app.sending.transport import SendError, sender_from_env
 

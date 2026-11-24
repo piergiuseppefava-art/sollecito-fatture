@@ -32,11 +32,11 @@ from sqlalchemy import select
 from app.config import ConfigError, load_tenant_config
 from app.db import get_session
 from app.messaging.compose import ComposeError, Composer, task_sheet
-from app.messaging.inbound import sync_mailpit
 from app.messaging.opening import opening_from_config
 from app.messaging.pdf import letter_pdf
 from app.models import DunningAction, Message, Tenant
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
+from app.replies.inbound import sync_mailpit
 from app.sending.dispatcher import Outbox, mark_sent_manually
 from app.sending.transport import SendError, sender_from_env
 

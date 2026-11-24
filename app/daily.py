@@ -18,7 +18,6 @@ from app.dunning.engine import DayResult, run_day
 from app.importers.cli import import_bank
 from app.importers.common import FileResult
 from app.messaging.cli import generate
-from app.messaging.inbound import sync_mailpit
 from app.models import (
     Allocation,
     BankTransaction,
@@ -33,6 +32,7 @@ from app.receivables.apply import update_schedule
 from app.reconciliation.engine import RunResult, reconcile
 from app.reconciliation.llm import proposer_from_config
 from app.replies.actions import ReplyResult, classify_all
+from app.replies.inbound import sync_mailpit
 from app.sending.dispatcher import DispatchResult, Outbox
 from app.sending.transport import Sender
 

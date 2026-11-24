@@ -15,7 +15,6 @@ from sqlalchemy import select
 from app.api import main as api
 from app.dunning.engine import DunningEngine, run_day
 from app.messaging.cli import generate
-from app.messaging.inbound import ingest_raw
 from app.models import Contact, DunningAction, Event, Hold, Message, Promise
 from app.models.enums import (
     ActionKind,
@@ -26,17 +25,17 @@ from app.models.enums import (
     PromiseStatus,
 )
 from app.replies import actions
-from app.replies.actions import (
+from app.replies.actions import add_business_days, classify_pending
+from app.replies.classifier import ModelAnswer
+from app.replies.inbound import ingest_raw
+from app.replies.manual import (
     ReplyError,
-    add_business_days,
-    classify_pending,
     close_reply,
     confirm_contact,
     link_reply,
     reject_contact,
     review_queue,
 )
-from app.replies.classifier import ModelAnswer
 from app.sending.dispatcher import Outbox
 from tests import test_sending as base
 from tests.test_sending import FIRST_DAY, FakeSender, reply
