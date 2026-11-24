@@ -31,7 +31,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import CONFIG_DIR, TenantConfig, load_tenant_config
-from app.messaging.send import Sender
 from app.models import Contact, Customer, DunningCase, Event, Message, Tenant
 from app.models.enums import (
     ActorType,
@@ -40,6 +39,7 @@ from app.models.enums import (
     MessageDirection,
     MessageStatus,
 )
+from app.sending.transport import Sender
 
 ACTOR = "inbound"
 MAX_BODY_CHARS = 100_000

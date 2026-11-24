@@ -20,8 +20,8 @@ from sqlalchemy.orm import Session
 
 from app.config import CONFIG_DIR, ConfigError, TenantConfig, load_tenant_config
 from app.db import database_url, get_session
-from app.messaging.send import SendError
 from app.models import Tenant
+from app.sending.transport import SendError
 
 # Sostituibile nei test (sessione del database di test).
 SESSION_FACTORY: Callable[[], Session] = get_session

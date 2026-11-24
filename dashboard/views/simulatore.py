@@ -9,9 +9,9 @@ import streamlit as st
 from sqlalchemy import select
 
 from app.messaging.cli import simulated_reply
-from app.messaging.send import SendError, sender_from_env
 from app.models import Customer, DunningAction, DunningActionItem, Installment, Invoice, Message
 from app.models.enums import MessageDirection, MessageStatus
+from app.sending.transport import SendError, sender_from_env
 from dashboard.common import ctx
 
 # {fattura} = le fatture del messaggio scelto; {data} = un venerdì fra una o due settimane.

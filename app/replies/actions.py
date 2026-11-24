@@ -42,7 +42,6 @@ from sqlalchemy.orm import Session
 from app.config import TenantConfig
 from app.dunning.engine import ACTOR as ENGINE_ACTOR
 from app.dunning.manual import create_hold, create_promise
-from app.messaging.send import Sender, SendError
 from app.models import (
     Contact,
     Customer,
@@ -71,6 +70,7 @@ from app.models.enums import (
 from app.receivables.aging import installment_lines
 from app.receivables.calendar import get_calendar
 from app.replies.classifier import PROMPT_VERSION, ClaudeClassifier, Decision, classify_text
+from app.sending.transport import Sender, SendError
 
 ACTOR = "classificatore"
 LOCAL = ZoneInfo("Europe/Rome")

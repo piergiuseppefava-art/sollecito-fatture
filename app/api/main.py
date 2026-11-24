@@ -30,8 +30,8 @@ from app.messaging.inbound import (
     mailpit_raw,
     sync_mailpit,
 )
-from app.messaging.send import Sender, sender_from_env
 from app.replies.actions import classify_all
+from app.sending.transport import Sender, sender_from_env
 
 app = FastAPI(title="Sollecito", version="0.1")
 log = logging.getLogger(__name__)

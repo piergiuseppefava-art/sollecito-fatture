@@ -28,7 +28,6 @@ from app.config import ConfigError, load_tenant_config
 from app.db import get_session
 from app.dunning.engine import DunningError
 from app.dunning.manual import find_customer
-from app.messaging.send import sender_from_env
 from app.models import Customer, Message, Tenant
 from app.replies.actions import (
     ReplyError,
@@ -41,6 +40,7 @@ from app.replies.actions import (
     reset_reply,
     review_queue,
 )
+from app.sending.transport import sender_from_env
 
 
 def print_results(results) -> None:

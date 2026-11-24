@@ -6,9 +6,9 @@ from sqlalchemy import func, select
 from app import daily
 from app.dunning.engine import EFFECTIVE
 from app.messaging.inbound import mailpit_api
-from app.messaging.send import sender_from_env
 from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
+from app.sending.transport import sender_from_env
 from dashboard.common import act, ctx
 
 OUTCOMES = {"matched": "abbinati", "proposed": "proposti", "queued": "in coda",

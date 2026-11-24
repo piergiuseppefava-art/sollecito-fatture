@@ -34,11 +34,11 @@ from app.db import get_session
 from app.messaging.compose import ComposeError, Composer, task_sheet
 from app.messaging.inbound import sync_mailpit
 from app.messaging.opening import opening_from_config
-from app.messaging.outbox import Outbox, mark_sent_manually
 from app.messaging.pdf import letter_pdf
-from app.messaging.send import SendError, sender_from_env
 from app.models import DunningAction, Message, Tenant
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
+from app.sending.dispatcher import Outbox, mark_sent_manually
+from app.sending.transport import SendError, sender_from_env
 
 
 def pending_actions(session, tenant) -> list[DunningAction]:

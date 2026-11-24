@@ -60,7 +60,7 @@ M = qualche giorno, L = una settimana o più.
 | RF-05 | Presente | `dunning_cases`, `app/messaging/compose.py` | Una pratica aperta per cliente (indice unico), un messaggio con la tabella delle partite |
 | RF-06 | Parziale | `dunning.escalation` nel YAML | Per azienda sì; per segmento no |
 | RF-07 | Parziale | `config/templates/`, `messages.generation` | Variabili presenti (mancano interessi e link al portale); versioni solo in git |
-| RF-08 | Parziale | `app/messaging/outbox.py`, `inbound.py` | Invio e risposte sì; consegna, rimbalzo e apertura no (solo Mailpit) |
+| RF-08 | Parziale | `app/sending/dispatcher.py`, `inbound.py` | Invio e risposte sì; consegna, rimbalzo e apertura no (solo Mailpit) |
 | RF-09 | Parziale | `esporta-pec`, `segna-inviata` | Invio PEC manuale, ricevute non conservate |
 | RF-10 | Presente | `app/reconciliation/engine.py`, `outbox.py` | Estratti e insoluti Ri.Ba. dall'estratto conto (non dal flusso CBI esiti); residuo ricontrollato prima dell'invio |
 | RF-11 | Presente | `holds`, `promises`, `excluded_customers` | Blocco per cliente o per fattura; piano di rientro solo come blocco `agreement`, senza rate del piano |

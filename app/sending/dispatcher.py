@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 from app.config import TenantConfig
 from app.dunning.engine import EFFECTIVE, DunningEngine, discard_message
 from app.messaging.pdf import Attachment, find_original, invoice_pdf
-from app.messaging.send import Sender, SendError, build_email
 from app.messaging.templates import load_language
 from app.models import (
     Customer,
@@ -47,6 +46,7 @@ from app.models.enums import (
 )
 from app.receivables.aging import installment_lines
 from app.receivables.calendar import get_calendar
+from app.sending.transport import Sender, SendError, build_email
 
 ACTOR = "outbox"
 

@@ -22,12 +22,12 @@ from app.importers.fatturapa import read_fatturapa
 from app.messaging import inbound
 from app.messaging.cli import generate, simulated_reply
 from app.messaging.inbound import email_from_json, ingest_raw
-from app.messaging.outbox import Outbox, mark_sent_manually
 from app.messaging.pdf import find_original, invoice_pdf, letter_pdf
-from app.messaging.send import SendError, SendResult, SmtpSender, build_email, sender_from_env
 from app.messaging.templates import load_language
 from app.models import Contact, DunningAction, DunningCase, Event, Message, SourceFile
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
+from app.sending.dispatcher import Outbox, mark_sent_manually
+from app.sending.transport import SendError, SendResult, SmtpSender, build_email, sender_from_env
 from tests.conftest import assert_rejected
 
 D = Decimal

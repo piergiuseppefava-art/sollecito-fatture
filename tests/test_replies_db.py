@@ -16,7 +16,6 @@ from app.api import main as api
 from app.dunning.engine import DunningEngine, run_day
 from app.messaging.cli import generate
 from app.messaging.inbound import ingest_raw
-from app.messaging.outbox import Outbox
 from app.models import Contact, DunningAction, Event, Hold, Message, Promise
 from app.models.enums import (
     ActionKind,
@@ -38,6 +37,7 @@ from app.replies.actions import (
     review_queue,
 )
 from app.replies.classifier import ModelAnswer
+from app.sending.dispatcher import Outbox
 from tests import test_sending as base
 from tests.test_sending import FIRST_DAY, FakeSender, reply
 

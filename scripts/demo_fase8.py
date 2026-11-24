@@ -32,10 +32,10 @@ from app.dunning.engine import run_day, simulate
 from app.importers.cli import import_dataset
 from app.messaging.cli import generate, receive_from_mailpit, simulated_reply
 from app.messaging.inbound import mailpit_api
-from app.messaging.outbox import Outbox
-from app.messaging.send import SendError, sender_from_env
 from app.models import DunningAction, DunningCase, Message
 from app.models.enums import ActionKind, ActionStatus, MessageDirection, MessageStatus
+from app.sending.dispatcher import Outbox
+from app.sending.transport import SendError, sender_from_env
 
 ROOT = Path(__file__).resolve().parent.parent
 DATASET = ROOT / "data" / "synthetic" / "seed-42"
