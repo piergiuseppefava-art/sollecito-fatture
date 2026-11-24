@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from app.models import Customer, Message
 from app.replies.manual import (
+    add_sender_as_contact,
     close_reply,
     confirm_contact,
     link_reply,
@@ -66,6 +67,15 @@ def show_reply(c, msg: Message) -> None:
             if b.button("Rifiuta la proposta", key=f"cr{msg.id}", disabled=not c.can_act):
                 act(c, lambda: reject_contact(c.session, c.tenant, msg.id, c.user),
                     "Proposta rifiutata")  # fmt: skip
+        if msg.customer_id and msg.contact_id is None and msg.from_address:
+            role = st.radio("Ruolo", ["other", "administration"], horizontal=True,
+                            key=f"role{msg.id}",
+                            format_func=lambda r: "solo riconosciuto" if r == "other"
+                            else "amministrazione (riceve anche i solleciti)")  # fmt: skip
+            if st.button(f"Aggiungi {msg.from_address} come referente", key=f"ref{msg.id}",
+                         disabled=not c.can_act):  # fmt: skip
+                act(c, lambda: add_sender_as_contact(c.session, c.tenant, msg.id, c.user, role),
+                    "Referente aggiunto: «Classifica di nuovo» per farla agire")  # fmt: skip
         with st.form(f"close{msg.id}"):
             note = st.text_input("Cosa è stato fatto (facoltativo)")
             a, b = st.columns(2)

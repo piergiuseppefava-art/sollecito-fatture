@@ -1177,8 +1177,8 @@ prima); i 448 di prima con esito identico (uno, il collegamento a mano, ha guida
 della risposta verificata); test lento e demo invariati.
 
 **Decisioni prese.**
-- **Solo l'indirizzo esatto di un referente attivo**, non lo stesso dominio: un collega del
-  cliente che risponde finisce nella coda manuale. Più lavoro a mano, nessuna porta aperta.
+- **Solo l'indirizzo esatto di un referente attivo** agisce da solo; lo stesso dominio no (vedi
+  sotto, «Dominio del cliente»).
 - **Effetto della soglia 0,85:** sulle risposte di prova in cache, il 4,7% di quelle di Sonnet
   (18 su 380) ha confidenza tra 0,80 e 0,85: d'ora in poi le legge una persona.
 
@@ -1203,3 +1203,16 @@ identico; test lento e demo del 7/9 invariati.
 Effetto pratico: un'azione approvata giovedì e inviata martedì (3 giorni lavorativi, 5 di
 calendario) ora parte; prima era superata. Se c'è già un'altra proposta in attesa per la stessa
 pratica, l'azione vecchia è superata come prima.
+
+### Dominio del cliente e «aggiungi come referente» (decisione dell'utente, 2026-11-24)
+
+**Fatto.** Una risposta senza indirizzo della pratica né riferimenti, da un mittente con il
+dominio dei referenti di **un solo** cliente, si collega a quel cliente (modo `dominio`) e si
+classifica, ma senza effetti automatici: resta in coda manuale (regola della lacuna d). Domini
+di posta pubblici (gmail.com, libero.it, PEC dei gestori…, elenco `PUBLIC_DOMAINS` in
+`app/replies/inbound.py`) e domini comuni a più clienti non collegano: resta come prima
+(collegamento a mano). Nella coda, «Aggiungi come referente» (pagina Risposte, `referente
+MESSAGGIO [--ruolo administration]`): il mittente diventa un referente attivo del cliente, con
+ruolo `other` per default (riconosciuto, ma non destinatario dei solleciti); poi «Classifica di
+nuovo» fa agire la risposta. Test: 4 in `tests/test_reply_senders.py` (2 fallivano prima, 2
+confermano domini pubblici e condivisi); 493 test passati; test lento e demo invariati.

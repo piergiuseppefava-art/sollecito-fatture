@@ -7,6 +7,7 @@ uv run python -m app.replies.cli chiudi --tenant lorvani MESSAGGIO [--nota "..."
 uv run python -m app.replies.cli riclassifica --tenant lorvani MESSAGGIO
 uv run python -m app.replies.cli collega --tenant lorvani MESSAGGIO CLIENTE
 uv run python -m app.replies.cli contatto conferma|rifiuta --tenant lorvani MESSAGGIO
+uv run python -m app.replies.cli referente --tenant lorvani MESSAGGIO [--ruolo administration]
 
 `classifica` chiama Claude sulle risposte arrivate e applica le azioni (blocchi, promesse,
 invio di documenti in approvazione, inoltro delle contestazioni); `ricevi` e il webhook lo
@@ -32,6 +33,7 @@ from app.models import Customer, Message, Tenant
 from app.replies.actions import classifier_from_config, classify_pending
 from app.replies.manual import (
     ReplyError,
+    add_sender_as_contact,
     close_reply,
     confirm_contact,
     link_reply,
@@ -91,7 +93,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Risposte dei clienti: classificazione e coda")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("classifica", "coda", "mostra", "chiudi", "riclassifica", "collega",
-                 "contatto"):  # fmt: skip
+                 "contatto", "referente"):  # fmt: skip
         p = sub.add_parser(name)
         if name == "contatto":
             p.add_argument("scelta", choices=["conferma", "rifiuta"])
@@ -100,12 +102,15 @@ def main(argv: list[str] | None = None) -> None:
         if name == "classifica":
             p.add_argument("--al", type=date.fromisoformat, default=None,
                            help="data di lavoro (predefinita: oggi)")  # fmt: skip
-        if name in ("mostra", "chiudi", "riclassifica", "collega", "contatto"):
+        if name in ("mostra", "chiudi", "riclassifica", "collega", "contatto", "referente"):
             p.add_argument("messaggio", type=int)
         if name == "chiudi":
             p.add_argument("--nota", default="")
         if name == "collega":
             p.add_argument("cliente", help="codice gestionale o id del cliente")
+        if name == "referente":
+            p.add_argument("--ruolo", choices=["other", "administration"], default="other",
+                           help="administration: riceve anche i solleciti")  # fmt: skip
         if name == "contatto":
             p.add_argument("--tieni-mittente", action="store_true",
                            help="non disattivare il referente che ha risposto")  # fmt: skip
@@ -154,6 +159,10 @@ def main(argv: list[str] | None = None) -> None:
             customer = find_customer(session, tenant, args.cliente)
             link_reply(session, tenant, msg.id, customer, who)
             print(f"Risposta {msg.id} collegata a {customer.legal_name}: `classifica`")
+        elif cmd == "referente":
+            contact = add_sender_as_contact(session, tenant, msg.id, who, args.ruolo)
+            print(f"Referente aggiunto: {contact.email} ({contact.role}); "
+                  "`riclassifica` per farla agire")  # fmt: skip
         elif args.scelta == "conferma":
             contact = confirm_contact(session, tenant, msg.id, who, not args.tieni_mittente)
             print(f"Nuovo referente amministrativo: {contact.email}")

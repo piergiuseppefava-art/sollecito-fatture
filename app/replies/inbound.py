@@ -51,7 +51,7 @@ class InboundResult:
     outcome: str  # salvata / ignorata / duplicata
     reason: str = ""
     message_id: int | None = None
-    link: str | None = None  # come è stata collegata (indirizzo, risposta, mittente)
+    link: str | None = None  # come è stata collegata (indirizzo, risposta, mittente, dominio)
     customer_id: int | None = None
     case_id: int | None = None
 
@@ -100,6 +100,15 @@ def _bodies(email) -> tuple[str, str | None]:
 
 # --- collegamento ------------------------------------------------------------------------
 
+# Domini di posta pubblici: li usano persone di aziende diverse, non identificano un cliente.
+PUBLIC_DOMAINS = frozenset({
+    "gmail.com", "googlemail.com", "libero.it", "virgilio.it", "alice.it", "tim.it",
+    "tin.it", "tiscali.it", "fastwebnet.it", "email.it", "inwind.it", "outlook.com",
+    "outlook.it", "hotmail.com", "hotmail.it", "live.com", "live.it", "msn.com", "yahoo.com",
+    "yahoo.it", "icloud.com", "me.com", "gmx.com", "gmx.de", "web.de", "pec.it",
+    "legalmail.it", "postecert.it", "arubapec.it", "registerpec.it",
+})  # fmt: skip
+
 
 def _link(session: Session, cfg: TenantConfig, tenant: Tenant, recipients: list[str],
           in_reply: list[str], sender: str):  # fmt: skip
@@ -145,6 +154,19 @@ def _link(session: Session, cfg: TenantConfig, tenant: Tenant, recipients: list[
     )
     if len(customers) == 1:
         return customers.pop(), None, "mittente"
+    # Stesso dominio dei referenti di un solo cliente (non un dominio di posta pubblica):
+    # si collega e si classifica, ma senza effetti automatici (mittente non tra i referenti).
+    host = sender.rpartition("@")[2]
+    if host and host not in PUBLIC_DOMAINS:
+        customers = set(
+            session.scalars(
+                select(Contact.customer_id).where(
+                    Contact.tenant_id == tenant.id, Contact.email.like(f"%@{host}")
+                )
+            )
+        )
+        if len(customers) == 1:
+            return customers.pop(), None, "dominio"
     return None, None, None
 
 

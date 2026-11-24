@@ -158,3 +158,36 @@ def review_queue(session: Session, tenant: Tenant) -> list[Message]:
             .order_by(Message.id)
         )
     )
+
+
+def add_sender_as_contact(session: Session, tenant: Tenant, message_id: int, who: str,
+                          role: str = ContactRole.OTHER) -> Contact:  # fmt: skip
+    """Il mittente di una risposta è del cliente: diventa un suo referente attivo, così le sue
+    risposte agiscono da sole. Ruolo `other` per default: non riceve i solleciti (quelli vanno
+    all'amministrazione). La risposta resta in coda: «classifica di nuovo» per farla agire."""
+    msg = _reply(session, tenant, message_id)
+    if msg.customer_id is None:
+        raise ReplyError(f"risposta {message_id}: prima va collegata a un cliente")
+    if not msg.from_address:
+        raise ReplyError(f"risposta {message_id}: mittente sconosciuto")
+    if role not in (ContactRole.ADMINISTRATION, ContactRole.OTHER):
+        raise ReplyError("ruolo: administration oppure other")
+    email = msg.from_address.lower()
+    contact = session.scalar(
+        select(Contact).where(
+            Contact.tenant_id == tenant.id,
+            Contact.customer_id == msg.customer_id,
+            Contact.email == email,
+        )
+    )
+    if contact is None:
+        contact = Contact(tenant_id=tenant.id, customer_id=msg.customer_id, email=email,
+                          role=role, is_primary=False)  # fmt: skip
+        session.add(contact)
+    contact.active = True
+    session.flush()
+    _person_event(session, tenant, who, "contact_added_from_reply", "contact", contact.id,
+                  msg.customer_id, None, {"messaggio": msg.id, "ruolo": contact.role})  # fmt: skip
+    msg.contact_id = contact.id
+    session.flush()
+    return contact

@@ -167,7 +167,8 @@ class ReplyHandler:
         elif not known and not {decision.category, *decision.categories} <= SAFE_FROM_STRANGERS:
             result.todo.append(
                 f"mittente {msg.from_address or 'sconosciuto'} non tra i referenti del cliente: "
-                "nessuna azione automatica, verificare e decidere"
+                "nessuna azione automatica, verificare e decidere (se è del cliente: aggiungi "
+                "come referente, poi classifica di nuovo)"
             )
         else:
             self.apply(msg, decision, on, result)

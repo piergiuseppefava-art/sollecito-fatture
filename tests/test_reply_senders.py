@@ -9,8 +9,9 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app.models import Promise
+from app.models import Contact, Promise
 from app.models.enums import HoldReason, MessageStatus
+from app.replies.manual import reset_reply
 from tests import test_replies_db as replies
 from tests.test_replies_db import FakeClassifier, classify, holds, receive
 
@@ -56,3 +57,53 @@ def test_soglia_di_confidenza_085(session, cfg, tenant, customer, sent):
     [r] = classify(session, cfg, tenant, FakeClassifier(categoria="gia_pagato", confidenza=0.82))
     assert r.status == MessageStatus.TO_REVIEW
     assert HoldReason.PAYMENT_CLAIMED not in [h.reason for h in holds(session, customer)]
+
+
+# --- dominio del cliente -----------------------------------------------------------------
+
+
+def test_dominio_del_cliente_collega_e_classifica_senza_effetti(session, cfg, tenant, customer,
+                                                               sent):  # fmt: skip
+    """Un collega del referente (stesso dominio) scrive a un indirizzo generico: la risposta
+    si collega al cliente e si classifica, ma senza effetti automatici."""
+    msg = receive(session, cfg, sent, "Non paghiamo, merce difettosa.",
+                  da="collega@rossi.example", no_refs=True)  # fmt: skip
+    assert msg.customer_id == customer.id
+    clf = FakeClassifier(categoria="contestazione")
+    [r] = classify(session, cfg, tenant, clf)
+    assert clf.texts  # classificata
+    assert holds(session, customer) == [] and r.status == MessageStatus.TO_REVIEW
+    assert any("referente" in t for t in r.todo)
+
+
+def test_dominio_pubblico_non_collega(session, cfg, tenant, customer, sent):
+    session.add(Contact(tenant_id=tenant.id, customer_id=customer.id, role="other",
+                        email="rossi.titolare@gmail.com"))  # fmt: skip
+    session.flush()
+    msg = receive(session, cfg, sent, "Abbiamo pagato.", da="chiunque@gmail.com", no_refs=True)
+    assert msg.customer_id is None
+
+
+def test_dominio_di_due_clienti_non_collega(session, make, cfg, tenant, customer, sent):
+    other = make.customer(tenant, erp_code="C9002", country="IT")
+    session.add(Contact(tenant_id=tenant.id, customer_id=other.id, role="administration",
+                        email="amm2@rossi.example"))  # fmt: skip
+    session.flush()
+    msg = receive(session, cfg, sent, "Abbiamo pagato.", da="collega@rossi.example",
+                  no_refs=True)  # fmt: skip
+    assert msg.customer_id is None
+
+
+def test_aggiungi_come_referente(session, cfg, tenant, customer, sent):
+    from app.replies.manual import add_sender_as_contact
+
+    msg = receive(session, cfg, sent, "Non paghiamo, merce difettosa.",
+                  da="collega@rossi.example", no_refs=True)  # fmt: skip
+    clf = FakeClassifier(categoria="contestazione")
+    classify(session, cfg, tenant, clf)
+    contact = add_sender_as_contact(session, tenant, msg.id, "Giulia")
+    assert (contact.email, contact.role, contact.active) == ("collega@rossi.example", "other", True)
+    assert not contact.is_primary  # non diventa destinatario dei solleciti
+    reset_reply(session, tenant, msg.id, "Giulia")
+    classify(session, cfg, tenant, clf)
+    assert [h.reason for h in holds(session, customer)] == [HoldReason.DISPUTE]
