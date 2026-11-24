@@ -10,17 +10,29 @@ Un movimento importato e non ancora elaborato dalla riconciliazione blocca allo 
 potrebbe pagare qualunque rata. Un movimento elaborato e rimasto in coda manuale invece no:
 sospende solo il cliente a cui il motore della riconciliazione lo attribuisce (regola del
 motore dei solleciti) e la pagina Giornata lo segnala.
+
+Ri.Ba. (scenario T-12): la incassa la banca alla scadenza, quindi si sollecita solo dopo
+l'insoluto visibile nell'estratto conto, mai alla scadenza teorica. Una Ri.Ba. scaduta che
+resta senza esito oltre `dunning.riba_outcome_days` si segnala nella pagina Giornata.
 """
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.config import TenantConfig
-from app.models import BankTransaction, Customer, Event, ReconciliationResult, Tenant
+from app.models import (
+    Allocation,
+    BankTransaction,
+    Customer,
+    Event,
+    ReconciliationResult,
+    Tenant,
+)
 from app.models.enums import ReconciliationOutcome
+from app.receivables.aging import InstallmentLine, installment_lines
 from app.receivables.calendar import get_calendar
 
 
@@ -132,3 +144,50 @@ def queued_payments(session: Session, tenant: Tenant, until: date
         .order_by(BankTransaction.booking_date, BankTransaction.id)
     ).all()
     return [tuple(r) for r in rows]
+
+
+# --- Ri.Ba.: esito della banca -----------------------------------------------------------
+
+RIBA = "MP12"
+
+
+def riba_returned(session: Session, tenant_id: int, as_of: date) -> set[int]:
+    """Rate pagate con una Ri.Ba. tornata insoluta, con l'addebito visibile entro `as_of`."""
+    back = aliased(BankTransaction)
+    return set(
+        session.scalars(
+            select(Allocation.installment_id)
+            .join(
+                ReconciliationResult,
+                (ReconciliationResult.tenant_id == Allocation.tenant_id)
+                & (ReconciliationResult.bank_transaction_id == Allocation.bank_transaction_id),
+            )
+            .join(
+                back,
+                (back.tenant_id == ReconciliationResult.tenant_id)
+                & (back.id == ReconciliationResult.related_transaction_id),
+            )
+            .where(
+                Allocation.tenant_id == tenant_id,
+                ReconciliationResult.outcome == ReconciliationOutcome.REVERSED,
+                back.booking_date <= as_of,
+            )
+        )
+    )
+
+
+def riba_awaiting_outcome(session: Session, cfg: TenantConfig, tenant: Tenant, day: date
+                          ) -> list[InstallmentLine]:  # fmt: skip
+    """Ri.Ba. ancora aperte, scadute da più di `riba_outcome_days`, senza esito della banca."""
+    seen = day - timedelta(days=cfg.dunning.bank_data_lag_days)
+    returned = riba_returned(session, tenant.id, seen)
+    return [
+        x
+        for x in installment_lines(
+            session, cfg, tenant.id, day, open_only=True, payments_as_of=seen
+        )
+        if x.payment_method == RIBA
+        and x.installment_id not in returned
+        and x.days_overdue is not None
+        and x.days_overdue > cfg.dunning.riba_outcome_days
+    ]

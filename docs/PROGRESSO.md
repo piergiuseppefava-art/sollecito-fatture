@@ -1090,3 +1090,20 @@ numeri della demo del 7/9 invariati.
   indicata a mano. Da verificare con le esportazioni vere del pilota.
 - **Regola unica per le azioni approvate e non inviate** (giorni lavorativi e ritorno in
   approvazione per tutte, non solo per quelle ferme per gli estratti): da decidere.
+
+### (e) Ri.Ba. sollecitate solo dopo l'esito della banca — T-12 (fatta, 2026-11-24)
+
+**Fatto.** Una Ri.Ba. (`MP12`) scaduta si sollecita solo se la banca ha comunicato l'insoluto e
+l'addebito è visibile nell'estratto (accredito stornato dalla riconciliazione, addebito entro
+la data degli incassi del motore); prima resta fuori dal sollecito, con l'esito
+`riba_in_attesa` nel registro. Le altre rate scadute dello stesso cliente si sollecitano come
+prima. Oltre `dunning.riba_outcome_days` (predefinito 10) una Ri.Ba. senza esito compare nella
+pagina Giornata da verificare con la banca: non si perde in silenzio (es. effetto mai
+presentato). Test: 6 in `tests/test_riba.py` (3 fallivano prima, 3 confermano insoluto e
+bonifici come prima); i 448 di prima con esito identico; test lento e demo del 7/9 invariati.
+
+**Cosa resta aperto.**
+- **Ri.Ba. «dopo incasso»:** se la banca accredita solo a incasso avvenuto e comunica
+  l'insoluto fuori dall'estratto, l'esito non arriva mai come movimento: la Ri.Ba. resta in
+  attesa e compare solo nell'avviso. Con il flusso CBI degli esiti (non ancora importato)
+  si chiude il caso.

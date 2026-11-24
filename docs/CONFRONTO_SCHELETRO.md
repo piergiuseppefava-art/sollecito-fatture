@@ -31,7 +31,7 @@ M = qualche giorno, L = una settimana o più.
 | 2 | **Nessuna chiave di idempotenza sull'invio.** Se il processo cade tra la consegna SMTP e il salvataggio, al giro dopo il messaggio riparte. | Messaggio doppio | RNF-02 | S |
 | 3 | **Nessun limite di sicurezza sul volume né un interruttore generale** («3× la media dei 30 giorni» e kill switch). Un import sbagliato produce un batch enorme di azioni. Oggi le ferma solo l'approvazione manuale di Lorvani; con `requires_approval: false` (come il primo passo di Valbruna) partirebbero. | Molti solleciti sbagliati | T-17, sez. 11 | S |
 | 4 | **Mittenti sconosciuti possono fermare i solleciti** (punto 3 della lista di sicurezza): una «contestazione» o un «già pagato» da un indirizzo non tra i referenti agisce lo stesso. In più la soglia automatica è 0,80 contro lo 0,85 della specifica. | Solleciti fermati a torto | RF-13, sez. 7 | S |
-| 5 | **Ri.Ba. sollecitate senza aspettare l'esito della banca:** dopo +10 giorni una Ri.Ba. senza accredito né insoluto verrebbe sollecitata. Nei dati sintetici l'esito arriva sempre prima. | Sollecito prematuro | T-12 | S |
+| 5 | ~~**Ri.Ba. sollecitate senza aspettare l'esito della banca:**~~ **Fatta il 2026-11-24** (insoluto visibile prima del sollecito; avviso in Giornata oltre `riba_outcome_days`). dopo +10 giorni una Ri.Ba. senza accredito né insoluto verrebbe sollecitata. Nei dati sintetici l'esito arriva sempre prima. | Sollecito prematuro | T-12 | S |
 | 6 | **Login, ruoli, MFA, row level security assenti** (punti 2 e 4 della lista di sicurezza). | Accessi e azioni non autorizzati | RF-19, RNF-07, T-16, sez. 9 | L |
 | 7 | **Rimbalzi e consegna non tracciati** (gli stati `delivered` e `bounced` esistono ma nessuno li alimenta). Serve il provider reale. | Solleciti che non arrivano, senza saperlo | RF-08, T-14, RNF-05 | M |
 | 8 | **Nessuna pipeline programmata né allarmi:** la giornata la avvia una persona dalla pagina Giornata. Mancano orari, catena «se fallisce, i passi dopo non partono», avvisi su job falliti e coda troppo lunga. | Giorni saltati senza accorgersene | sez. 11 | M |
@@ -104,7 +104,7 @@ M = qualche giorno, L = una settimana o più.
 | T-09 | Parziale | Lacuna 9 |
 | T-10 | Presente | Blocco sulla fattura; le altre continuano (per fattura, non per rata) |
 | T-11 | Presente | Messa in mora sempre da approvare e inviata da una persona |
-| T-12 | Parziale | Lacuna 5 |
+| T-12 | Presente | `tests/test_riba.py` |
 | T-13 | Assente | Lacuna 10 |
 | T-14 | Assente | Lacuna 7 (c'è `manca_email` per i referenti senza indirizzo) |
 | T-15 | Presente | Pause 8–25 agosto e 23/12–6/1, festivi, giorni d'invio |

@@ -11,6 +11,9 @@ lavoro quotidiano e alla simulazione giorno per giorno. Gli incassi si vedono co
 aggiornati, o con movimenti importati e non ancora riconciliati, il motore quel giorno non
 lavora (`app/reconciliation/bank_data.py`, scenario T-04).
 
+Le Ri.Ba. si sollecitano solo dopo l'insoluto visibile nell'estratto (scenario T-12): prima
+dell'esito della banca restano fuori dal sollecito (esito `riba_in_attesa`).
+
 Per ogni cliente con rate sollecitabili, in quest'ordine:
 1. sotto la soglia minima -> niente; una pratica aperta si chiude (pagata o sotto soglia);
 2. blocco del cliente, promessa non scaduta, abbinamento proposto in attesa, movimento in
@@ -65,7 +68,7 @@ from app.models.enums import (
 )
 from app.receivables.aging import InstallmentLine, installment_lines, unapplied_credits
 from app.receivables.calendar import get_calendar
-from app.reconciliation.bank_data import bank_data_problem
+from app.reconciliation.bank_data import RIBA, bank_data_problem, riba_returned
 
 ACTOR = "dunning"
 ZERO = Decimal("0.00")
@@ -93,6 +96,7 @@ class Outcome:
     PROMISE = "promessa"
     PENDING_MATCH = "abbinamento_in_attesa"
     QUEUED_PAYMENT = "movimento_in_coda"
+    RIBA_WAITING = "riba_in_attesa"
     QUIET_PERIOD = "pausa"
     NOT_SEND_DAY = "giorno_non_invio"
     DISCARDED = "scartata"
@@ -130,6 +134,7 @@ class CustomerState:
     held: list[InstallmentLine]  # sollecitabili ma su fatture bloccate
     amount: Decimal
     credit: Decimal  # note di credito non attribuite a rate
+    riba_waiting: list[InstallmentLine] = field(default_factory=list)  # Ri.Ba. senza esito
 
     @property
     def net(self) -> Decimal:
@@ -238,6 +243,7 @@ class DunningEngine:
         ):
             self.promises[p.customer_id].append(p)
 
+        self.riba_returned = riba_returned(s, tid, self.payments_as_of)
         self.queued_customers = set(
             s.scalars(
                 select(ReconciliationResult.customer_id)
@@ -316,10 +322,17 @@ class DunningEngine:
             and x.days_overdue >= grace
             and x.residual >= self.dc.min_installment_residual
         ]
+        waiting = [
+            x
+            for x in overdue
+            if x.payment_method == RIBA and x.installment_id not in self.riba_returned
+        ]
+        overdue = [x for x in overdue if x not in waiting]
         dunnable = [x for x in overdue if x.invoice_id not in self.invoice_holds]
         held = [x for x in overdue if x.invoice_id in self.invoice_holds]
         amount = sum((x.residual for x in dunnable), ZERO)
-        return CustomerState(cid, lines, dunnable, held, amount, self.credits.get(cid, ZERO))
+        credit = self.credits.get(cid, ZERO)
+        return CustomerState(cid, lines, dunnable, held, amount, credit, waiting)
 
     # --- un cliente ----------------------------------------------------------------------
 
@@ -332,6 +345,12 @@ class DunningEngine:
             if case is not None and st.held:
                 self._supersede_pending(case, "rate rimaste solo su fatture bloccate")
                 self._decide(cid, case, Outcome.INVOICES_HELD, "restano solo fatture bloccate")
+            elif st.riba_waiting and (case is not None or st.amount <= 0):
+                if case is not None:
+                    self._supersede_pending(case, "restano solo Ri.Ba. senza esito")
+                self._decide(
+                    cid, case, Outcome.RIBA_WAITING, "Ri.Ba. in attesa dell'esito della banca"
+                )
             elif case is not None:
                 outcome = CaseOutcome.PAID if st.amount <= 0 else CaseOutcome.BELOW_THRESHOLD
                 self._close(case, outcome)

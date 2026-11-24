@@ -198,6 +198,9 @@ dunning:
   bank_data_lag_days: 1            # giorni tra un incasso e il giorno in cui lo si vede
   partial_payment: repeat_level    # oppure advance
   discard_retry_days: 7
+  # Le Ri.Ba. si sollecitano solo dopo l'insoluto comunicato dalla banca. Una Ri.Ba. scaduta
+  # senza esito da più di N giorni si segnala nella pagina Giornata (verificare con la banca).
+  riba_outcome_days: 10             # FACOLTATIVO
   thank_you: {enabled: false, template: ringraziamento}
   promise_confirmation: {enabled: true, template: conferma_promessa, requires_approval: false}
 

@@ -7,7 +7,7 @@ from app import pipeline
 from app.dunning.engine import EFFECTIVE
 from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
-from app.reconciliation.bank_data import bank_data_status, queued_payments
+from app.reconciliation.bank_data import bank_data_status, queued_payments, riba_awaiting_outcome
 from app.replies.inbound import mailpit_api
 from app.sending.transport import sender_from_env
 from dashboard.common import act, ctx
@@ -36,6 +36,12 @@ def bank_warnings(c) -> None:
         names = ", ".join(sorted({cust.legal_name for _, cust in queued}))
         st.warning(f"{len(queued)} incassi in coda di riconciliazione (pagina Riconciliazione): "
                    f"finché non si decide, niente solleciti a {names}.")  # fmt: skip
+    riba = riba_awaiting_outcome(c.session, c.cfg, c.tenant, c.day)
+    if riba:
+        docs = ", ".join(sorted({f"{x.number} ({x.due_date:%d/%m})" for x in riba}))
+        st.warning(f"{len(riba)} Ri.Ba. scadute da più di {c.cfg.dunning.riba_outcome_days} "
+                   f"giorni senza esito della banca: non si sollecitano finché la banca non "
+                   f"comunica l'insoluto. Verificare con la banca: {docs}.")  # fmt: skip
 
 
 def render() -> None:

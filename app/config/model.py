@@ -139,6 +139,9 @@ class DunningConfig:
     # Pagamento parziale dall'ultima azione: repeat_level = ripete il livello (una volta).
     partial_payment: str = "repeat_level"
     discard_retry_days: int = 7  # azione scartata: non riproposta prima di N giorni
+    # Ri.Ba. scaduta senza esito della banca (né incasso né insoluto) da più di N giorni:
+    # segnalata nella pagina Giornata. Senza esito non si sollecita comunque.
+    riba_outcome_days: int = 10
     # Ringraziamento quando si chiude pagata una pratica con almeno un sollecito inviato.
     thank_you: NoticeConfig = field(default_factory=NoticeConfig)
     # Conferma al cliente quando una persona registra una sua promessa di pagamento.

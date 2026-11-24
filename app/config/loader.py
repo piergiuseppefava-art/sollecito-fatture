@@ -389,8 +389,11 @@ def _dunning(raw: dict) -> DunningConfig:
         raise ConfigError("dunning.partial_payment: repeat_level o advance")
     lag = int(raw.get("bank_data_lag_days", 1))
     retry = int(raw.get("discard_retry_days", 7))
-    if lag < 0 or retry < 1:
-        raise ConfigError("dunning: bank_data_lag_days >= 0, discard_retry_days >= 1")
+    riba_days = int(raw.get("riba_outcome_days", 10))
+    if lag < 0 or retry < 1 or riba_days < 1:
+        raise ConfigError(
+            "dunning: bank_data_lag_days >= 0, discard_retry_days >= 1, riba_outcome_days >= 1"
+        )
 
     mode = str(raw.get("approval_mode", "per_level"))
     if mode not in ("per_level", "all"):
@@ -434,6 +437,7 @@ def _dunning(raw: dict) -> DunningConfig:
         bank_data_lag_days=lag,
         partial_payment=partial,
         discard_retry_days=retry,
+        riba_outcome_days=riba_days,
         approval_mode=mode,
         excluded_customers=excluded,
     )

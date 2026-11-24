@@ -137,6 +137,7 @@ SCHEMA: dict[str, Any] = {
         "bank_data_lag_days": FREE,
         "partial_payment": FREE,
         "discard_retry_days": FREE,
+        "riba_outcome_days": FREE,
         "thank_you": _NOTICE,
         "promise_confirmation": _NOTICE,
     },
