@@ -7,7 +7,14 @@ from app import pipeline
 from app.dunning.engine import EFFECTIVE
 from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
-from app.reconciliation.bank_data import bank_data_status, queued_payments, riba_awaiting_outcome
+from app.reconciliation.bank_data import (
+    RELEASE_REASONS,
+    bank_data_status,
+    open_blocks,
+    queued_payments,
+    release_block,
+    riba_awaiting_outcome,
+)
 from app.replies.inbound import mailpit_api
 from app.sending.dispatcher import (
     Outbox,
@@ -39,6 +46,20 @@ def bank_warnings(c) -> None:
     if status.problem:
         st.error(f"Oggi non si sollecita e non si invia nulla: {status.problem}. Caricare "
                  "gli estratti mancanti (passo 1), poi rieseguire.")  # fmt: skip
+    for block in open_blocks(c.session, c.tenant):
+        with st.form(f"sblocco-{block.id}"):
+            st.error(f"Estratto di {block.payload['conto']} non coerente: {block.reason}.")
+            why = st.selectbox(
+                "Motivo dello sblocco",
+                list(RELEASE_REASONS),
+                format_func=RELEASE_REASONS.get,
+                key=f"motivo-{block.id}",
+            )
+            note = st.text_input("Nota (obbligatoria)", key=f"nota-{block.id}")
+            if st.form_submit_button("Sblocca", disabled=not c.can_act):
+                act(c, lambda b=block, w=why, n=note: release_block(
+                        c.session, c.tenant, b.id, c.user, w, n, c.day),
+                    lambda _: "Estratto sbloccato: il motivo resta nel registro")  # fmt: skip
     queued = queued_payments(c.session, c.tenant, c.day)
     if queued:
         names = ", ".join(sorted({cust.legal_name for _, cust in queued if cust}))

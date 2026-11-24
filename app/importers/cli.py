@@ -4,12 +4,15 @@ uv run python -m app.importers.cli tenant lorvani
 uv run python -m app.importers.cli fatture --tenant lorvani <file o cartelle>
 uv run python -m app.importers.cli anagrafica --tenant lorvani <file>
 uv run python -m app.importers.cli estratto-conto --tenant lorvani <file> [--conto KEY] [--al DATA]
+uv run python -m app.importers.cli sblocca-estratto --tenant lorvani BLOCCO
+    --motivo nessun_movimento|reimportato --nota "..."
 uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-42
 uv run python -m app.importers.cli report --tenant lorvani [--csv percorso]
 """
 
 import argparse
 import fnmatch
+import getpass
 import sys
 from collections import Counter
 from datetime import date, datetime
@@ -27,6 +30,7 @@ from app.importers.invoices_csv import handle_invoices_csv
 from app.models import Tenant
 from app.models.enums import SourceKind
 from app.receivables.apply import update_schedule
+from app.reconciliation.bank_data import BankDataError, release_block
 from app.reconciliation.engine import reconcile
 from app.reconciliation.llm import proposer_from_config
 
@@ -153,6 +157,13 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("tenant", help="crea/aggiorna l'azienda dalla configurazione")
     p.add_argument("slug")
+    p = sub.add_parser("sblocca-estratto", help="sblocco di un estratto che non quadra o non "
+                       "continua il precedente")  # fmt: skip
+    p.add_argument("--tenant", required=True)
+    p.add_argument("blocco", type=int)
+    p.add_argument("--motivo", required=True, choices=["nessun_movimento", "reimportato"])
+    p.add_argument("--nota", required=True)
+    p.add_argument("--utente", default=getpass.getuser())
     for name in ("fatture", "anagrafica", "estratto-conto", "dataset", "report"):
         p = sub.add_parser(name)
         p.add_argument("--tenant", required=True)
@@ -181,6 +192,14 @@ def main(argv: list[str] | None = None) -> None:
         session.commit()
         if args.command == "tenant":
             print(f"Azienda {tenant.slug} (id {tenant.id}): {tenant.legal_name}")
+        elif args.command == "sblocca-estratto":
+            try:
+                release_block(session, tenant, args.blocco, args.utente, args.motivo, args.nota,
+                              date.today())  # fmt: skip
+            except BankDataError as exc:
+                sys.exit(f"Errore: {exc}")
+            session.commit()
+            print(f"Blocco {args.blocco} sbloccato ({args.motivo})")
         elif args.command == "fatture":
             print_results(import_invoices(session, cfg, tenant, args.paths))
         elif args.command == "anagrafica":

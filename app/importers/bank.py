@@ -24,6 +24,7 @@ import json
 import re
 from collections import Counter
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -314,7 +315,57 @@ def handle_camt053(
             counts["movimenti" if new else "movimenti già presenti"] += 1
         counts["non contabilizzati"] += st.skipped
         counts["conti"] += 1
+        check_balances(session, tenant, account, st, path.name, issues)
     return counts, issues
+
+
+def _balance_event(session, tenant, event_type, account, payload, reason=None) -> None:
+    session.add(Event(tenant_id=tenant.id, actor_type=ActorType.SYSTEM, actor="importer",
+                      event_type=event_type, reason=reason,
+                      payload={"conto": account.key, "iban": account.iban} | payload))  # fmt: skip
+
+
+def check_balances(session: Session, tenant: Tenant, account: BankAccount, st, filename: str,
+                   issues: list[Issue]) -> None:  # fmt: skip
+    """Quadratura (iniziale + movimenti = finale) e continuità con l'estratto precedente dello
+    stesso conto (iniziale = finale precedente). Se no: i movimenti restano importati, ma il
+    conto è bloccato (`bank_statement_broken`) finché una persona non sblocca."""
+    if st.opening is None or st.closing is None or st.closing_date is None:
+        return
+    moved = sum((e.amount for e in st.entries), Decimal("0"))
+    if st.opening + moved != st.closing:
+        reason = (f"saldi che non quadrano in {filename}: iniziale {st.opening} + movimenti "
+                  f"{moved} = {st.opening + moved}, finale {st.closing}")  # fmt: skip
+        issues.append(Issue(ERR, "saldi_non_quadrano", reason, source_ref=account.key))
+        _balance_event(session, tenant, "bank_statement_broken", account,
+                       {"tipo": "quadratura", "al": st.closing_date.isoformat(),
+                        "file": filename}, reason)  # fmt: skip
+    previous = session.scalars(
+        select(Event)
+        .where(
+            Event.tenant_id == tenant.id,
+            Event.event_type == "bank_statement_balance",
+            Event.payload["iban"].astext == account.iban,
+            Event.payload["data_finale"].astext < st.closing_date.isoformat(),
+        )
+        .order_by(Event.payload["data_finale"].astext.desc(), Event.id.desc())
+        .limit(1)
+    ).first()
+    if previous is not None and Decimal(previous.payload["saldo_finale"]) != st.opening:
+        before = date.fromisoformat(previous.payload["data_finale"])
+        reason = (f"manca un estratto tra il {before:%d/%m/%Y} e il {st.closing_date:%d/%m/%Y}: "
+                  f"saldo iniziale {st.opening} diverso dal finale precedente "
+                  f"{previous.payload['saldo_finale']} ({filename})")  # fmt: skip
+        issues.append(Issue(ERR, "saldi_non_continui", reason, source_ref=account.key))
+        _balance_event(session, tenant, "bank_statement_broken", account,
+                       {"tipo": "continuita", "dal": before.isoformat(),
+                        "al": st.closing_date.isoformat(), "file": filename}, reason)  # fmt: skip
+    _balance_event(session, tenant, "bank_statement_balance", account, {
+        "saldo_iniziale": str(st.opening),
+        "data_iniziale": st.opening_date.isoformat() if st.opening_date else None,
+        "saldo_finale": str(st.closing), "data_finale": st.closing_date.isoformat(),
+        "file": filename,
+    })  # fmt: skip
 
 
 # --- estratto "aggiornato al" ------------------------------------------------------------

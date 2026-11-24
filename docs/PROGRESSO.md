@@ -1255,3 +1255,23 @@ lento e demo invariati.
 - Un movimento con più `TxDtls` (distinta cumulativa) resta un solo movimento con le causali
   unite: da verificare sui file reali (le RiBa accreditate in distinta potrebbero arrivare
   così).
+
+### Passo 2 — Quadratura e continuità dei saldi, con sblocco manuale (fatto, 2026-11-24)
+
+**Fatto.** Per ogni conto di un estratto con i saldi (oggi camt.053): quadratura (saldo
+iniziale + movimenti contabilizzati = saldo finale) e continuità (saldo iniziale = saldo finale
+dell'estratto precedente dello stesso conto, per data). Se uno dei due non torna, i movimenti
+si importano comunque, con l'anomalia `saldi_non_quadrano` o `saldi_non_continui`, e resta un
+blocco (`bank_statement_broken`) che ferma motore e invio come un estratto mancante (solo per
+i conti con `statement_required`). Sblocco manuale: pagina Giornata (motivo e nota) o
+`sblocca-estratto BLOCCO --motivo nessun_movimento|reimportato --nota "..."`; nome, motivo e
+nota obbligatori, nel registro (`bank_statement_block_released`). Saldi di ogni estratto nel
+registro (`bank_statement_balance`). Fixture generate da `tests/fixtures/estratti/genera.py`
+(le tre di prima identiche byte per byte; tre nuove, validate). Test: 9 in
+`tests/test_statement_balances.py`; 514 passati; test lento e demo invariati.
+
+**Decisioni prese.**
+- Il primo estratto con i saldi di un conto non ha un precedente: si controlla solo la quadratura.
+- Reimportare lo stesso file non ripete i controlli (file già importato).
+- Un estratto arrivato dopo, che riempie il buco, non toglie da solo il blocco: lo sblocco resta
+  di una persona («reimportato», con la nota).

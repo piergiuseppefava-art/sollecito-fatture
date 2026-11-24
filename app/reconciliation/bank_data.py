@@ -11,6 +11,11 @@ potrebbe pagare qualunque rata. Un movimento elaborato e rimasto in coda manuale
 sospende solo il cliente a cui il motore della riconciliazione lo attribuisce (regola del
 motore dei solleciti) e la pagina Giornata lo segnala.
 
+Saldi (camt.053, CBI): un estratto che non quadra o non continua il precedente dello stesso
+conto lascia un blocco (`bank_statement_broken`, scritto all'importazione) che ferma tutto come
+un estratto mancante, finché una persona non lo sblocca con un motivo e una nota
+(`release_block`).
+
 Ri.Ba. (scenario T-12): la incassa la banca alla scadenza, quindi si sollecita solo dopo
 l'insoluto visibile nell'estratto conto, mai alla scadenza teorica. Una Ri.Ba. scaduta che
 resta senza esito oltre `dunning.riba_outcome_days` si segnala nella pagina Giornata.
@@ -110,9 +115,75 @@ def bank_data_status(session: Session, cfg: TenantConfig, tenant: Tenant, day: d
                 f"estratto conto di {a.key} fermo al {until:%d/%m/%Y} "
                 f"(serve almeno il {required:%d/%m/%Y})"
             )
+    for block in open_blocks(session, tenant):
+        account = next((a for a in cfg.bank_accounts if a.iban == block.payload["iban"]), None)
+        if account is not None and account.statement_required:
+            status.problems.append(
+                f"estratto conto di {account.key} non coerente ({block.reason}): "
+                f"sblocco manuale (blocco {block.id})"
+            )
     if status.unprocessed:
         status.problems.append(f"{status.unprocessed} movimenti importati non ancora riconciliati")
     return status
+
+
+class BankDataError(ValueError):
+    pass
+
+
+RELEASE_REASONS = {
+    "nessun_movimento": "nessun movimento nel giorno mancante",
+    "reimportato": "estratto reimportato",
+}
+
+
+def open_blocks(session: Session, tenant: Tenant) -> list[Event]:
+    """Blocchi dei saldi (quadratura, continuità) non ancora sbloccati da una persona."""
+    released = {
+        e.payload.get("blocco")
+        for e in session.scalars(
+            select(Event).where(
+                Event.tenant_id == tenant.id,
+                Event.event_type == "bank_statement_block_released",
+            )
+        )
+    }
+    return [
+        e
+        for e in session.scalars(
+            select(Event)
+            .where(Event.tenant_id == tenant.id, Event.event_type == "bank_statement_broken")
+            .order_by(Event.id)
+        )
+        if e.id not in released
+    ]
+
+
+def release_block(session: Session, tenant: Tenant, block_id: int, who: str, reason: str,
+                  note: str, on: date) -> Event:  # fmt: skip
+    """Sblocco manuale di un estratto che non quadra o non continua il precedente: motivo
+    (`nessun_movimento` o `reimportato`) e nota obbligatori, registrati con il nome."""
+    if not (who or "").strip():
+        raise BankDataError("serve il nome di chi sblocca")
+    if reason not in RELEASE_REASONS:
+        raise BankDataError(f"motivo: {' oppure '.join(RELEASE_REASONS)}")
+    if not (note or "").strip():
+        raise BankDataError("serve una nota che spieghi lo sblocco")
+    block = next((b for b in open_blocks(session, tenant) if b.id == block_id), None)
+    if block is None:
+        raise BankDataError(f"blocco {block_id} inesistente o già sbloccato")
+    event = Event(
+        tenant_id=tenant.id,
+        actor_type="user",
+        actor=who.strip(),
+        event_type="bank_statement_block_released",
+        reason=f"{RELEASE_REASONS[reason]}: {note.strip()}",
+        payload={"blocco": block.id, "motivo": reason, "conto": block.payload["conto"],
+                 "iban": block.payload["iban"], "data": on.isoformat()},
+    )  # fmt: skip
+    session.add(event)
+    session.flush()
+    return event
 
 
 def bank_data_problem(session: Session, cfg: TenantConfig, tenant: Tenant, day: date
