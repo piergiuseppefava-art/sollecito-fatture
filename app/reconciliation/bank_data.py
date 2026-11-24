@@ -122,8 +122,9 @@ def bank_data_problem(session: Session, cfg: TenantConfig, tenant: Tenant, day: 
 
 
 def queued_payments(session: Session, tenant: Tenant, until: date
-                    ) -> list[tuple[BankTransaction, Customer]]:  # fmt: skip
-    """Movimenti rimasti in coda manuale con un cliente ipotizzato: quel cliente è sospeso."""
+                    ) -> list[tuple[BankTransaction, Customer | None]]:  # fmt: skip
+    """Movimenti elaborati e rimasti in coda manuale, con il cliente ipotizzato se c'è (quel
+    cliente è sospeso). Non bloccano la giornata: la pagina Giornata li segnala tutti."""
     rows = session.execute(
         select(BankTransaction, Customer)
         .join(
@@ -131,7 +132,7 @@ def queued_payments(session: Session, tenant: Tenant, until: date
             (ReconciliationResult.tenant_id == BankTransaction.tenant_id)
             & (ReconciliationResult.bank_transaction_id == BankTransaction.id),
         )
-        .join(
+        .outerjoin(
             Customer,
             (Customer.tenant_id == ReconciliationResult.tenant_id)
             & (Customer.id == ReconciliationResult.customer_id),

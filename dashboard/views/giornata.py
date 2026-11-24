@@ -41,9 +41,14 @@ def bank_warnings(c) -> None:
                  "gli estratti mancanti (passo 1), poi rieseguire.")  # fmt: skip
     queued = queued_payments(c.session, c.tenant, c.day)
     if queued:
-        names = ", ".join(sorted({cust.legal_name for _, cust in queued}))
+        names = ", ".join(sorted({cust.legal_name for _, cust in queued if cust}))
+        held = (
+            f"finché non si decide, niente solleciti a {names}"
+            if names
+            else ("nessun cliente ipotizzato, nessun sollecito sospeso")
+        )
         st.warning(f"{len(queued)} incassi in coda di riconciliazione (pagina Riconciliazione): "
-                   f"finché non si decide, niente solleciti a {names}.")  # fmt: skip
+                   f"{held}.")  # fmt: skip
     riba = riba_awaiting_outcome(c.session, c.cfg, c.tenant, c.day)
     if riba:
         docs = ", ".join(sorted({f"{x.number} ({x.due_date:%d/%m})" for x in riba}))

@@ -271,3 +271,43 @@ def test_azione_ferma_ricontrolla_il_residuo(session, cfg, tenant, customer, mak
     Outbox(session, cfg, tenant, sender).dispatch(date(2026, 5, 14))  # 3 giorni: ricontrollo
     assert sender.sent == []
     assert action.status == ActionStatus.SUPERSEDED
+
+
+def queued(session, make, cfg, tenant, customer_id):
+    """Movimento elaborato dalla riconciliazione e rimasto in coda manuale."""
+    tx = make.payment(tenant, "500.00", account_iban=cfg.account("orobica").iban,
+                      booking_date=date(2026, 5, 8))  # fmt: skip
+    session.add(ReconciliationResult(tenant_id=tenant.id, bank_transaction_id=tx.id,
+                                     category="customer_payment", customer_id=customer_id,
+                                     outcome="queued", level=5, rule="test",
+                                     reason="importo diverso",
+                                     decided_by="reconciliation"))  # fmt: skip
+    session.flush()
+    return tx
+
+
+def test_movimento_in_coda_senza_cliente_solo_avviso(session, make, cfg, tenant, customer,
+                                                    tmp_path):  # fmt: skip
+    """Nessun cliente ipotizzato: nessun blocco, nessuna sospensione, ma l'avviso c'è."""
+    from app.reconciliation.bank_data import queued_payments
+
+    both(session, cfg, tenant, tmp_path, date(2026, 5, 8))
+    tx = queued(session, make, cfg, tenant, None)
+    result = run_day(session, cfg, tenant, D)
+    assert result.blocked is None and actions(session) == 1
+    assert [(t.id, c) for t, c in queued_payments(session, tenant, D)] == [(tx.id, None)]
+
+
+def test_movimento_in_coda_il_dispatcher_ferma_solo_quel_cliente(session, make, cfg, tenant,
+                                                               customer, tmp_path):  # fmt: skip
+    other = debtor(session, make, tenant, "C9002")
+    both(session, cfg, tenant, tmp_path, D)
+    run_day(session, cfg, tenant, D)
+    generate(session, cfg, tenant)
+    queued(session, make, cfg, tenant, customer.id)  # arriva dopo l'approvazione
+    sender = FakeSender()
+    result = Outbox(session, cfg, tenant, sender).dispatch(D)
+    assert result.not_allowed is None
+    assert [e["To"] for e in sender.sent] == ["amm@c9002.example"]
+    assert sum(result.superseded.values()) == 1
+    assert other.id != customer.id

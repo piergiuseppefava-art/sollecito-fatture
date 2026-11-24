@@ -1084,6 +1084,13 @@ numeri della demo del 7/9 invariati.
 - Allarme: messaggio nella pagina Giornata, nei comandi e nel registro; l'email con la
   pipeline programmata.
 
+**Verifica del 2026-11-24 (dopo la richiesta dell'utente).** Blocco totale solo per i movimenti
+non ancora elaborati dalla riconciliazione; quelli elaborati e rimasti in coda danno un avviso
+in Giornata e sospendono solo il cliente ipotizzato, se c'è (motore e dispatcher). Test:
+`test_movimento_non_ancora_riconciliato_blocca`, `test_movimento_in_coda_sospende_solo_il_suo_cliente`,
+`test_movimento_in_coda_senza_cliente_solo_avviso` e `test_movimento_in_coda_il_dispatcher_ferma_solo_quel_cliente`
+(aggiunti; il primo ha trovato che l'avviso ignorava i movimenti senza cliente ipotizzato).
+
 **Cosa resta aperto.**
 - **camt.053 e CBI non si importano ancora:** quando arriveranno, la data del saldo finale
   entra in `record_statement` (oggi il posto c'è, il CSV non la contiene).
