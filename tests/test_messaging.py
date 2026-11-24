@@ -9,7 +9,8 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.ai.opening import parse_answer
-from app.config import ConfigError, _messaging, load_tenant_config, sync_tenant
+from app.config import ConfigError, load_tenant_config, sync_tenant
+from app.config.loader import _messaging
 from app.dunning import manual
 from app.dunning.engine import run_day, simulate
 from app.importers import cli as import_cli

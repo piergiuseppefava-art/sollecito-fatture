@@ -8,7 +8,8 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.config import ConfigError, _dunning, load_tenant_config, sync_tenant
+from app.config import ConfigError, load_tenant_config, sync_tenant
+from app.config.loader import _dunning
 from app.dunning import manual
 from app.dunning.engine import DunningError, run_day
 from app.importers import cli

@@ -2,7 +2,7 @@
 
 Il generatore li legge dal file dell'azienda (`imports`, più la sezione `synthetic`), così
 una seconda azienda finta con un altro gestionale e un'altra banca si ottiene scrivendo
-solo il suo YAML. Lettura indipendente da `app/config.py`: chi scrive i file e chi li
+solo il suo YAML. Lettura indipendente da `app/config/`: chi scrive i file e chi li
 importa interpretano la stessa configurazione ciascuno per conto proprio.
 """
 

@@ -11,11 +11,12 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from app.config import CONFIG_DIR, ConfigError, TenantConfig, load_tenant_config
+from app.config.loader import CONFIG_DIR, load_tenant_config
+from app.config.model import ConfigError, TenantConfig
 from app.messaging.templates import load_language
 from app.scheduling.terms import due_dates
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 WEEKDAY_NAMES = ("lun", "mar", "mer", "gio", "ven", "sab", "dom")
 METHODS = {"MP05": "bonifico", "MP12": "RiBa"}
 FREQUENCIES = {"daily": "ogni giorno", "weekly": "ogni settimana", "monthly": "ogni mese"}

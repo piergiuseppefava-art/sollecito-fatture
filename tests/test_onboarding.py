@@ -12,9 +12,9 @@ import pytest
 import yaml
 from sqlalchemy import select, text
 
-from app import config_check
 from app.config import CONFIG_DIR, ConfigError, load_tenant_config, sync_tenant
-from app.config_check import summary, warnings
+from app.config import check as config_check
+from app.config.check import summary, warnings
 from app.dunning import manual
 from app.dunning.engine import run_day
 from app.importers import cli as import_cli

@@ -4,7 +4,7 @@ Una chiave scritta male (`quiet_period` invece di `quiet_periods`) verrebbe igno
 silenzio e l'azienda lavorerebbe con il valore predefinito: qui ogni chiave non prevista
 diventa un errore, con il percorso e la chiave più simile tra quelle ammesse.
 
-Lo schema dice solo quali chiavi esistono; i valori li controlla `app/config.py`.
+Lo schema dice solo quali chiavi esistono; i valori li controlla `loader.py`.
 """
 
 import difflib
