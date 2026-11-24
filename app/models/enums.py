@@ -11,6 +11,8 @@ class SourceKind(StrEnum):
     INVOICES_CSV = "invoices_csv"
     CUSTOMERS_CSV = "customers_csv"
     BANK_STATEMENT_CSV = "bank_statement_csv"
+    BANK_STATEMENT_CAMT053 = "bank_statement_camt053"
+    BANK_STATEMENT_CBI = "bank_statement_cbi"
 
 
 class IssueSeverity(StrEnum):

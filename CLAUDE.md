@@ -52,7 +52,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   `--seed N`, `--small` per lo scenario ridotto, `--force` per rigenerare)
   · verifica: `uv run python -m synthetic.validate data/synthetic/seed-42`
 - Importazione: `uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-42`
-  (anche `tenant`, `fatture`, `anagrafica`, `estratto-conto [--conto KEY] [--al AAAA-MM-GG]`, `report [--csv ...]`)
+  (anche `tenant`, `fatture`, `anagrafica`, `estratto-conto [--conto KEY] [--al AAAA-MM-GG]` (CSV o camt.053, riconosciuto dal contenuto), `report [--csv ...]`)
 - Scadenzario: `uv run python -m app.receivables.cli aggiorna --tenant lorvani`
   · `... scadenzario --tenant lorvani --al 2026-10-31 [--csv cartella]`
 - Riconciliazione: `uv run python -m app.reconciliation.cli esegui --tenant lorvani`

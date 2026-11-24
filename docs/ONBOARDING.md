@@ -81,6 +81,10 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
   spese, giroconti), `reconciliation.riba_effect_pattern`. La tolleranza
   (`reconciliation.amount_tolerance`) non si chiede: è una taratura nostra (vedi "Tarature").
 - Attenzione: assegni e contanti non hanno un movimento riconoscibile; vanno abbinati a mano.
+- Formato: se la banca fornisce il camt.053 (XML ISO 20022) è il migliore: conto, saldi e
+  data «aggiornato al» sono nel file, anche nei giorni senza movimenti. Un conto si importa
+  in un solo formato per periodo: lo stesso giorno già importato in un altro formato è
+  rifiutato (i movimenti risulterebbero doppi).
 - Estratto ogni giorno: senza l'estratto aggiornato di un conto il sistema non sollecita e non
   invia nulla. Chiedere come arriverà ogni giorno e con quale nome: la data nel nome del file
   (`..._2026-09-07.csv` o `..._20260907.csv`) dice fin dove arriva anche se quel giorno non ci

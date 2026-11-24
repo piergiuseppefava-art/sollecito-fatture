@@ -71,11 +71,13 @@ def import_customers(session, cfg, tenant, path: Path) -> FileResult:
 def import_bank(
     session, cfg, tenant, path: Path, account: str | None = None, until: date | None = None
 ) -> FileResult:
-    """Estratto conto: importazione idempotente, poi la data fino a cui arriva (`until`
-    indicata a mano, altrimenti dal file)."""
-    result = run_file(
-        session, cfg, tenant, path, SourceKind.BANK_STATEMENT_CSV, bank.make_handler(account)
-    )
+    """Estratto conto (CSV o camt.053, riconosciuto dal contenuto): importazione idempotente,
+    poi la data fino a cui arriva (`until` indicata a mano, altrimenti dal file)."""
+    if bank.detect_format(path.read_bytes()) == "camt053":
+        kind, handler = SourceKind.BANK_STATEMENT_CAMT053, bank.handle_camt053
+    else:
+        kind, handler = SourceKind.BANK_STATEMENT_CSV, bank.make_handler(account)
+    result = run_file(session, cfg, tenant, path, kind, handler)
     bank.record_statement(session, cfg, tenant, path, account, until, result)
     return result
 

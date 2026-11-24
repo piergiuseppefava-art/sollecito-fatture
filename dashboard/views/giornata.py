@@ -66,7 +66,8 @@ def render() -> None:
     st.subheader("1. Estratto conto del giorno")
     accounts = {a.key: f"{a.key} — {a.bank_name} ({a.iban[-4:]})" for a in c.cfg.bank_accounts}
     with st.form("estratto", clear_on_submit=True):
-        files = st.file_uploader("File CSV della banca", type=["csv"], accept_multiple_files=True)
+        files = st.file_uploader("Estratti della banca (CSV o camt.053 XML)", type=["csv", "xml"],
+                                 accept_multiple_files=True)  # fmt: skip
         account = st.selectbox("Conto", [None, *accounts],
                                format_func=lambda k: "riconosci dal nome del file" if k is None
                                else accounts[k])  # fmt: skip

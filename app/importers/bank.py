@@ -1,9 +1,13 @@
-"""Importazione dell'estratto conto CSV in bank_transactions.
+"""Importazione degli estratti conto (CSV, camt.053) in bank_transactions.
 
 Idempotenza: la `dedup_key` è un hash del contenuto del movimento (conto, date, importo,
 descrizioni, controparte, riferimento) più il numero di occorrenza tra movimenti identici
 nello stesso file. Non dipende dal numero di riga: due estratti con periodi sovrapposti
-non creano doppioni.
+non creano doppioni. La chiave è la stessa per tutti i formati.
+
+Conto: per il CSV dal nome del file (o `--conto`), per il camt.053 dall'IBAN nel file.
+Stesso conto e stessi giorni già importati in un altro formato: file rifiutato con un'anomalia
+(i testi dei movimenti differiscono tra i formati e gli incassi risulterebbero doppi).
 
 Ogni estratto ricevuto registra fino a che giorno arriva ("aggiornato al"), anche se il file
 era già stato importato (un estratto senza movimenti ha lo stesso contenuto di un altro):
@@ -28,10 +32,12 @@ from sqlalchemy.orm import Session
 
 from app.config import BankAccount, TenantConfig
 from app.identifiers import is_valid_iban, normalize_iban
+from app.importers.bank_formats import detect_format
+from app.importers.bank_formats.camt053 import CamtError, read_camt053
 from app.importers.common import FileRejected, FileResult, Issue, sha256
 from app.importers.csv_mapping import CsvError, parse_date, parse_decimal, read_rows, value
 from app.models import BankTransaction, Event, SourceFile, Tenant
-from app.models.enums import ActorType, IssueSeverity
+from app.models.enums import ActorType, IssueSeverity, SourceKind
 
 WARN, ERR = IssueSeverity.WARNING, IssueSeverity.ERROR
 
@@ -52,6 +58,136 @@ def resolve_account(cfg: TenantConfig, filename: str, account_key: str | None) -
             )
         )
     return cfg.account(matches.pop())
+
+
+FORMAT_NAMES = {
+    SourceKind.BANK_STATEMENT_CSV: "csv",
+    SourceKind.BANK_STATEMENT_CAMT053: "camt.053",
+    SourceKind.BANK_STATEMENT_CBI: "CBI",
+}
+BANK_KINDS = tuple(FORMAT_NAMES)
+
+
+def other_format_overlap(
+    session: Session, tenant: Tenant, iban: str, kind: str, start: date, end: date
+) -> str | None:
+    """Stesso conto e stessi giorni già importati da un estratto in un altro formato: i testi
+    dei movimenti differiscono tra i formati, quindi gli stessi incassi risulterebbero doppi."""
+    rows = session.execute(
+        select(
+            SourceFile.kind,
+            SourceFile.filename,
+            func.min(BankTransaction.booking_date),
+            func.max(BankTransaction.booking_date),
+        )
+        .join(
+            BankTransaction,
+            (BankTransaction.tenant_id == SourceFile.tenant_id)
+            & (BankTransaction.source_file_id == SourceFile.id),
+        )
+        .where(
+            SourceFile.tenant_id == tenant.id,
+            SourceFile.kind.in_(BANK_KINDS),
+            SourceFile.kind != kind,
+            BankTransaction.account_iban == iban,
+        )
+        .group_by(SourceFile.id, SourceFile.kind, SourceFile.filename)
+    ).all()
+    for other_kind, filename, first, last in rows:
+        if first <= end and last >= start:
+            return (
+                f"{FORMAT_NAMES[other_kind]} ({filename}, dal {first:%d/%m/%Y} al {last:%d/%m/%Y})"
+            )
+    return None
+
+
+def check_other_format(session, tenant, account: BankAccount, kind: str, days: list[date]) -> None:
+    if not days:
+        return
+    other = other_format_overlap(session, tenant, account.iban, kind, min(days), max(days))
+    if other:
+        raise FileRejected(
+            Issue(
+                ERR,
+                "estratto_in_altro_formato",
+                f"conto {account.key}: gli stessi giorni sono già stati importati da un estratto "
+                f"in formato {other}. Importare un solo formato per periodo: gli stessi movimenti "
+                "risulterebbero doppi.",
+            )
+        )
+
+
+def store_movement(
+    session: Session,
+    tenant: Tenant,
+    source: SourceFile,
+    account: BankAccount,
+    ref: str,
+    occurrences: Counter,
+    *,
+    booking: date,
+    value_date: date | None,
+    amount,
+    currency: str,
+    operation: str | None,
+    description: str | None,
+    payer_name: str | None,
+    payer_iban: str | None,
+    bank_reference: str | None,
+) -> bool:
+    """Salva un movimento (idempotente); True se è nuovo. Stessa chiave per tutti i formati."""
+    fields = {
+        "account": account.iban,
+        "booking_date": booking.isoformat(),
+        "value_date": value_date.isoformat() if value_date else None,
+        "amount": str(amount),
+        "currency": currency,
+        "operation": operation,
+        "description": description,
+        "payer_name": payer_name,
+        "payer_iban": payer_iban,
+        "bank_reference": bank_reference,
+    }
+    content = json.dumps(fields, sort_keys=True)
+    occurrences[content] += 1
+    dedup_key = hashlib.sha256(f"{content}#{occurrences[content]}".encode()).hexdigest()
+    stmt = (
+        insert(BankTransaction)
+        .values(
+            tenant_id=tenant.id,
+            account_iban=account.iban,
+            booking_date=booking,
+            value_date=value_date,
+            amount=amount,
+            currency=currency,
+            operation=operation,
+            description=description,
+            payer_name=payer_name,
+            payer_iban=payer_iban,
+            bank_reference=bank_reference,
+            dedup_key=dedup_key,
+            source_file_id=source.id,
+            source_ref=ref,
+        )
+        .on_conflict_do_nothing(index_elements=["tenant_id", "dedup_key"])
+        .returning(BankTransaction.id)
+    )
+    return session.execute(stmt).scalar() is not None
+
+
+def checked_iban(raw: str | None, ref: str, issues: list[Issue]) -> str | None:
+    payer_iban = normalize_iban(raw)
+    if payer_iban and (len(payer_iban) > 34 or not is_valid_iban(payer_iban)):
+        issues.append(
+            Issue(
+                WARN,
+                "iban_controparte_non_valido",
+                f"IBAN {payer_iban!r} non valido: non salvato",
+                source_ref=ref,
+            )
+        )
+        return None
+    return payer_iban
 
 
 def make_handler(account_key: str | None = None):
@@ -77,6 +213,7 @@ def make_handler(account_key: str | None = None):
         except CsvError as exc:
             raise FileRejected(Issue(ERR, "csv_non_leggibile", str(exc))) from exc
 
+        parsed = []
         for line, row in rows:
             ref = f"riga {line}"
             try:
@@ -107,62 +244,77 @@ def make_handler(account_key: str | None = None):
                 )
                 counts["righe saltate"] += 1
                 continue
+            parsed.append((ref, row, booking, value_date, amount))
 
-            payer_iban = normalize_iban(value(row, fmt, "payer_iban"))
-            if payer_iban and (len(payer_iban) > 34 or not is_valid_iban(payer_iban)):
-                issues.append(
-                    Issue(
-                        WARN,
-                        "iban_controparte_non_valido",
-                        f"IBAN {payer_iban!r} non valido: non salvato",
-                        source_ref=ref,
-                    )
-                )
-                payer_iban = None
-            fields = {
-                "account": account.iban,
-                "booking_date": booking.isoformat(),
-                "value_date": value_date.isoformat() if value_date else None,
-                "amount": str(amount),
-                "currency": value(row, fmt, "currency") or "EUR",
-                "operation": value(row, fmt, "operation"),
-                "description": value(row, fmt, "description"),
-                "payer_name": value(row, fmt, "payer_name"),
-                "payer_iban": payer_iban,
-                "bank_reference": value(row, fmt, "bank_reference"),
-            }
-            content = json.dumps(fields, sort_keys=True)
-            occurrences[content] += 1
-            dedup_key = hashlib.sha256(f"{content}#{occurrences[content]}".encode()).hexdigest()
-            stmt = (
-                insert(BankTransaction)
-                .values(
-                    tenant_id=tenant.id,
-                    account_iban=account.iban,
-                    booking_date=booking,
-                    value_date=value_date,
-                    amount=amount,
-                    currency=fields["currency"],
-                    operation=fields["operation"],
-                    description=fields["description"],
-                    payer_name=fields["payer_name"],
-                    payer_iban=payer_iban,
-                    bank_reference=fields["bank_reference"],
-                    dedup_key=dedup_key,
-                    source_file_id=source.id,
-                    source_ref=ref,
-                )
-                .on_conflict_do_nothing(index_elements=["tenant_id", "dedup_key"])
-                .returning(BankTransaction.id)
-            )
-            if session.execute(stmt).scalar() is None:
-                counts["movimenti già presenti"] += 1
-            else:
-                counts["movimenti"] += 1
+        check_other_format(session, tenant, account, SourceKind.BANK_STATEMENT_CSV,
+                           [p[2] for p in parsed])  # fmt: skip
+        for ref, row, booking, value_date, amount in parsed:
+            new = store_movement(
+                session, tenant, source, account, ref, occurrences,
+                booking=booking, value_date=value_date, amount=amount,
+                currency=value(row, fmt, "currency") or "EUR",
+                operation=value(row, fmt, "operation"),
+                description=value(row, fmt, "description"),
+                payer_name=value(row, fmt, "payer_name"),
+                payer_iban=checked_iban(value(row, fmt, "payer_iban"), ref, issues),
+                bank_reference=value(row, fmt, "bank_reference"),
+            )  # fmt: skip
+            counts["movimenti" if new else "movimenti già presenti"] += 1
         counts["righe"] = len(rows)
         return counts, issues
 
     return handle_bank_csv
+
+
+def account_by_iban(cfg: TenantConfig, iban: str) -> BankAccount:
+    for a in cfg.bank_accounts:
+        if a.iban == iban:
+            return a
+    raise FileRejected(
+        Issue(
+            ERR,
+            "conto_non_configurato",
+            f"IBAN {iban} non configurato in bank_accounts: l'estratto non è dell'azienda "
+            "o manca il conto nella configurazione",
+        )  # fmt: skip
+    )
+
+
+def handle_camt053(
+    session: Session,
+    cfg: TenantConfig,
+    tenant: Tenant,
+    path: Path,
+    data: bytes,
+    source: SourceFile,
+) -> tuple[Counter, list[Issue]]:
+    """Estratto camt.053: uno o più conti, riconosciuti dall'IBAN nel file."""
+    try:
+        statements = read_camt053(data)
+    except CamtError as exc:
+        raise FileRejected(Issue(ERR, "camt_non_leggibile", str(exc))) from exc
+    counts: Counter = Counter()
+    issues: list[Issue] = []
+    occurrences: Counter = Counter()
+    accounts = [(account_by_iban(cfg, st.iban), st) for st in statements]
+    for account, st in accounts:
+        check_other_format(session, tenant, account, SourceKind.BANK_STATEMENT_CAMT053,
+                           [e.booking_date for e in st.entries])  # fmt: skip
+    for account, st in accounts:
+        for i, e in enumerate(st.entries, start=1):
+            ref = f"{account.key} movimento {i}"
+            new = store_movement(
+                session, tenant, source, account, ref, occurrences,
+                booking=e.booking_date, value_date=e.value_date, amount=e.amount,
+                currency=e.currency, operation=e.operation, description=e.description,
+                payer_name=e.payer_name,
+                payer_iban=checked_iban(e.payer_iban, ref, issues),
+                bank_reference=e.bank_reference,
+            )  # fmt: skip
+            counts["movimenti" if new else "movimenti già presenti"] += 1
+        counts["non contabilizzati"] += st.skipped
+        counts["conti"] += 1
+    return counts, issues
 
 
 # --- estratto "aggiornato al" ------------------------------------------------------------
@@ -196,6 +348,35 @@ def statement_until(
     return None, None
 
 
+def statement_dates(
+    session: Session,
+    cfg: TenantConfig,
+    tenant: Tenant,
+    path: Path,
+    account_key: str | None,
+    data: bytes,
+    source_id: int | None,
+) -> list[tuple[BankAccount, date | None, date | None]]:
+    """(conto, data del saldo finale letta dal file, ultima data contabile) per ogni conto."""
+    if detect_format(data) == "camt053":
+        out = []
+        for st in read_camt053(data):
+            try:
+                account = account_by_iban(cfg, st.iban)
+            except FileRejected:
+                continue
+            last = max((e.booking_date for e in st.entries), default=None)
+            out.append((account, st.closing_date or st.period_to, last))
+        return out
+    account = resolve_account(cfg, path.name, account_key)
+    last = session.scalar(
+        select(func.max(BankTransaction.booking_date)).where(
+            BankTransaction.tenant_id == tenant.id, BankTransaction.source_file_id == source_id
+        )
+    )
+    return [(account, None, last)]  # il CSV non contiene il saldo finale
+
+
 def record_statement(
     session: Session,
     cfg: TenantConfig,
@@ -205,48 +386,44 @@ def record_statement(
     explicit: date | None,
     result: FileResult,
 ) -> None:
-    """Registra fino a quando arriva l'estratto ricevuto (anche se già importato)."""
+    """Registra fino a quando arriva l'estratto ricevuto (anche se già importato), conto per
+    conto: un evento solo se la data è nuova per quel conto (reimportare non scrive nulla)."""
     if result.status not in ("importato", "già importato"):
         return
-    try:
-        account = resolve_account(cfg, path.name, account_key)
-    except FileRejected:
-        return
+    data = path.read_bytes()
     source_id = session.scalar(
         select(SourceFile.id).where(
-            SourceFile.tenant_id == tenant.id, SourceFile.sha256 == sha256(path.read_bytes())
+            SourceFile.tenant_id == tenant.id, SourceFile.sha256 == sha256(data)
         )
     )
-    last = session.scalar(
-        select(func.max(BankTransaction.booking_date)).where(
-            BankTransaction.tenant_id == tenant.id, BankTransaction.source_file_id == source_id
-        )
-    )
-    # Nessun formato importato oggi contiene il saldo finale: quando arriveranno camt.053 o
-    # CBI, la data letta dal file entrerà qui come secondo argomento.
-    until, origin = statement_until(explicit, None, path.name, last)
-    if until is None:
+    try:
+        dates = statement_dates(session, cfg, tenant, path, account_key, data, source_id)
+    except (FileRejected, CamtError):
         return
-    result.statement_until = until
-    known = session.scalar(
-        select(func.max(Event.payload["fino_al"].astext)).where(
-            Event.tenant_id == tenant.id,
-            Event.event_type == "bank_statement_covered",
-            Event.payload["iban"].astext == account.iban,
+    for account, content, last in dates:
+        until, origin = statement_until(explicit, content, path.name, last)
+        if until is None:
+            continue
+        result.statement_until = max(filter(None, (result.statement_until, until)))
+        known = session.scalar(
+            select(func.max(Event.payload["fino_al"].astext)).where(
+                Event.tenant_id == tenant.id,
+                Event.event_type == "bank_statement_covered",
+                Event.payload["iban"].astext == account.iban,
+            )
         )
-    )
-    if known and known >= until.isoformat():
-        return  # niente di nuovo: reimportare lo stesso estratto non scrive nulla
-    session.add(
-        Event(
-            tenant_id=tenant.id,
-            actor_type=ActorType.SYSTEM,
-            actor="importer",
-            event_type="bank_statement_covered",
-            entity_type="source_file",
-            entity_id=source_id,
-            payload={"conto": account.key, "iban": account.iban, "fino_al": until.isoformat(),
-                     "origine": origin, "file": path.name},
-        )
-    )  # fmt: skip
+        if known and known >= until.isoformat():
+            continue  # niente di nuovo per questo conto
+        session.add(
+            Event(
+                tenant_id=tenant.id,
+                actor_type=ActorType.SYSTEM,
+                actor="importer",
+                event_type="bank_statement_covered",
+                entity_type="source_file",
+                entity_id=source_id,
+                payload={"conto": account.key, "iban": account.iban,
+                         "fino_al": until.isoformat(), "origine": origin, "file": path.name},
+            )
+        )  # fmt: skip
     session.commit()

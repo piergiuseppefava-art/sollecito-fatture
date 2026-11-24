@@ -1224,3 +1224,34 @@ confermano domini pubblici e condivisi); 493 test passati; test lento e demo inv
   dispatcher, prima dell'invio, supera un sollecito se nella pratica c'è un'azione di livello
   più alto approvata o eseguita. Test `test_mai_un_sollecito_di_livello_inferiore_a_quello_della_pratica`
   (falliva prima).
+
+## Estratti conto camt.053 e CBI (piano approvato il 2026-11-24)
+
+Ordine: camt.053, continuità e quadratura dei saldi (con sblocco manuale), CBI RH, generatore
+nei tre formati. **Il lavoro si chiude solo con i file reali della banca del pilota** (chiesti
+dall'utente); fino ad allora le fixture sono nostre, validate contro lo schema ufficiale.
+
+### Passo 1 — camt.053 (fatto, 2026-11-24)
+
+**Fatto.** Lettore puro `app/importers/bank_formats/camt053.py` (XML senza rete, DTD né
+entità; nomi locali degli elementi, quindi .001.02 e .001.08 allo stesso modo): per ogni
+conto IBAN, saldo iniziale (`OPBD`/`PRCD`) e finale (`CLBD`) con le date, movimenti
+contabilizzati (`BOOK`; quelli in attesa contati e saltati) con segno, date, causale
+(`RmtInf`), ordinante o beneficiario con IBAN, riferimento della banca, tipo di operazione
+(`AddtlNtryInf`, codici `BkTxCd`, causale ABI). Formato riconosciuto dal contenuto
+(`detect_format`), conto dall'IBAN del file (non configurato: rifiutato). «Aggiornato al» dal
+saldo finale, conto per conto, anche senza movimenti. Stesso conto e stessi giorni già
+importati in un altro formato: file rifiutato con l'anomalia `estratto_in_altro_formato` (vale
+anche per il CSV). Movimenti salvati con la stessa funzione e la stessa chiave per tutti i
+formati. Schema ufficiale in `schemas/camt053/` (con l'impronta); migrazione `8f914e425898`
+(tipi di file `bank_statement_camt053` e `bank_statement_cbi`). Pagina Giornata: si caricano
+anche file `.xml`. Test: 11 in `tests/test_camt053.py`; 505 passati; misura della
+riconciliazione con il CSV reimportato identica alla Fase 5 (98,5%, zero sbagliati); test
+lento e demo invariati.
+
+**Cosa resta aperto.**
+- Schema della versione .001.08 non disponibile allo stesso indirizzo: la sua fixture si
+  legge ma non è validata.
+- Un movimento con più `TxDtls` (distinta cumulativa) resta un solo movimento con le causali
+  unite: da verificare sui file reali (le RiBa accreditate in distinta potrebbero arrivare
+  così).
