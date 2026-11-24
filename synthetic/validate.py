@@ -99,6 +99,49 @@ def check_xml(path: Path, anomalies: dict[str, set[str]]) -> tuple[list[str], tu
     return errors, key
 
 
+CAMT_XSD = Path(__file__).resolve().parent.parent / "schemas" / "camt053" / "camt.053.001.02.xsd"
+
+
+def check_camt053(path: Path, account: str, txs: dict[tuple[str, str], Decimal]) -> list[str]:
+    """Estratti camt.053 riletti in modo indipendente dal lettore dell'applicazione: schema
+    ufficiale, quadratura di ogni giorno, continuità tra un giorno e l'altro, riferimenti."""
+    errors: list[str] = []
+    parser = etree.XMLParser(no_network=True, resolve_entities=False, load_dtd=False,
+                             huge_tree=True)  # fmt: skip
+    doc = etree.parse(str(path), parser)
+    schema = etree.XMLSchema(etree.parse(str(CAMT_XSD)))
+    if not schema.validate(doc):
+        errors.append(f"{path.name}: non valido contro lo schema ({schema.error_log.last_error})")
+    ns = {"c": doc.getroot().nsmap[None]}
+
+    def signed(el) -> Decimal:
+        value = _d(el.findtext("c:Amt", namespaces=ns))
+        return value if el.findtext("c:CdtDbtInd", namespaces=ns) == "CRDT" else -value
+
+    previous = None
+    for stmt in doc.getroot().iterfind("c:BkToCstmrStmt/c:Stmt", ns):
+        bal = {b.findtext("c:Tp/c:CdOrPrtry/c:Cd", namespaces=ns): signed(b)
+               for b in stmt.iterfind("c:Bal", ns)}  # fmt: skip
+        moved = Decimal("0")
+        for ntry in stmt.iterfind("c:Ntry", ns):
+            amount = signed(ntry)
+            moved += amount
+            key = (account, ntry.findtext("c:AcctSvcrRef", namespaces=ns))
+            if key in txs:
+                errors.append(f"{path.name}: riferimento duplicato {key[1]}")
+            txs[key] = amount
+            iban = ntry.findtext(".//c:RltdPties//c:IBAN", namespaces=ns)
+            if iban and not is_valid_iban(iban):
+                errors.append(f"{path.name} {key[1]}: IBAN controparte non valido")
+        day = stmt.findtext("c:Id", namespaces=ns)
+        if bal["OPBD"] + moved != bal["CLBD"]:
+            errors.append(f"{path.name} {day}: i saldi non quadrano")
+        if previous is not None and previous != bal["OPBD"]:
+            errors.append(f"{path.name} {day}: il saldo iniziale non continua il precedente")
+        previous = bal["CLBD"]
+    return errors
+
+
 def validate_dataset(out_dir: Path) -> list[str]:
     from synthetic.generate import load_tenant
 
@@ -159,6 +202,9 @@ def validate_dataset(out_dir: Path) -> list[str]:
     txs: dict[tuple[str, str], Decimal] = {}
     for account in (a["key"] for a in tenant["bank_accounts"]):
         path = out_dir / formats.statement_file(tenant, account)
+        if path.with_suffix(".xml").exists():  # dataset con gli estratti in camt.053
+            errors += check_camt053(path.with_suffix(".xml"), account, txs)
+            continue
         for row in _read_spec(path, spec):
             ref = row["bank_reference"]
             if signed:

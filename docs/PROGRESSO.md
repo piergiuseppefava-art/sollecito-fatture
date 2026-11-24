@@ -1275,3 +1275,28 @@ registro (`bank_statement_balance`). Fixture generate da `tests/fixtures/estratt
 - Reimportare lo stesso file non ripete i controlli (file già importato).
 - Un estratto arrivato dopo, che riempie il buco, non toglie da solo il blocco: lo sblocco resta
   di una persona («reimportato», con la nota).
+
+### Passo 4 — Generatore anche in camt.053 (fatto, 2026-11-24, prima del CBI)
+
+**Fatto.** `uv run python -m synthetic.generate --estratti camt053` scrive lo stesso dataset
+(stesso seed, stessa verità, tutti gli altri file identici byte per byte) con gli estratti in
+camt.053: un file per conto, un estratto per giorno di calendario anche senza movimenti, saldi
+che quadrano e continuano (`synthetic/writers/camt053.py`). Validi contro lo schema ufficiale;
+`synthetic/validate.py` li rilegge in modo indipendente (schema, quadratura, continuità,
+riferimenti contro la verità). Il comando `dataset` importa anche gli XML camt.053 della
+cartella. **Misura della riconciliazione sui due formati, seed 42: rapporti identici riga per
+riga** (98,5% senza intervento, zero sbagliati); anche la misura dei solleciti dell'anno è
+identica (diverso solo il tempo di esecuzione). Il dataset CSV generato oggi coincide con quello
+esistente in ogni file (nel manifest compare in più il parametro `foreign_terms`, aggiunto al
+generatore dopo l'ultima rigenerazione). Test: 1 nuovo in `tests/test_synthetic.py` (movimenti
+camt.053 letti dall'applicazione identici al CSV campo per campo); 515 passati; test lento e demo
+invariati.
+
+### Passo 3 — CBI RH: fermo, manca il tracciato ufficiale
+
+Il tracciato «RH» (saldi e movimenti, manuale CBI-RND-001) non è pubblico: cercato in rete,
+trovato solo l'elenco delle funzioni CBI (RH-EF = «Saldi e movimenti Euro e altre divise»,
+manuale CBI-RND-001), senza le posizioni dei campi. Scriverlo a memoria significherebbe
+inventare le posizioni e far confermare l'errore alle nostre fixture. **Serve il manuale
+CBI-RND-001 (lo fornisce la banca) o un file RH reale.** La struttura è pronta: `ParsedStatement`
+comune, controlli dei saldi, rifiuto dei formati misti, tipo di file `bank_statement_cbi`.

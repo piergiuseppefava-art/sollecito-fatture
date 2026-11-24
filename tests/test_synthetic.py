@@ -248,3 +248,39 @@ def test_non_sovrascrive_cartelle_estranee(tmp_path):
     assert (tmp_path / "file.txt").exists()
     with pytest.raises(SystemExit):
         gen.main(["--small", "--out", str(tmp_path)])
+
+
+def test_estratti_camt053_stessi_movimenti_del_csv(dataset, tmp_path):
+    """Stesso seed con gli estratti in camt.053: XML validi, saldi che quadrano e continuano
+    (controllo indipendente di validate), e movimenti letti dall'applicazione identici al
+    CSV campo per campo. Il resto del dataset è identico byte per byte."""
+    from app.importers.bank_formats.camt053 import read_camt053
+
+    out = tmp_path / "camt053"
+    manifest = gen.generate(SEED, Params.small(), out, "camt053")
+    assert manifest["estratti"] == "camt053"
+    assert validate_dataset(out) == []
+    base = json.loads((dataset / "manifest.json").read_text())["files"]
+    same = {k: v for k, v in manifest["files"].items() if not k.startswith("estratto_conto_")}
+    assert same == {k: v for k, v in base.items() if not k.startswith("estratto_conto_")}
+
+    rows = _bank_rows(dataset)
+    ibans = {a["key"]: a["iban"] for a in gen.load_tenant("lorvani")["bank_accounts"]}
+    parsed = {}
+    for account, iban in ibans.items():
+        statements = read_camt053((out / f"estratto_conto_{account}.xml").read_bytes())
+        assert {st.iban for st in statements} == {iban}
+        for st in statements:
+            for e in st.entries:
+                parsed[(account, e.bank_reference)] = e
+    assert parsed.keys() == rows.keys()
+    for key, row in rows.items():
+        e = parsed[key]
+        amount = Decimal((row["Avere"] or "-" + row["Dare"]).replace(".", "").replace(",", "."))
+        assert e.amount == amount, key
+        assert e.booking_date.strftime("%d/%m/%Y") == row["Data contabile"]
+        assert e.value_date.strftime("%d/%m/%Y") == row["Data valuta"]
+        assert (e.description or "") == row["Causale"]
+        assert (e.payer_name or "") == row["Ordinante/Beneficiario"]
+        assert (e.payer_iban or "") == row["IBAN controparte"]
+        assert e.operation.startswith(row["Descrizione operazione"])

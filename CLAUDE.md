@@ -49,7 +49,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - Lint e formattazione: `uv run ruff check . && uv run ruff format .`
 - Verifica Fase 1: `uv run python -m scripts.esempio_residui` (`--commit` per salvare i dati)
 - Dataset sintetico: `uv run python -m synthetic.generate` (seed 42 in `data/synthetic/seed-42`;
-  `--seed N`, `--small` per lo scenario ridotto, `--force` per rigenerare)
+  `--seed N`, `--small` per lo scenario ridotto, `--force` per rigenerare,
+  `--estratti camt053` per gli estratti in camt.053 in `data/synthetic/seed-42-camt053`)
   · verifica: `uv run python -m synthetic.validate data/synthetic/seed-42`
 - Importazione: `uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-42`
   (anche `tenant`, `fatture`, `anagrafica`, `estratto-conto [--conto KEY] [--al AAAA-MM-GG]` (CSV o camt.053, riconosciuto dal contenuto)

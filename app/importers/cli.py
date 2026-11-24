@@ -101,7 +101,15 @@ def dataset_files(cfg: TenantConfig, folder: Path) -> dict[str, list[Path]]:
     statements = sorted(
         p
         for p in folder.iterdir()
-        if p.is_file() and any(fnmatch.fnmatch(p.name, pattern) for pattern in patterns)
+        if p.is_file()
+        and (
+            any(fnmatch.fnmatch(p.name, pattern) for pattern in patterns)
+            # camt.053: il conto è nel file, il nome non conta
+            or (
+                p.suffix.lower() == ".xml"
+                and bank.detect_format(p.read_bytes()[:4096]) == "camt053"
+            )
+        )
     )
     return {
         "anagrafica": [customers] if customers.exists() else [],
