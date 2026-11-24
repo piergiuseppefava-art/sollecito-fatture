@@ -4,23 +4,34 @@ Idempotenza: la `dedup_key` è un hash del contenuto del movimento (conto, date,
 descrizioni, controparte, riferimento) più il numero di occorrenza tra movimenti identici
 nello stesso file. Non dipende dal numero di riga: due estratti con periodi sovrapposti
 non creano doppioni.
+
+Ogni estratto ricevuto registra fino a che giorno arriva ("aggiornato al"), anche se il file
+era già stato importato (un estratto senza movimenti ha lo stesso contenuto di un altro):
+evento `bank_statement_covered` con il conto e la data. In quest'ordine: data indicata da
+chi importa (`--al`, pagina Giornata), data del saldo finale letta dal contenuto (formati che
+la contengono, come camt.053 o CBI: il CSV di oggi non la ha), data nel nome del file
+(`2026-09-07` o `20260907`), ultima data contabile del file. Serve a `app/reconciliation/
+bank_data.py`: senza l'estratto aggiornato non si sollecita.
 """
 
 import fnmatch
 import hashlib
 import json
+import re
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.config import BankAccount, TenantConfig
 from app.identifiers import is_valid_iban, normalize_iban
-from app.importers.common import FileRejected, Issue
+from app.importers.common import FileRejected, FileResult, Issue, sha256
 from app.importers.csv_mapping import CsvError, parse_date, parse_decimal, read_rows, value
-from app.models import BankTransaction, SourceFile, Tenant
-from app.models.enums import IssueSeverity
+from app.models import BankTransaction, Event, SourceFile, Tenant
+from app.models.enums import ActorType, IssueSeverity
 
 WARN, ERR = IssueSeverity.WARNING, IssueSeverity.ERROR
 
@@ -152,3 +163,90 @@ def make_handler(account_key: str | None = None):
         return counts, issues
 
     return handle_bank_csv
+
+
+# --- estratto "aggiornato al" ------------------------------------------------------------
+
+_DATE_IN_NAME = re.compile(r"(?<!\d)(\d{4})-?(\d{2})-?(\d{2})(?!\d)")
+
+
+def date_in_filename(name: str) -> date | None:
+    """Ultima data valida nel nome del file: `..._2026-09-07.csv` o `..._20260907.csv`."""
+    found = None
+    for y, m, d in _DATE_IN_NAME.findall(Path(name).stem):
+        try:
+            found = date(int(y), int(m), int(d))
+        except ValueError:
+            continue
+    return found
+
+
+def statement_until(
+    explicit: date | None, content: date | None, filename: str, last_booking: date | None
+) -> tuple[date | None, str | None]:
+    """Data fino a cui arriva l'estratto e da dove viene, nell'ordine di precedenza."""
+    for candidate, origin in (
+        (explicit, "indicata"),
+        (content, "saldo finale del file"),
+        (date_in_filename(filename), "nome del file"),
+        (last_booking, "ultima data contabile"),
+    ):
+        if candidate is not None:
+            return candidate, origin
+    return None, None
+
+
+def record_statement(
+    session: Session,
+    cfg: TenantConfig,
+    tenant: Tenant,
+    path: Path,
+    account_key: str | None,
+    explicit: date | None,
+    result: FileResult,
+) -> None:
+    """Registra fino a quando arriva l'estratto ricevuto (anche se già importato)."""
+    if result.status not in ("importato", "già importato"):
+        return
+    try:
+        account = resolve_account(cfg, path.name, account_key)
+    except FileRejected:
+        return
+    source_id = session.scalar(
+        select(SourceFile.id).where(
+            SourceFile.tenant_id == tenant.id, SourceFile.sha256 == sha256(path.read_bytes())
+        )
+    )
+    last = session.scalar(
+        select(func.max(BankTransaction.booking_date)).where(
+            BankTransaction.tenant_id == tenant.id, BankTransaction.source_file_id == source_id
+        )
+    )
+    # Nessun formato importato oggi contiene il saldo finale: quando arriveranno camt.053 o
+    # CBI, la data letta dal file entrerà qui come secondo argomento.
+    until, origin = statement_until(explicit, None, path.name, last)
+    if until is None:
+        return
+    result.statement_until = until
+    known = session.scalar(
+        select(func.max(Event.payload["fino_al"].astext)).where(
+            Event.tenant_id == tenant.id,
+            Event.event_type == "bank_statement_covered",
+            Event.payload["iban"].astext == account.iban,
+        )
+    )
+    if known and known >= until.isoformat():
+        return  # niente di nuovo: reimportare lo stesso estratto non scrive nulla
+    session.add(
+        Event(
+            tenant_id=tenant.id,
+            actor_type=ActorType.SYSTEM,
+            actor="importer",
+            event_type="bank_statement_covered",
+            entity_type="source_file",
+            entity_id=source_id,
+            payload={"conto": account.key, "iban": account.iban, "fino_al": until.isoformat(),
+                     "origine": origin, "file": path.name},
+        )
+    )  # fmt: skip
+    session.commit()

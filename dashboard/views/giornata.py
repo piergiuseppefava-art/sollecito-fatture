@@ -7,6 +7,7 @@ from app import pipeline
 from app.dunning.engine import EFFECTIVE
 from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
+from app.reconciliation.bank_data import bank_data_status, queued_payments
 from app.replies.inbound import mailpit_api
 from app.sending.transport import sender_from_env
 from dashboard.common import act, ctx
@@ -24,10 +25,24 @@ def last_engine_day(c) -> str | None:
     )
 
 
+def bank_warnings(c) -> None:
+    """Estratti non aggiornati (oggi non si sollecita) e incassi in coda (clienti sospesi)."""
+    status = bank_data_status(c.session, c.cfg, c.tenant, c.day)
+    if status.problem:
+        st.error(f"Oggi non si sollecita e non si invia nulla: {status.problem}. Caricare "
+                 "gli estratti mancanti (passo 1), poi rieseguire.")  # fmt: skip
+    queued = queued_payments(c.session, c.tenant, c.day)
+    if queued:
+        names = ", ".join(sorted({cust.legal_name for _, cust in queued}))
+        st.warning(f"{len(queued)} incassi in coda di riconciliazione (pagina Riconciliazione): "
+                   f"finché non si decide, niente solleciti a {names}.")  # fmt: skip
+
+
 def render() -> None:
     c = ctx()
     st.title("Giornata")
     st.caption(f"Data di lavoro: {c.day:%d/%m/%Y}. Ordine consigliato: dall'alto in basso.")
+    bank_warnings(c)
 
     st.subheader("1. Estratto conto del giorno")
     accounts = {a.key: f"{a.key} — {a.bank_name} ({a.iban[-4:]})" for a in c.cfg.bank_accounts}
@@ -36,6 +51,8 @@ def render() -> None:
         account = st.selectbox("Conto", [None, *accounts],
                                format_func=lambda k: "riconosci dal nome del file" if k is None
                                else accounts[k])  # fmt: skip
+        until = st.date_input("Estratto aggiornato al (se il file non lo dice)", value=None,
+                              format="DD/MM/YYYY")  # fmt: skip
         go = st.form_submit_button("Importa e riconcilia", disabled=not c.can_act)
     if go and files:
 
@@ -43,7 +60,7 @@ def render() -> None:
             out = []
             for f in files:
                 res, rec = pipeline.import_bank_statement(c.session, c.cfg, c.tenant, f.name,
-                                                       f.getvalue(), account)  # fmt: skip
+                                                       f.getvalue(), account, until)  # fmt: skip
                 out.append((f.name, res, rec))
             return out
 
@@ -52,8 +69,12 @@ def render() -> None:
             for name, res, rec in out:
                 outcomes = ", ".join(f"{OUTCOMES.get(str(k), str(k))} {v}"
                                      for k, v in rec.by_outcome.items())  # fmt: skip
-                parts.append(f"{name}: {res.status}, {res.counts.get('movimenti', 0)} movimenti "
-                             f"nuovi; riconciliazione: {outcomes or 'niente da fare'}")  # fmt: skip
+                upto = (
+                    f" (aggiornato al {res.statement_until:%d/%m})" if res.statement_until else ""
+                )
+                new = res.counts.get("movimenti", 0)
+                parts.append(f"{name}: {res.status}{upto}, {new} movimenti nuovi; "
+                             f"riconciliazione: {outcomes or 'niente da fare'}")  # fmt: skip
             return " · ".join(parts)
 
         act(c, run, summary)
@@ -63,8 +84,9 @@ def render() -> None:
     st.write(f"Ultimo giorno lavorato dal motore: **{last or 'mai'}**")
     if st.button("Esegui il motore per oggi", disabled=not c.can_act):
         act(c, lambda: pipeline.run_engine(c.session, c.cfg, c.tenant, c.day),
-            lambda r: f"Motore del {c.day:%d/%m}: azioni {dict(r.actions)}, pratiche aperte "
-                      f"{r.opened}, chiuse {dict(r.closed)}, superate {r.superseded}")  # fmt: skip
+            lambda r: f"Motore del {c.day:%d/%m}: non ha lavorato — {r.blocked}" if r.blocked
+            else f"Motore del {c.day:%d/%m}: azioni {dict(r.actions)}, pratiche aperte "
+                 f"{r.opened}, chiuse {dict(r.closed)}, superate {r.superseded}")  # fmt: skip
     pending = c.session.scalar(
         select(func.count(DunningAction.id)).where(
             DunningAction.tenant_id == c.tenant.id,
@@ -115,6 +137,7 @@ def render() -> None:
 
         act(c, send, lambda r: f"Inviati {sum(r.sent.values())} {dict(r.sent)}"
             + (f"; superati {dict(r.superseded)}" if r.superseded else "")
+            + (f"; tornati in approvazione {r.returned}" if r.returned else "")
             + (f"; oggi non si invia: {r.not_allowed}" if r.not_allowed else ""))  # fmt: skip
 
     st.subheader("5. Risposte dei clienti")

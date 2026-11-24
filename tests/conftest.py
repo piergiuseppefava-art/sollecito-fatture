@@ -15,7 +15,15 @@ from sqlalchemy.orm import Session
 
 from alembic import command
 from app.db import database_url
-from app.models import Allocation, BankTransaction, Customer, Installment, Invoice, Tenant
+from app.models import (
+    Allocation,
+    BankTransaction,
+    Customer,
+    Event,
+    Installment,
+    Invoice,
+    Tenant,
+)
 from app.models.enums import AllocationMethod, AllocationStatus, DueDateSource
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -151,6 +159,17 @@ class Factory:
             confirmed_by="test" if confirmed else None,
         )
         return self._add(Allocation(**fields | kw))
+
+    def statements_up_to_date(self, cfg, tenant: Tenant, until: date = date(2099, 12, 31)):
+        """Estratti conto di tutti i conti ricevuti fino a `until`. Per i test che non provano
+        gli estratti: senza, il motore e l'invio restano fermi (tests/test_bank_data.py)."""
+        for a in cfg.bank_accounts:
+            self._add(
+                Event(tenant_id=tenant.id, actor_type="system", actor="test",
+                      event_type="bank_statement_covered",
+                      payload={"conto": a.key, "iban": a.iban, "fino_al": until.isoformat(),
+                               "origine": "test"})
+            )  # fmt: skip
 
 
 @pytest.fixture

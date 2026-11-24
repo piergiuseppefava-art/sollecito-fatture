@@ -27,7 +27,7 @@ M = qualche giorno, L = una settimana o più.
 
 | # | Lacuna | Rischio | Rif. | Effort |
 | --- | --- | --- | --- | --- |
-| 1 | **Nessun blocco se l'estratto conto del giorno manca.** Il motore presume che l'estratto di ieri sia stato importato (`bank_data_lag_days`). Se l'importazione salta, chi ha pagato ieri viene sollecitato lo stesso, e il ricontrollo prima dell'invio non lo vede. | Sollecito a chi ha pagato | T-04, RNF-01, regola 2 | S |
+| 1 | ~~**Nessun blocco se l'estratto conto del giorno manca.**~~ **Fatta il 2026-11-24** (`app/reconciliation/bank_data.py`). Il motore presume che l'estratto di ieri sia stato importato (`bank_data_lag_days`). Se l'importazione salta, chi ha pagato ieri viene sollecitato lo stesso, e il ricontrollo prima dell'invio non lo vede. | Sollecito a chi ha pagato | T-04, RNF-01, regola 2 | S |
 | 2 | **Nessuna chiave di idempotenza sull'invio.** Se il processo cade tra la consegna SMTP e il salvataggio, al giro dopo il messaggio riparte. | Messaggio doppio | RNF-02 | S |
 | 3 | **Nessun limite di sicurezza sul volume né un interruttore generale** («3× la media dei 30 giorni» e kill switch). Un import sbagliato produce un batch enorme di azioni. Oggi le ferma solo l'approvazione manuale di Lorvani; con `requires_approval: false` (come il primo passo di Valbruna) partirebbero. | Molti solleciti sbagliati | T-17, sez. 11 | S |
 | 4 | **Mittenti sconosciuti possono fermare i solleciti** (punto 3 della lista di sicurezza): una «contestazione» o un «già pagato» da un indirizzo non tra i referenti agisce lo stesso. In più la soglia automatica è 0,80 contro lo 0,85 della specifica. | Solleciti fermati a torto | RF-13, sez. 7 | S |
@@ -78,7 +78,7 @@ M = qualche giorno, L = una settimana o più.
 
 | ID | Stato | Note |
 | --- | --- | --- |
-| RNF-01 | Parziale | Zero solleciti ingiustificati in tutte le simulazioni e ricontrollo prima dell'invio; manca il blocco se l'estratto del giorno non c'è (lacuna 1) |
+| RNF-01 | Presente | Zero solleciti ingiustificati in tutte le simulazioni, ricontrollo prima dell'invio; senza estratti aggiornati o con movimenti non riconciliati motore e invio fermi (`app/reconciliation/bank_data.py`) |
 | RNF-02 | Parziale | Una pratica aperta e un'azione in attesa per pratica (indici unici); motore rieseguibile; manca la chiave sull'invio (lacuna 2) |
 | RNF-03 | Assente | Solo locale |
 | RNF-04 | Non misurato | Anno intero simulato (~2.500 rate) in meno di 1 minuto; mai provato con 20.000 partite |
@@ -96,7 +96,7 @@ M = qualche giorno, L = una settimana o più.
 | T-01 | Presente | `tests/test_dunning.py`; giorni da configurazione (Lorvani: +10, vedi sotto) |
 | T-02 | Presente | Motore rieseguito lo stesso giorno: nessun cambiamento |
 | T-03 | Presente | Livello 1 della riconciliazione; demo Fase 8: 2 solleciti fermati il giorno del pagamento |
-| T-04 | Assente | Lacuna 1 |
+| T-04 | Presente | `tests/test_bank_data.py` (allarme solo in dashboard e registro: l'email con la pipeline programmata) |
 | T-05 | Presente | Rate sollecitabili per scadenza |
 | T-06 | Presente | La pratica si chiude come `paid` (non c'è un motivo `credit_note` separato) |
 | T-07 | Presente | Pagamento parziale: stesso livello con il nuovo residuo, una volta |

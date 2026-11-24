@@ -50,6 +50,9 @@ def _eur(value) -> str:
 
 
 def print_day(r: DayResult) -> None:
+    if r.blocked:
+        print(f"{r.day}: il motore oggi non lavora — {r.blocked}")
+        return
     actions = ", ".join(f"{k} {v}" for k, v in sorted(r.actions.items())) or "nessuna"
     print(f"{r.day}: azioni {actions}; pratiche aperte {r.opened}, chiuse "
           f"{sum(r.closed.values())}; superate {r.superseded}")  # fmt: skip

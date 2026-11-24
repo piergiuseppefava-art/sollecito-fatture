@@ -10,6 +10,7 @@ import json
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,7 @@ class FileResult:
     status: str  # importato | già importato | rifiutato
     counts: Counter = field(default_factory=Counter)
     issues: list[Issue] = field(default_factory=list)
+    statement_until: date | None = None  # estratti conto: "aggiornato al"
 
 
 Handler = Callable[

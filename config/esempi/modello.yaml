@@ -32,6 +32,9 @@ bank_accounts:
     bank_name: "Nome della banca"
     iban: "IT60X0542811101000000123456"
     riba: true
+    # FACOLTATIVO (predefinito true): senza l'estratto aggiornato di questo conto il
+    # sistema non sollecita. false solo per conti che non ricevono pagamenti dei clienti.
+    statement_required: true
 
 # D1 — Come sono scritti i numeri dei documenti ({n} progressivo, {year} anno): serve a
 # riconoscerli nelle causali dei bonifici.

@@ -62,7 +62,9 @@ SCHEMA: dict[str, Any] = {
         "phone": FREE,
         "email": FREE,
     },
-    "bank_accounts": [{"key": FREE, "bank_name": FREE, "iban": FREE, "riba": FREE}],
+    "bank_accounts": [
+        {"key": FREE, "bank_name": FREE, "iban": FREE, "riba": FREE, "statement_required": FREE}
+    ],
     "numbering": {"invoice": FREE, "credit_note": FREE},
     "imports": {
         "source": FREE,

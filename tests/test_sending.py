@@ -56,8 +56,10 @@ def cfg():
 
 
 @pytest.fixture
-def tenant(session: Session, cfg):
-    return sync_tenant(session, cfg)
+def tenant(session: Session, cfg, make):
+    t = sync_tenant(session, cfg)
+    make.statements_up_to_date(cfg, t)
+    return t
 
 
 @pytest.fixture

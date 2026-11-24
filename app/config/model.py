@@ -40,6 +40,8 @@ class BankAccount:
     bank_name: str
     iban: str
     riba: bool = False
+    # Senza l'estratto aggiornato di questo conto non si sollecita (motore e invio fermi).
+    statement_required: bool = True
 
 
 @dataclass(frozen=True)

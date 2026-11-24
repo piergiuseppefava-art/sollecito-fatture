@@ -53,11 +53,12 @@ def save_upload(cfg: TenantConfig, filename: str, data: bytes) -> Path:
 
 def import_bank_statement(
     session: Session, cfg: TenantConfig, tenant: Tenant, filename: str, data: bytes,
-    account: str | None,
+    account: str | None, until: date | None = None,
 ) -> tuple[FileResult, RunResult]:  # fmt: skip
-    """Estratto conto caricato: importazione (idempotente), scadenze, riconciliazione."""
+    """Estratto conto caricato: importazione (idempotente), scadenze, riconciliazione.
+    `until`: "aggiornato al" indicato da chi carica (altrimenti dal file)."""
     path = save_upload(cfg, filename, data)
-    result = import_bank(session, cfg, tenant, path, account)
+    result = import_bank(session, cfg, tenant, path, account, until)
     update_schedule(session, cfg, tenant)
     run = reconcile(session, cfg, tenant, llm=proposer_from_config(cfg))
     return result, run

@@ -81,6 +81,11 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
   spese, giroconti), `reconciliation.riba_effect_pattern`. La tolleranza
   (`reconciliation.amount_tolerance`) non si chiede: è una taratura nostra (vedi "Tarature").
 - Attenzione: assegni e contanti non hanno un movimento riconoscibile; vanno abbinati a mano.
+- Estratto ogni giorno: senza l'estratto aggiornato di un conto il sistema non sollecita e non
+  invia nulla. Chiedere come arriverà ogni giorno e con quale nome: la data nel nome del file
+  (`..._2026-09-07.csv` o `..._20260907.csv`) dice fin dove arriva anche se quel giorno non ci
+  sono movimenti; altrimenti vale l'ultima data contabile, o la si indica all'importazione.
+  Un conto che non riceve pagamenti dei clienti si segna `statement_required: false`.
 
 ### 6. Quanti passaggi di sollecito volete e dopo quanti giorni?
 

@@ -107,7 +107,12 @@ def _parse(slug: str, data: dict) -> TenantConfig:
     for i, a in enumerate(_get(data, "bank_accounts")):
         if not is_valid_iban(a["iban"]):
             raise ConfigError(f"bank_accounts[{i}].iban non valido")
-        accounts.append(BankAccount(a["key"], a["bank_name"], a["iban"], bool(a.get("riba"))))
+        required = a.get("statement_required", True)
+        if not isinstance(required, bool):
+            raise ConfigError(f"bank_accounts[{i}].statement_required: true o false")
+        accounts.append(
+            BankAccount(a["key"], a["bank_name"], a["iban"], bool(a.get("riba")), required)
+        )
 
     imports = _get(data, "imports", required=False, default={}) or {}
     cust = imports.get("customers_csv")

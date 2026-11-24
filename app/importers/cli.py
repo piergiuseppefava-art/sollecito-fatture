@@ -3,7 +3,7 @@
 uv run python -m app.importers.cli tenant lorvani
 uv run python -m app.importers.cli fatture --tenant lorvani <file o cartelle>
 uv run python -m app.importers.cli anagrafica --tenant lorvani <file>
-uv run python -m app.importers.cli estratto-conto --tenant lorvani <file> [--conto KEY]
+uv run python -m app.importers.cli estratto-conto --tenant lorvani <file> [--conto KEY] [--al DATA]
 uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-42
 uv run python -m app.importers.cli report --tenant lorvani [--csv percorso]
 """
@@ -12,7 +12,7 @@ import argparse
 import fnmatch
 import sys
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -68,10 +68,16 @@ def import_customers(session, cfg, tenant, path: Path) -> FileResult:
     return run_file(session, cfg, tenant, path, SourceKind.CUSTOMERS_CSV, handle_customers_csv)
 
 
-def import_bank(session, cfg, tenant, path: Path, account: str | None = None) -> FileResult:
-    return run_file(
+def import_bank(
+    session, cfg, tenant, path: Path, account: str | None = None, until: date | None = None
+) -> FileResult:
+    """Estratto conto: importazione idempotente, poi la data fino a cui arriva (`until`
+    indicata a mano, altrimenti dal file)."""
+    result = run_file(
         session, cfg, tenant, path, SourceKind.BANK_STATEMENT_CSV, bank.make_handler(account)
     )
+    bank.record_statement(session, cfg, tenant, path, account, until, result)
+    return result
 
 
 def dataset_files(cfg: TenantConfig, folder: Path) -> dict[str, list[Path]]:
@@ -152,6 +158,12 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("paths", nargs="+", type=Path)
         if name == "estratto-conto":
             p.add_argument("--conto", default=None, help="chiave del conto in bank_accounts")
+            p.add_argument(
+                "--al",
+                type=date.fromisoformat,
+                default=None,
+                help="estratto aggiornato al AAAA-MM-GG (se il file non lo dice)",
+            )
         if name == "report":
             p.add_argument("--csv", type=Path, default=None)
     args = parser.parse_args(argv)
@@ -172,7 +184,9 @@ def main(argv: list[str] | None = None) -> None:
         elif args.command == "anagrafica":
             print_results([import_customers(session, cfg, tenant, p) for p in args.paths])
         elif args.command == "estratto-conto":
-            print_results([import_bank(session, cfg, tenant, p, args.conto) for p in args.paths])
+            print_results(
+                [import_bank(session, cfg, tenant, p, args.conto, args.al) for p in args.paths]
+            )
         elif args.command == "dataset":
             (folder,) = args.paths
             print_results(import_dataset(session, cfg, tenant, folder))

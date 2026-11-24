@@ -1,5 +1,11 @@
 """Uscita dei messaggi (Fase 8): ricontrollo e invio dei messaggi approvati.
 
+Senza gli estratti conto aggiornati, o con movimenti importati e non ancora riconciliati,
+non parte nulla, avvisi compresi (scenario T-04, `app/reconciliation/bank_data.py`): le azioni
+restano approvate. Tolto il blocco, un'azione rimasta ferma passa dai controlli qui sotto; se
+dall'approvazione sono passati più di `send_max_delay_days` giorni lavorativi torna in
+approvazione (una persona la rivede con i dati nuovi).
+
 Prima di inviare, per ogni messaggio approvato in bozza:
 1. calendario: giorni d'invio, festivi e periodi di pausa valgono anche qui (preavvisi e
    avvisi compresi); in un giorno non ammesso non parte nulla;
@@ -15,9 +21,9 @@ Le messe in mora via PEC non partono da qui: si esportano in PDF e si inviano a 
 
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
@@ -46,6 +52,7 @@ from app.models.enums import (
 )
 from app.receivables.aging import installment_lines
 from app.receivables.calendar import get_calendar
+from app.reconciliation.bank_data import bank_data_problem
 from app.sending.transport import Sender, SendError, build_email
 
 ACTOR = "outbox"
@@ -57,6 +64,7 @@ class DispatchResult:
     sent: Counter = field(default_factory=Counter)  # per modello
     superseded: Counter = field(default_factory=Counter)  # per motivo
     skipped: Counter = field(default_factory=Counter)  # per motivo
+    returned: int = 0  # tornate in approvazione dopo il blocco degli estratti
     not_allowed: str | None = None  # motivo per cui oggi non si invia nulla
     error: str | None = None
 
@@ -99,15 +107,28 @@ class Outbox:
 
     def dispatch(self, today: date) -> DispatchResult:
         result = DispatchResult(today)
+        bank = bank_data_problem(self.session, self.cfg, self.tenant, today)
+        if bank:
+            result.not_allowed = f"estratti conto non aggiornati: {bank}"
+            self.blocked(today, bank)
+            return result
         candidates = self.candidates()
         engine = DunningEngine(self.session, self.cfg, self.tenant, today)
         problem = send_day_problem(self.cfg, today)
         result.not_allowed = problem
+        limit = self.cfg.messaging.send_max_delay_days
         for action, msg in candidates:
-            age = (today - action.planned_on).days
-            if age > self.cfg.messaging.send_max_delay_days:
-                self.supersede(action, today, f"non inviata entro {age} giorni", result)
-                continue
+            approved_on = action.decided_on or action.planned_on
+            if self.held_since(approved_on):
+                waited = self.business_days(approved_on, today)
+                if waited > limit:
+                    self.back_to_approval(action, today, waited, result)
+                    continue
+            else:
+                age = (today - action.planned_on).days
+                if age > limit:
+                    self.supersede(action, today, f"non inviata entro {age} giorni", result)
+                    continue
             if problem:
                 continue
             reason = self.recheck(action, engine, today)
@@ -125,6 +146,62 @@ class Outbox:
             result.sent[action.template] += 1
         self.session.flush()
         return result
+
+    # --- estratti non aggiornati ---------------------------------------------------------
+
+    def blocked(self, today: date, reason: str) -> None:
+        """Registra il blocco (una volta al giorno): serve a riconoscere le azioni ferme."""
+        if not self._blocked_on(today, today):
+            self._event("dispatch_blocked", None, None, None, reason,
+                        {"data": today.isoformat()})  # fmt: skip
+            self.session.flush()
+
+    def _blocked_on(self, start: date, end: date) -> bool:
+        return bool(
+            self.session.scalar(
+                select(func.count(Event.id)).where(
+                    Event.tenant_id == self.tenant.id,
+                    Event.event_type == "dispatch_blocked",
+                    Event.payload["data"].astext >= start.isoformat(),
+                    Event.payload["data"].astext <= end.isoformat(),
+                )
+            )
+        )
+
+    def held_since(self, approved_on: date) -> bool:
+        """L'azione è rimasta ferma per il blocco degli estratti dopo l'approvazione."""
+        return self._blocked_on(approved_on, date.max)
+
+    def business_days(self, start: date, end: date) -> int:
+        """Giorni lavorativi dopo `start` fino a `end` compreso."""
+        cal = get_calendar("IT", self.cfg.scheduling.holidays_subdivision)
+        days, d = 0, start
+        while d < end:
+            d += timedelta(days=1)
+            days += cal.is_business_day(d)
+        return days
+
+    def back_to_approval(self, action: DunningAction, today: date, waited: int, result) -> None:
+        """Ferma troppo a lungo: torna da una persona, che la rivede con i dati di oggi."""
+        reason = f"ferma {waited} giorni lavorativi per gli estratti conto"
+        other = action.dunning_case_id and self.session.scalar(
+            select(DunningAction.id).where(
+                DunningAction.tenant_id == self.tenant.id,
+                DunningAction.dunning_case_id == action.dunning_case_id,
+                DunningAction.status == ActionStatus.PENDING_APPROVAL,
+            )
+        )
+        if other:  # c'è già una proposta più recente per la pratica
+            self.supersede(action, today, reason, result)
+            return
+        action.status = ActionStatus.PENDING_APPROVAL
+        action.requires_approval = True
+        action.decided_by = action.decided_on = None
+        action.decision_note = reason
+        self.session.flush()
+        result.returned += 1
+        self._event("dunning_action_returned", "dunning_action", action.id,
+                    action.customer_id, reason, {"data": today.isoformat()})  # fmt: skip
 
     # --- controlli -----------------------------------------------------------------------
 

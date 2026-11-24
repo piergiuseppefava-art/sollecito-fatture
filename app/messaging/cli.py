@@ -196,6 +196,8 @@ def main(argv: list[str] | None = None) -> None:
 def print_dispatch(r) -> None:
     if r.error:
         print(f"Invio interrotto: {r.error}")
+    if r.returned:
+        print(f"Tornate in approvazione (ferme troppo a lungo): {r.returned}")
     if r.not_allowed:
         print(f"Oggi ({r.day}) non si invia: {r.not_allowed}")
     print(f"Inviati: {sum(r.sent.values())}"

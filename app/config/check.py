@@ -102,7 +102,8 @@ def summary(cfg: TenantConfig) -> str:
     for a in cfg.bank_accounts:
         files = [p for p, key in cfg.bank_file_accounts.items() if key == a.key]
         add(f"  {a.key}: {a.bank_name}, {a.iban}{' (riceve le RiBa)' if a.riba else ''}"
-            + (f" — file {', '.join(files)}" if files else ""))  # fmt: skip
+            + (f" — file {', '.join(files)}" if files else "")
+            + ("" if a.statement_required else " — estratto non obbligatorio"))  # fmt: skip
 
     add("\nDATI IN ARRIVO")
     add("  fatture da: " + " + ".join(SOURCES[s] for s in cfg.import_sources)

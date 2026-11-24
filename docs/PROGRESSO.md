@@ -1052,3 +1052,41 @@ per gruppo. Le sezioni sopra usano i nomi di allora; ecco dove sono finiti:
 - **Prompt di Claude nel codice** (`replies/classifier.py`, `messaging/opening.py`,
   `reconciliation/llm.py`): fanno parte del prodotto misurato, non dell'azienda; spostarli in
   file a parte solo se serve farli rivedere a chi non legge il codice.
+
+## Lacune che possono causare un sollecito sbagliato (dal confronto con lo scheletro)
+
+### (a) Estratto conto mancante — T-04 (fatta, 2026-11-24)
+
+**Fatto.** Senza l'estratto aggiornato di ogni conto obbligatorio, o con movimenti importati e
+non ancora riconciliati, il motore quel giorno non lavora e il dispatcher non invia nulla,
+avvisi compresi (`app/reconciliation/bank_data.py`). L'estratto deve arrivare almeno
+all'ultimo giorno lavorativo prima di oggi meno `bank_data_lag_days` (lunedì basta venerdì).
+Fin dove arriva un estratto: data indicata (`estratto-conto --al`, campo nella pagina
+Giornata), poi saldo finale letto dal file (nessun formato importato oggi lo contiene), poi
+data nel nome del file, poi ultima data contabile. Movimenti elaborati e rimasti in coda non
+bloccano: sospendono il cliente ipotizzato (regola che c'era già) e la pagina Giornata li
+segnala. Azioni approvate rimaste ferme: tolto il blocco, ricontrollo di residui e importi;
+oltre `send_max_delay_days` giorni lavorativi dall'approvazione tornano in approvazione.
+Test: 14 nuovi in `tests/test_bank_data.py` (scritti prima, fallivano); 448 di prima con esito
+identico (ai loro preparativi una riga, `make.statements_up_to_date`); test lento sull'anno e
+numeri della demo del 7/9 invariati.
+
+**Decisioni prese.**
+- **«Aggiornato al» come evento, non come colonna** (`bank_statement_covered`, nessuna
+  migrazione): due estratti senza movimenti hanno lo stesso contenuto e il secondo risulterebbe
+  «già importato», perdendo la sua data (anche tra conti diversi). L'evento si scrive solo se
+  porta una data nuova per il conto: reimportare lo stesso file resta senza effetti.
+- **`statement_required`** per conto (predefinito `true`), nome inglese come le altre chiavi.
+- **Regola dei giorni lavorativi solo per le azioni ferme per gli estratti** (riconosciute dal
+  blocco registrato dopo l'approvazione); per le altre resta quella di prima (giorni di
+  calendario dalla data dell'azione, poi superata).
+- Allarme: messaggio nella pagina Giornata, nei comandi e nel registro; l'email con la
+  pipeline programmata.
+
+**Cosa resta aperto.**
+- **camt.053 e CBI non si importano ancora:** quando arriveranno, la data del saldo finale
+  entra in `record_statement` (oggi il posto c'è, il CSV non la contiene).
+- **Un estratto senza movimenti e senza data nel nome** non sposta l'«aggiornato al»: va
+  indicata a mano. Da verificare con le esportazioni vere del pilota.
+- **Regola unica per le azioni approvate e non inviate** (giorni lavorativi e ritorno in
+  approvazione per tutte, non solo per quelle ferme per gli estratti): da decidere.

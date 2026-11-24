@@ -7,7 +7,9 @@ l'approvazione o, se la configurazione lo permette, sono approvate subito.
 
 La data di lavoro è un parametro (mai l'orologio), così la stessa logica serve al
 lavoro quotidiano e alla simulazione giorno per giorno. Gli incassi si vedono con
-`bank_data_lag_days` di ritardo (l'estratto conto di oggi arriva domani).
+`bank_data_lag_days` di ritardo (l'estratto conto di oggi arriva domani). Senza gli estratti
+aggiornati, o con movimenti importati e non ancora riconciliati, il motore quel giorno non
+lavora (`app/reconciliation/bank_data.py`, scenario T-04).
 
 Per ogni cliente con rate sollecitabili, in quest'ordine:
 1. sotto la soglia minima -> niente; una pratica aperta si chiude (pagata o sotto soglia);
@@ -63,6 +65,7 @@ from app.models.enums import (
 )
 from app.receivables.aging import InstallmentLine, installment_lines, unapplied_credits
 from app.receivables.calendar import get_calendar
+from app.reconciliation.bank_data import bank_data_problem
 
 ACTOR = "dunning"
 ZERO = Decimal("0.00")
@@ -107,6 +110,7 @@ class DayResult:
     decisions: Counter = field(default_factory=Counter)  # per esito
     promises: Counter = field(default_factory=Counter)  # mantenute / non mantenute
     created: list[int] = field(default_factory=list)  # id delle azioni create
+    blocked: str | None = None  # estratti non aggiornati: oggi il motore non ha lavorato
 
 
 @dataclass(frozen=True)
@@ -160,6 +164,13 @@ class DunningEngine:
 
     def run(self) -> DayResult:
         self._check_date()
+        problem = bank_data_problem(self.session, self.cfg, self.tenant, self.today)
+        if problem:
+            self.result.blocked = problem
+            self._event("dunning_run_blocked", None, None, reason=problem,
+                        payload={"data": self.today.isoformat()})  # fmt: skip
+            self.session.flush()
+            return self.result
         self._load()
         customer_ids = set(self.by_customer) | set(self.cases) | set(self.promises)
         for cid in sorted(customer_ids):
