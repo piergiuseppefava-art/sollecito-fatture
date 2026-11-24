@@ -179,6 +179,17 @@ class OpeningLlmConfig:
 
 
 @dataclass(frozen=True)
+class VolumeGuardConfig:
+    """Limite di sicurezza dell'invio: oltre `factor` volte la media dei messaggi inviati per
+    giorno d'invio negli ultimi `window_days` giorni (e oltre `min_messages`) si chiede la
+    conferma di una persona. Protegge da un import sbagliato."""
+
+    factor: int = 3
+    window_days: int = 30
+    min_messages: int = 10
+
+
+@dataclass(frozen=True)
 class MessagingConfig:
     """Composizione dei messaggi (Fase 7): mittente, pagamento, lingue, apertura."""
 
@@ -203,6 +214,7 @@ class MessagingConfig:
     invoice_archive: tuple[str, ...] = ()
     forward_replies_to: str = ""
     send_max_delay_days: int = 3
+    volume_guard: VolumeGuardConfig = field(default_factory=VolumeGuardConfig)
 
     @property
     def reply_domain(self) -> str:

@@ -9,7 +9,14 @@ from app.models import DunningAction, Event, Message
 from app.models.enums import ActionStatus, MessageDirection, MessageStatus
 from app.reconciliation.bank_data import bank_data_status, queued_payments, riba_awaiting_outcome
 from app.replies.inbound import mailpit_api
-from app.sending.dispatcher import resolve_sending, unverified_sends
+from app.sending.dispatcher import (
+    Outbox,
+    pause_reason,
+    pause_sending,
+    resolve_sending,
+    resume_sending,
+    unverified_sends,
+)
 from app.sending.transport import sender_from_env
 from dashboard.common import act, ctx
 
@@ -144,10 +151,28 @@ def render() -> None:
                 act(c, lambda m=m, sent=sent: resolve_sending(
                         c.session, c.tenant, m.id, c.user, sent=sent, on=c.day),
                     lambda r: f"Messaggio {r.id}: {r.status}")  # fmt: skip
-    if st.button("Ricontrolla e invia", disabled=not c.can_act or not ready):
+    paused = pause_reason(c.session, c.tenant)
+    if paused:
+        st.error(f"{paused}. Non parte nulla finché non si riprendono.")
+        if st.button("Riprendi gli invii", disabled=not c.can_act):
+            act(c, lambda: resume_sending(c.session, c.tenant, c.user, c.day),
+                lambda _: "Invii ripresi")  # fmt: skip
+    else:
+        with st.expander("Sospendi gli invii (interruttore)"):
+            why = st.text_input("Motivo", key="motivo-sospensione")
+            if st.button("Sospendi gli invii", disabled=not c.can_act or not why.strip()):
+                act(c, lambda: pause_sending(c.session, c.tenant, c.user, why.strip(), c.day),
+                    lambda _: "Invii sospesi: non parte nulla fino alla ripresa")  # fmt: skip
+    volume = Outbox(c.session, c.cfg, c.tenant, None).volume_problem(c.day, ready)
+    confirmed = False
+    if volume:
+        st.warning(f"Limite di sicurezza: {volume}.")
+        confirmed = st.checkbox(f"Ho controllato: confermo l'invio di {ready} messaggi")
+    if st.button("Ricontrolla e invia", disabled=not c.can_act or not ready or bool(paused)):
 
         def send():
-            r = pipeline.send_messages(c.session, c.cfg, c.tenant, c.day, sender_from_env())
+            r = pipeline.send_messages(c.session, c.cfg, c.tenant, c.day, sender_from_env(),
+                                       confirmed_by=c.user if confirmed else None)  # fmt: skip
             if r.error:
                 raise ValueError(f"invio interrotto: {r.error}")
             return r

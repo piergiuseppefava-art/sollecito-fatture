@@ -73,8 +73,9 @@ def compose_messages(session: Session, cfg: TenantConfig, tenant: Tenant):
 
 
 def send_messages(session: Session, cfg: TenantConfig, tenant: Tenant, day: date,
-                  sender: Sender) -> DispatchResult:  # fmt: skip
-    return Outbox(session, cfg, tenant, sender).dispatch(day)
+                  sender: Sender, confirmed_by: str | None = None) -> DispatchResult:  # fmt: skip
+    """`confirmed_by`: chi conferma un volume oltre il limite di sicurezza."""
+    return Outbox(session, cfg, tenant, sender).dispatch(day, confirmed_by=confirmed_by)
 
 
 def receive_replies(session: Session, day: date, sender: Sender) -> tuple[dict, list[ReplyResult]]:

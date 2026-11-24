@@ -159,6 +159,7 @@ SCHEMA: dict[str, Any] = {
         "invoice_archive": FREE,
         "forward_replies_to": FREE,
         "send_max_delay_days": FREE,
+        "volume_guard": {"factor": FREE, "window_days": FREE, "min_messages": FREE},
     },
     "replies": _LLM
     | {

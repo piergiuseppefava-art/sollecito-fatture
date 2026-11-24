@@ -26,6 +26,7 @@ from app.config.model import (
     RoutingRole,
     SchedulingConfig,
     TenantConfig,
+    VolumeGuardConfig,
 )
 
 __all__ = [
@@ -49,6 +50,7 @@ __all__ = [
     "RoutingRole",
     "SchedulingConfig",
     "TenantConfig",
+    "VolumeGuardConfig",
     "load_tenant_config",
     "sync_tenant",
 ]

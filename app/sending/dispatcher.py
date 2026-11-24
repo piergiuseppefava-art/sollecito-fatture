@@ -18,12 +18,19 @@ Prima di inviare, per ogni messaggio approvato in bozza:
 5. senza destinatario non si invia (resta da completare il contatto).
 Le messe in mora via PEC non partono da qui: si esportano in PDF e si inviano a mano.
 
+Interruttore e limite di sicurezza (scenario T-17): con gli invii sospesi per l'azienda
+(`pause_sending`, dalla dashboard o da comando) o per tutte (`SOLLECITO_INVII_SOSPESI` in .env)
+non parte nulla. Se i messaggi del giorno superano il limite di `messaging.volume_guard`
+(il triplo della media degli ultimi 30 giorni), l'invio si ferma finché una persona non
+conferma (`confirmed_by`).
+
 Un messaggio non parte mai due volte (RNF-02): prima della consegna è segnato «in invio» e
 salvato; dopo la consegna diventa «inviato» e si salva di nuovo. Se il processo si interrompe
 nel mezzo, il messaggio resta «in invio»: al giro dopo non si rimanda, una persona verifica se
 è partito (`resolve_sending`). Un errore di connessione (nulla consegnato) lo rimette in bozza.
 """
 
+import os
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -61,6 +68,7 @@ from app.reconciliation.bank_data import bank_data_problem
 from app.sending.transport import Sender, SendError, build_email
 
 ACTOR = "outbox"
+PAUSE_ENV = "SOLLECITO_INVII_SOSPESI"  # interruttore generale (tutte le aziende)
 
 
 @dataclass
@@ -71,6 +79,7 @@ class DispatchResult:
     skipped: Counter = field(default_factory=Counter)  # per motivo
     returned: int = 0  # tornate in approvazione dopo il blocco degli estratti
     unverified: list = field(default_factory=list)  # messaggi «in invio» da verificare
+    volume_blocked: bool = False  # volume anomalo: serve la conferma di una persona
     not_allowed: str | None = None  # motivo per cui oggi non si invia nulla
     error: str | None = None
 
@@ -111,8 +120,13 @@ class Outbox:
             ).tuples()
         )
 
-    def dispatch(self, today: date) -> DispatchResult:
+    def dispatch(self, today: date, confirmed_by: str | None = None) -> DispatchResult:
+        """`confirmed_by`: chi conferma l'invio di un volume oltre il limite di sicurezza."""
         result = DispatchResult(today)
+        paused = pause_reason(self.session, self.tenant)
+        if paused:
+            result.not_allowed = paused
+            return result
         bank = bank_data_problem(self.session, self.cfg, self.tenant, today)
         if bank:
             result.not_allowed = f"estratti conto non aggiornati: {bank}"
@@ -120,6 +134,18 @@ class Outbox:
             return result
         result.unverified = unverified_sends(self.session, self.tenant)
         candidates = self.candidates()
+        volume = self.volume_problem(today, len(candidates))
+        if volume and not confirmed_by:
+            result.not_allowed, result.volume_blocked = volume, True
+            self._event("dispatch_volume_blocked", None, None, None, volume,
+                        {"data": today.isoformat(), "messaggi": len(candidates)})  # fmt: skip
+            self.session.flush()
+            return result
+        if volume:
+            payload = {"data": today.isoformat(), "messaggi": len(candidates)}
+            self.session.add(Event(tenant_id=self.tenant.id, actor_type=ActorType.USER,
+                                   actor=confirmed_by, event_type="dispatch_volume_confirmed",
+                                   reason=volume, payload=payload))  # fmt: skip
         engine = DunningEngine(self.session, self.cfg, self.tenant, today)
         problem = send_day_problem(self.cfg, today)
         result.not_allowed = problem
@@ -153,6 +179,34 @@ class Outbox:
             result.sent[action.template] += 1
         self.session.flush()
         return result
+
+    # --- limite di sicurezza -------------------------------------------------------------
+
+    def volume_problem(self, today: date, count: int) -> str | None:
+        """Messaggi di oggi oltre `factor` volte la media per giorno d'invio della finestra."""
+        guard = self.cfg.messaging.volume_guard
+        if count <= guard.min_messages:
+            return None
+        start = today - timedelta(days=guard.window_days)
+        sent = self.session.scalar(
+            select(func.count(Event.id)).where(
+                Event.tenant_id == self.tenant.id,
+                Event.event_type == "message_sent",
+                Event.payload["data"].astext >= start.isoformat(),
+                Event.payload["data"].astext < today.isoformat(),
+            )
+        )
+        days = sum(
+            send_day_problem(self.cfg, start + timedelta(days=i)) is None
+            for i in range(guard.window_days)
+        )
+        average = sent / max(days, 1)
+        if count <= guard.factor * average:
+            return None
+        return (
+            f"volume anomalo: {count} messaggi oggi contro una media di {average:.1f} al giorno "
+            f"negli ultimi {guard.window_days} giorni: serve la conferma di una persona"
+        )
 
     # --- estratti non aggiornati ---------------------------------------------------------
 
@@ -426,3 +480,51 @@ def resolve_sending(
     )
     session.flush()
     return msg
+
+
+# --- interruttore degli invii ------------------------------------------------------------
+
+
+def sending_paused(session: Session, tenant: Tenant) -> Event | None:
+    """Evento con cui sono stati sospesi gli invii dell'azienda, se sono ancora sospesi."""
+    last = session.scalars(
+        select(Event)
+        .where(
+            Event.tenant_id == tenant.id,
+            Event.event_type.in_(("sending_paused", "sending_resumed")),
+        )
+        .order_by(Event.id.desc())
+        .limit(1)
+    ).first()
+    return last if last is not None and last.event_type == "sending_paused" else None
+
+
+def pause_reason(session: Session, tenant: Tenant) -> str | None:
+    if os.environ.get(PAUSE_ENV, "").strip() not in ("", "0"):
+        return f"invii sospesi per tutte le aziende ({PAUSE_ENV} in .env)"
+    paused = sending_paused(session, tenant)
+    if paused is None:
+        return None
+    return f"invii sospesi da {paused.actor} il {paused.payload['data']}" + (
+        f": {paused.reason}" if paused.reason else ""
+    )
+
+
+def _switch(session, tenant, who, event_type, reason, on) -> None:
+    if not who:
+        raise SendError("serve il nome di chi decide")
+    session.add(Event(tenant_id=tenant.id, actor_type=ActorType.USER, actor=who,
+                      event_type=event_type, reason=reason or None,
+                      payload={"data": on.isoformat()}))  # fmt: skip
+    session.flush()
+
+
+def pause_sending(session: Session, tenant: Tenant, who: str, reason: str, on: date) -> None:
+    """Interruttore dell'azienda: da qui in poi non parte nulla finché non si riprende."""
+    if sending_paused(session, tenant) is None:
+        _switch(session, tenant, who, "sending_paused", reason, on)
+
+
+def resume_sending(session: Session, tenant: Tenant, who: str, on: date) -> None:
+    if sending_paused(session, tenant) is not None:
+        _switch(session, tenant, who, "sending_resumed", None, on)

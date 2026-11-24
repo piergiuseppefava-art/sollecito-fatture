@@ -29,7 +29,7 @@ M = qualche giorno, L = una settimana o più.
 | --- | --- | --- | --- | --- |
 | 1 | ~~**Nessun blocco se l'estratto conto del giorno manca.**~~ **Fatta il 2026-11-24** (`app/reconciliation/bank_data.py`). Il motore presume che l'estratto di ieri sia stato importato (`bank_data_lag_days`). Se l'importazione salta, chi ha pagato ieri viene sollecitato lo stesso, e il ricontrollo prima dell'invio non lo vede. | Sollecito a chi ha pagato | T-04, RNF-01, regola 2 | S |
 | 2 | ~~**Nessuna chiave di idempotenza sull'invio.**~~ **Fatta il 2026-11-24** (stato «in invio» salvato prima della consegna; indice unico pratica + livello + giorno). Se il processo cade tra la consegna SMTP e il salvataggio, al giro dopo il messaggio riparte. | Messaggio doppio | RNF-02 | S |
-| 3 | **Nessun limite di sicurezza sul volume né un interruttore generale** («3× la media dei 30 giorni» e kill switch). Un import sbagliato produce un batch enorme di azioni. Oggi le ferma solo l'approvazione manuale di Lorvani; con `requires_approval: false` (come il primo passo di Valbruna) partirebbero. | Molti solleciti sbagliati | T-17, sez. 11 | S |
+| 3 | ~~**Nessun limite di sicurezza sul volume né un interruttore generale**~~ **Fatta il 2026-11-24** (`messaging.volume_guard`, interruttore per azienda e generale). («3× la media dei 30 giorni» e kill switch). Un import sbagliato produce un batch enorme di azioni. Oggi le ferma solo l'approvazione manuale di Lorvani; con `requires_approval: false` (come il primo passo di Valbruna) partirebbero. | Molti solleciti sbagliati | T-17, sez. 11 | S |
 | 4 | **Mittenti sconosciuti possono fermare i solleciti** (punto 3 della lista di sicurezza): una «contestazione» o un «già pagato» da un indirizzo non tra i referenti agisce lo stesso. In più la soglia automatica è 0,80 contro lo 0,85 della specifica. | Solleciti fermati a torto | RF-13, sez. 7 | S |
 | 5 | ~~**Ri.Ba. sollecitate senza aspettare l'esito della banca:**~~ **Fatta il 2026-11-24** (insoluto visibile prima del sollecito; avviso in Giornata oltre `riba_outcome_days`). dopo +10 giorni una Ri.Ba. senza accredito né insoluto verrebbe sollecitata. Nei dati sintetici l'esito arriva sempre prima. | Sollecito prematuro | T-12 | S |
 | 6 | **Login, ruoli, MFA, row level security assenti** (punti 2 e 4 della lista di sicurezza). | Accessi e azioni non autorizzati | RF-19, RNF-07, T-16, sez. 9 | L |
@@ -109,7 +109,7 @@ M = qualche giorno, L = una settimana o più.
 | T-14 | Assente | Lacuna 7 (c'è `manca_email` per i referenti senza indirizzo) |
 | T-15 | Presente | Pause 8–25 agosto e 23/12–6/1, festivi, giorni d'invio |
 | T-16 | Parziale | Il database rifiuta i collegamenti tra aziende (`test_collegamento_tra_aziende_rifiutato`); niente utenti, quindi niente 404 |
-| T-17 | Assente | Lacuna 3 |
+| T-17 | Presente | `tests/test_send_guard.py` |
 | T-18 | Assente | Lacuna 11 |
 
 Simulazione dell'anno come test di integrazione: `uv run pytest -m lento`. La specifica la chiede
@@ -133,7 +133,7 @@ in un container; qui gira sul database di test locale.
 | Livelli formali in approvazione | Presente | |
 | Isolamento nel database | Parziale | FK composte sì, RLS no |
 | Segreti, MFA, audit append-only | Parziale | Segreti e audit sì; login e MFA no |
-| Dry-run, kill switch, allarmi | Parziale | `simula` e `approval_mode: all` fanno da dry-run; niente interruttore né allarmi |
+| Dry-run, kill switch, allarmi | Parziale | `simula` e `approval_mode: all` fanno da dry-run; interruttore per azienda e generale; allarmi solo in dashboard |
 | DSO e tempo operatore prima/dopo | Parziale | DSO e pagina Stima con ipotesi; nessuna misura reale né baseline |
 
 ## Dove il prototipo è diverso per scelta (da tenere)

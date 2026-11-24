@@ -73,6 +73,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · `uv run python -m app.messaging.cli invia|ricevi --tenant lorvani`
   · `simula-risposta MESSAGGIO --testo "..."` · `esporta-pec AZIONE --file x.pdf` · `segna-inviata AZIONE`
   · `verifica-invio MESSAGGIO --partito|--non-partito` (invio interrotto, da verificare)
+  · `invia --conferma-volume` (oltre il limite di sicurezza) · `sospendi-invii --motivo ...|riprendi-invii`
+  · interruttore generale: `SOLLECITO_INVII_SOSPESI=1` in `.env`
   · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo.posta_12_marzo [--svuota-mailpit]`
   · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
 - Risposte (Fase 9): `uv run python -m app.replies.cli classifica --tenant lorvani [--al ...]`

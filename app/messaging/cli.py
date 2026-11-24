@@ -9,6 +9,7 @@ uv run python -m app.messaging.cli simula-risposta --tenant lorvani MESSAGGIO --
 uv run python -m app.messaging.cli esporta-pec --tenant lorvani AZIONE --file lettera.pdf
 uv run python -m app.messaging.cli segna-inviata --tenant lorvani AZIONE
 uv run python -m app.messaging.cli verifica-invio --tenant lorvani MESSAGGIO --partito|--non-partito
+uv run python -m app.messaging.cli sospendi-invii|riprendi-invii --tenant lorvani [--motivo ...]
 
 `genera` compone in bozza i messaggi delle azioni in attesa di approvazione o approvate che
 non ne hanno ancora uno (le attività hanno una scheda, non un messaggio). `mostra` stampa il
@@ -38,7 +39,13 @@ from app.messaging.pdf import letter_pdf
 from app.models import DunningAction, Message, Tenant
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
 from app.replies.inbound import sync_mailpit
-from app.sending.dispatcher import Outbox, mark_sent_manually, resolve_sending
+from app.sending.dispatcher import (
+    Outbox,
+    mark_sent_manually,
+    pause_sending,
+    resolve_sending,
+    resume_sending,
+)
 from app.sending.transport import SendError, sender_from_env
 
 
@@ -90,7 +97,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Messaggi: testi, invio, ricezione")
     sub = parser.add_subparsers(dest="command", required=True)
     names = ("genera", "mostra", "invia", "ricevi", "simula-risposta", "esporta-pec",
-             "segna-inviata", "verifica-invio")  # fmt: skip
+             "segna-inviata", "verifica-invio", "sospendi-invii", "riprendi-invii")  # fmt: skip
     for name in names:
         p = sub.add_parser(name)
         p.add_argument("--tenant", required=True)
@@ -101,6 +108,14 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("--html", action="store_true")
         if name in ("invia", "ricevi"):
             p.add_argument("--oggi", type=date.fromisoformat, default=None)
+        if name == "invia":
+            p.add_argument(
+                "--conferma-volume",
+                action="store_true",
+                help="invia anche oltre il limite di sicurezza (lo conferma --utente)",
+            )
+        if name == "sospendi-invii":
+            p.add_argument("--motivo", required=True)
         if name == "simula-risposta":
             p.add_argument("messaggio", type=int, help="id del messaggio inviato")
             p.add_argument("--testo", required=True)
@@ -150,9 +165,18 @@ def main(argv: list[str] | None = None) -> None:
             )
             print(f"Messaggio {msg.id}: {outcome}")
             return
+        if cmd in ("sospendi-invii", "riprendi-invii"):
+            if cmd == "sospendi-invii":
+                pause_sending(session, tenant, args.utente, args.motivo, date.today())
+            else:
+                resume_sending(session, tenant, args.utente, date.today())
+            session.commit()
+            print("Invii sospesi" if cmd == "sospendi-invii" else "Invii ripresi")
+            return
         if cmd == "invia":
             result = Outbox(session, cfg, tenant, sender_from_env()).dispatch(
-                args.oggi or date.today()
+                args.oggi or date.today(),
+                confirmed_by=args.utente if args.conferma_volume else None,
             )
             session.commit()
             print_dispatch(result)
@@ -220,6 +244,8 @@ def print_dispatch(r) -> None:
         print(f"Tornate in approvazione (ferme troppo a lungo): {r.returned}")
     if r.not_allowed:
         print(f"Oggi ({r.day}) non si invia: {r.not_allowed}")
+    if r.volume_blocked:
+        print("  se il volume è giusto: `invia --conferma-volume` (registra chi conferma)")
     print(f"Inviati: {sum(r.sent.values())}"
           + (" (" + ", ".join(f"{k} {v}" for k, v in sorted(r.sent.items())) + ")"
              if r.sent else ""))  # fmt: skip

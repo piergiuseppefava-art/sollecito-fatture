@@ -35,6 +35,7 @@ from app.config.model import (
     RoutingRole,
     SchedulingConfig,
     TenantConfig,
+    VolumeGuardConfig,
 )
 from app.config.schema import unknown_keys
 from app.identifiers import is_valid_iban, is_valid_vat
@@ -487,10 +488,24 @@ def _messaging(raw: dict, accounts: tuple[BankAccount, ...]) -> MessagingConfig:
         invoice_archive=tuple(str(x) for x in raw.get("invoice_archive") or ()),
         forward_replies_to=str(raw.get("forward_replies_to", "")),
         send_max_delay_days=int(raw.get("send_max_delay_days", 3)),
+        volume_guard=_volume_guard(raw.get("volume_guard") or {}),
     )
     if not 1 <= cfg.occasional_from < cfg.frequent_from:
         raise ConfigError("messaging: serve 1 <= occasional_from < frequent_from")
     return cfg
+
+
+def _volume_guard(raw: dict) -> VolumeGuardConfig:
+    guard = VolumeGuardConfig(
+        factor=int(raw.get("factor", 3)),
+        window_days=int(raw.get("window_days", 30)),
+        min_messages=int(raw.get("min_messages", 10)),
+    )
+    if guard.factor < 2 or guard.window_days < 7 or guard.min_messages < 1:
+        raise ConfigError(
+            "messaging.volume_guard: factor >= 2, window_days >= 7, min_messages >= 1"
+        )
+    return guard
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

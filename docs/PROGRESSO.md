@@ -1131,3 +1131,28 @@ invariati.
 **Cosa resta aperto.**
 - Con un servizio di posta reale (Postmark, SES) la verifica si potrà fare in automatico con il
   Message-ID, già salvato prima della consegna.
+
+### (c) Limite di volume e interruttore degli invii — T-17 (fatta, 2026-11-24)
+
+**Fatto.** Se i messaggi pronti del giorno superano il triplo della media dei messaggi inviati
+per giorno d'invio negli ultimi 30 giorni (e sono più di 10), il dispatcher non invia nulla e
+chiede la conferma di una persona: casella «confermo l'invio di N messaggi» nella pagina
+Giornata, `invia --conferma-volume` da comando; blocco e conferma restano nel registro con il
+nome. Soglie in `messaging.volume_guard` (`factor`, `window_days`, `min_messages`). Interruttore
+dell'azienda: «Sospendi gli invii» con il motivo (pagina Giornata, `sospendi-invii`) fino a
+«Riprendi gli invii»; interruttore generale per tutte le aziende: `SOLLECITO_INVII_SOSPESI=1`
+in `.env`. Gli interruttori fermano l'invio, non il motore. Test: 7 in
+`tests/test_send_guard.py` (5 fallivano prima, 2 confermano che i volumi normali partono); i
+448 di prima con esito identico; test lento e demo del 7/9 invariati (3 messaggi, sotto la
+soglia minima).
+
+**Decisioni prese.**
+- **Soglia minima di 10 messaggi:** senza, una nuova azienda (media zero) resterebbe ferma per
+  tre solleciti. Per il primo periodo resta valida la regola dell'onboarding (`approval_mode:
+  all`).
+- **Media per giorno d'invio** (lunedì-giovedì, festivi e pause esclusi), non per giorno di
+  calendario: altrimenti il limite sarebbe più basso del dovuto.
+
+**Cosa resta aperto.**
+- Interruttore generale da `.env`: si cambia riavviando i comandi e il server; un pulsante
+  generale servirà con l'accesso per ruoli (amministratore del servizio).
