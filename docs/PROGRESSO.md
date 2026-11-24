@@ -971,9 +971,9 @@ email dei clienti trattate come dati non fidati (prompt, mascheramento, regole n
 testo semplice in dashboard), importi e IBAN solo dal codice, registro eventi in sola
 aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
 
-1. **Dashboard aperta sulla rete locale** (nuovo): Streamlit ascolta su tutti gli indirizzi;
-   chi è sullo stesso Wi-Fi apre `http://<IP>:8501` e approva o scarta azioni. Correzione:
-   `.streamlit/config.toml` con `address = "127.0.0.1"` (da fare già per la demo dal vivo).
+1. ~~**Dashboard aperta sulla rete locale**~~ **fatto il 2026-11-24:** `.streamlit/config.toml`
+   con `address = "127.0.0.1"` (verificato: dall'IP del Wi-Fi non risponde più) e
+   `gatherUsageStats = false` (Streamlit mandava statistiche d'uso dal browser).
 2. **Nessun login sulla dashboard:** il nome si scrive nella barra laterale. Serve un accesso
    protetto da password (la guida ne chiede uno solo) e HTTPS.
 3. **Solleciti fermabili da chiunque** (nuovo): gli indirizzi di risposta sono sequenziali

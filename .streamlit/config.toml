@@ -1,0 +1,10 @@
+# La dashboard ascolta solo su questo computer: senza questa riga Streamlit è
+# raggiungibile da chiunque sia sulla stessa rete (e la dashboard non ha login).
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+
+# Niente statistiche d'uso inviate a Streamlit dal browser.
+[browser]
+gatherUsageStats = false
