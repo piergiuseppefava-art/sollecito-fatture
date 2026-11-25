@@ -4,7 +4,9 @@ Guarda il dominio del mittente (`messaging.from_address`) e quello delle rispost
 (`messaging.reply_to`):
 - codice Brevo: TXT `brevo-code:...` sul dominio (prova che il dominio è dell'azienda);
 - DKIM: CNAME `brevo1._domainkey` e `brevo2._domainkey` verso `...dkim.brevo.com`, oppure il
-  vecchio TXT `mail._domainkey` con la chiave (`p=`);
+  vecchio TXT `mail._domainkey` con la chiave (`p=`); se il dominio è su Cloudflare e i CNAME
+  sono «Con proxy» (nuvoletta arancione), dall'esterno il CNAME sparisce e al suo posto ci sono
+  indirizzi di Cloudflare: la firma non si verifica, vanno messi su «Solo DNS»;
 - DMARC: uno e un solo TXT `v=DMARC1` su `_dmarc`, con la politica (`p=`);
 - SPF: facoltativo per Brevo, ma se ce n'è più di uno è un errore (i destinatari lo ignorano);
 - risposte: un MX sul sottodominio delle risposte, verso Brevo.
@@ -12,6 +14,7 @@ I valori esatti li genera il pannello di Brevo per ogni account: qui si controll
 e che abbiano la forma giusta. Con dnspython; nei test il resolver è sostituito.
 """
 
+import ipaddress
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -19,6 +22,28 @@ from app.config.model import TenantConfig
 
 OK, WARN, MISSING = "ok", "da guardare", "manca"
 Resolver = Callable[[str, str], list[str]]
+
+# Indirizzi del proxy di Cloudflare (https://www.cloudflare.com/ips/).
+CLOUDFLARE_NETS = tuple(ipaddress.ip_network(n) for n in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+    "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+    "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+))  # fmt: skip
+
+
+def cloudflare(addresses: list[str]) -> bool:
+    """True se almeno un indirizzo è del proxy di Cloudflare."""
+    for a in addresses:
+        try:
+            ip = ipaddress.ip_address(a)
+        except ValueError:
+            continue
+        if any(ip in net for net in CLOUDFLARE_NETS):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -81,8 +106,19 @@ def check_dns(cfg: TenantConfig, resolve: Resolver = dns_resolver) -> list[DnsCh
     )
 
     cnames = {k: resolve(f"{k}._domainkey.{domain}", "CNAME") for k in ("brevo1", "brevo2")}
+    proxied = [
+        k
+        for k, v in cnames.items()
+        if not v
+        and cloudflare(resolve(f"{k}._domainkey.{domain}", "A")
+                       + resolve(f"{k}._domainkey.{domain}", "AAAA"))
+    ]  # fmt: skip
     legacy = [t for t in resolve(f"mail._domainkey.{domain}", "TXT") if "p=" in t]
-    if all(v and v[0].endswith(".dkim.brevo.com") for v in cnames.values()):
+    if proxied:
+        out.append(DnsCheck("DKIM", f"brevo1/brevo2._domainkey.{domain}", MISSING,
+                            f"{' e '.join(proxied)} dietro il proxy di Cloudflare: nel pannello "
+                            "metti «Solo DNS» (nuvoletta grigia)"))  # fmt: skip
+    elif all(v and v[0].endswith(".dkim.brevo.com") for v in cnames.values()):
         out.append(DnsCheck("DKIM", f"brevo1/brevo2._domainkey.{domain}", OK,
                             "due CNAME verso dkim.brevo.com"))  # fmt: skip
     elif legacy:

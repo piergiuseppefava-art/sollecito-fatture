@@ -1,36 +1,58 @@
 # Prova reale dell'invio (passo 4 del piano dell'invio reale)
 
-Prima del pilota: un dominio nostro, un account Brevo nostro, qualche sollecito vero mandato
-solo a caselle nostre. Serve a vedere con gli occhi ciò che i test non possono vedere.
+Prima del pilota: un dominio nostro (`prove.synapseplus.it.com`), un account Brevo nostro,
+qualche sollecito vero mandato solo a caselle nostre. Serve a vedere con gli occhi ciò che i test non possono vedere.
 
 ## 1. Cosa preparare (tu)
 
-1. **Un dominio nuovo, usato solo per la prova.** Un `.it` o un `.com` da un registrar
-   italiano o europeo con il pannello DNS modificabile (TXT, CNAME, MX): Aruba, Register.it,
-   OVH vanno tutti bene. Costo: circa 10–15 € l'anno. Un nome neutro, per esempio
-   `prova-solleciti.it` (va controllato che sia libero). Nessun servizio aggiuntivo (hosting,
-   posta a pagamento); se il registrar offre gratis l'inoltro della posta, attivalo verso una
-   tua casella per `amministrazione@<dominio>`.
-2. **Un account Brevo gratuito** intestato a te (non al cliente), con quel dominio:
-   - «Mittenti, domini e IP» → «Domini» → aggiungi il dominio → scegli l'inserimento manuale
-     dei record e copia i valori che ti mostra;
+**Dominio della prova:** `synapseplus.it.com`, DNS su Cloudflare. Gli invii partono dal
+sottodominio **`prove.synapseplus.it.com`** (mittente `amministrazione@prove.synapseplus.it.com`,
+risposte su `risposte.prove.synapseplus.it.com`): il dominio principale e la sua posta non si
+toccano.
+
+1. **Un account Brevo gratuito** intestato a te (non al cliente):
+   - «Mittenti, domini e IP» → «Domini» → aggiungi **`prove.synapseplus.it.com`** (il
+     sottodominio, non il dominio principale) → scegli l'inserimento manuale dei record (non il
+     collegamento automatico a Cloudflare: così vedi e controlli ogni riga) e tieni aperta la
+     pagina con i valori;
    - «SMTP e API»: crea una **chiave SMTP** (prendi anche il login SMTP mostrato nella stessa
      pagina) e una **chiave API**; tienile per te, non scriverle in chat né nel repository;
    - nelle impostazioni delle email transazionali, se ci sono, **spegni il tracciamento di
      aperture e clic**.
-3. **I record DNS** nel pannello del registrar (gli stessi della guida per i clienti in
-   `docs/ONBOARDING.md`, «Dominio e mittente»):
+2. **I record su Cloudflare**: dashboard → `synapseplus.it.com` → «DNS» → «Record» →
+   «Aggiungi record», una riga per volta. Nel campo **«Nome»** si scrive solo la parte che
+   precede `.synapseplus.it.com`: Cloudflare aggiunge da solo il resto e sotto il campo mostra il
+   nome completo, che deve finire con `.prove.synapseplus.it.com` (una sola volta). Se Brevo
+   mostra il nome completo, togli `.synapseplus.it.com` prima di incollarlo (incollarlo intero
+   funziona lo stesso, mai due volte). I valori si incollano senza virgolette; TTL «Auto».
 
-   | Tipo | Nome | Valore |
-   |---|---|---|
-   | TXT | (vuoto / `@`) | `brevo-code:…` (dal pannello Brevo) |
-   | CNAME | `brevo1._domainkey` | `b1.….dkim.brevo.com` (dal pannello Brevo) |
-   | CNAME | `brevo2._domainkey` | `b2.….dkim.brevo.com` (dal pannello Brevo) |
-   | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` (o quello proposto da Brevo) |
-   | MX | `risposte` | dal pannello Brevo, quando si attiva la ricezione (facoltativo in questa prova) |
+   | Tipo | Nome (campo «Nome» di Cloudflare) | Valore | Stato proxy |
+   |---|---|---|---|
+   | TXT | `prove` | `brevo-code:…` (dal pannello Brevo) | — |
+   | CNAME | `brevo1._domainkey.prove` | `b1.….dkim.brevo.com` (dal pannello Brevo) | **Solo DNS** |
+   | CNAME | `brevo2._domainkey.prove` | `b2.….dkim.brevo.com` (dal pannello Brevo) | **Solo DNS** |
+   | TXT | `_dmarc.prove` | `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` (o quello proposto da Brevo) | — |
+   | MX | `risposte.prove` | server e priorità dal pannello Brevo, quando si attiva la ricezione (facoltativo in questa prova) | — |
 
-   SPF non serve. Poi «Verifica» nel pannello di Brevo (può servire qualche ora).
-4. **Le caselle di prova**: una Gmail, una Outlook.com (o Hotmail), una Libero, con le app sul
+   > **Attenzione ai due CNAME DKIM: «Stato proxy» su «Solo DNS» (nuvoletta grigia).**
+   > Cloudflare propone «Con proxy» (nuvoletta arancione) come predefinito. Con il proxy, da
+   > fuori il CNAME non si vede più (al suo posto ci sono indirizzi di Cloudflare), Gmail e gli
+   > altri non trovano la chiave DKIM e la firma fallisce. Se una riga è già arancione: «Modifica»
+   > → clic sulla nuvoletta finché diventa grigia → «Salva». TXT e MX non hanno la nuvoletta.
+   > `valida --dns` lo segnala come «dietro il proxy di Cloudflare».
+
+   - SPF non serve.
+   - **DMARC di `prove`:** il dominio principale ha già
+     `v=DMARC1; p=quarantine; pct=5; …`; senza un record proprio, `prove` lo eredita (il 5% dei
+     messaggi che non superano i controlli finirebbe in spam). Con `_dmarc.prove` a `p=none` la
+     prova parte in sola osservazione, senza toccare il record del dominio principale.
+   - Facoltativo: Cloudflare «Email Routing» (gratuito) può inoltrare
+     `amministrazione@prove.synapseplus.it.com` a una tua casella, se lo attivi sul sottodominio.
+     Aggiunge da solo i suoi MX e un SPF su `prove`: va bene, non tocca i record di Brevo.
+
+   Poi «Verifica» nel pannello di Brevo (con Cloudflare di solito bastano pochi minuti) e il
+   nostro controllo: `uv run python -m app.config valida <slug> --dns`.
+3. **Le caselle di prova**: una Gmail, una Outlook.com (o Hotmail), una Libero, con le app sul
    telefono. Se puoi, anche una casella aziendale su Microsoft 365.
 
 Quando hai fatto, scrivimi il nome del dominio e gli indirizzi delle caselle (solo quelli: le

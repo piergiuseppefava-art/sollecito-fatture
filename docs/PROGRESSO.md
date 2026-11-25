@@ -1433,3 +1433,17 @@ non eseguita (2 chiamate, non necessaria: nessun cambiamento nel percorso delle 
 **Resta aperto:** passo 4 (prova reale con il dominio di prova, la fa l'utente: vedi
 `docs/PROVA_INVIO_REALE.md`), passo 5 (webhook di consegna e ricezione delle risposte da
 Brevo, con il server in HTTPS: punto 5 della sicurezza).
+
+**Dominio di prova su Cloudflare (2026-11-25).** La prova reale userà
+`prove.synapseplus.it.com` (zona `synapseplus.it.com` su Cloudflare; mittente
+`amministrazione@prove…`, risposte su `risposte.prove…`). `docs/PROVA_INVIO_REALE.md` riscritto
+per Cloudflare: nomi da scrivere nel campo «Nome» (`prove`, `brevo1._domainkey.prove`,
+`brevo2._domainkey.prove`, `_dmarc.prove`, `risposte.prove`) e avvertenza sui CNAME DKIM in
+«Solo DNS» (Cloudflare propone «Con proxy»). Una riga sullo stesso errore nella guida per le
+aziende (`docs/ONBOARDING.md`). `valida --dns` ora riconosce i CNAME DKIM dietro il proxy:
+quando il CNAME non si vede e il nome risponde con indirizzi di Cloudflare (elenco pubblicato
+da Cloudflare) la riga DKIM è «manca» e dice di mettere «Solo DNS». Controllato il DNS vero il
+25/11: nessun record di Brevo ancora; il dominio principale ha DMARC `p=quarantine; pct=5`, che
+`prove` eredita finché non ha il suo `_dmarc.prove` (nella scheda: `p=none` per la prova).
+Test: 1 nuovo (proxy su A e AAAA, un solo CNAME dietro il proxy, indirizzi non Cloudflare);
+565 passati.

@@ -80,3 +80,30 @@ def test_valida_con_dns(tmp_path, capsys):
     assert print_dns(load(tmp_path), fake({})) is True  # mancano record
     out = capsys.readouterr().out
     assert "[manca] codice Brevo (lorvani.example)" in out
+
+
+def test_dkim_dietro_il_proxy_di_cloudflare(tmp_path):
+    """CNAME «Con proxy» (nuvoletta arancione): da fuori solo indirizzi di Cloudflare."""
+    from app.config.dns_check import MISSING, OK, cloudflare
+
+    assert cloudflare(["104.21.32.1"]) and cloudflare(["2606:4700:3030::6815:2001"])
+    assert not cloudflare(["1.2.3.4", "?timeout", ""])
+    dkim = "brevo{}._domainkey.lorvani.example"
+    proxied = {
+        (dkim.format(1), "CNAME"): [], (dkim.format(1), "A"): ["104.21.32.1", "172.67.150.2"],
+        (dkim.format(2), "CNAME"): [], (dkim.format(2), "AAAA"): ["2606:4700:3030::6815:2001"],
+    }  # fmt: skip
+    got, _ = checks(tmp_path, DOMAIN_OK | proxied)
+    assert got["DKIM"].status == MISSING
+    assert "brevo1 e brevo2 dietro il proxy di Cloudflare" in got["DKIM"].detail
+    assert "Solo DNS" in got["DKIM"].detail
+
+    only_two = {(dkim.format(2), "CNAME"): [], (dkim.format(2), "A"): ["104.21.32.1"]}
+    got, _ = checks(tmp_path, DOMAIN_OK | only_two)
+    assert got["DKIM"].status == MISSING and got["DKIM"].detail.startswith("brevo2 dietro")
+
+    elsewhere = {(dkim.format(n), "A"): ["93.184.215.14"] for n in (1, 2)}
+    got, _ = checks(tmp_path, elsewhere)
+    assert got["DKIM"].detail == "nessun record DKIM (pannello Brevo)"
+    got, _ = checks(tmp_path, DOMAIN_OK | elsewhere)  # CNAME visibili: «Solo DNS», tutto bene
+    assert got["DKIM"].status == OK

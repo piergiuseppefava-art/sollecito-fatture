@@ -216,12 +216,17 @@ cambiano da account ad account: non vanno copiati da questa guida.
 > nome viene completato da solo con il vostro dominio (diventando
 > `_dmarc.vostrazienda.it.vostrazienda.it`), scriveteci: sono i due errori più comuni e si
 > risolvono in un minuto.
+>
+> **Se il dominio è su Cloudflare.** Le due righe CNAME (`brevo1._domainkey` e
+> `brevo2._domainkey`) vanno salvate con «Stato proxy» su **«Solo DNS»** (nuvoletta grigia), non
+> «Con proxy» (arancione), che Cloudflare propone da solo: con il proxy la firma non funziona.
 
 Note per noi:
 - Brevo può anche scrivere i record da solo se l'azienda collega il suo fornitore di dominio
   (procedura guidata nel pannello): comoda, ma richiede che l'azienda dia l'accesso a Brevo.
 - Il controllo: `uv run python -m app.config valida <slug> --dns` (codice Brevo, DKIM, un solo
-  DMARC, un solo SPF, MX delle risposte verso Brevo). Poi «Verifica» nel pannello di Brevo.
+  DMARC, un solo SPF, MX delle risposte verso Brevo, CNAME DKIM dietro il proxy di Cloudflare).
+  Poi «Verifica» nel pannello di Brevo.
 - Il valore esatto dell'MX delle risposte lo dà il pannello di Brevo quando si attiva la
   ricezione (inbound parsing) sul sottodominio; il collegamento della ricezione al nostro
   webhook richiede il server in HTTPS (passo 5 del piano dell'invio reale).
