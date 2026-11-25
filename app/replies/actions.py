@@ -75,7 +75,7 @@ from app.models.enums import (
 from app.receivables.aging import installment_lines
 from app.receivables.calendar import get_calendar
 from app.replies.classifier import PROMPT_VERSION, ClaudeClassifier, Decision, classify_text
-from app.sending.transport import Sender, SendError
+from app.sending.transport import Sender, SendError, for_tenant
 
 ACTOR = "classificatore"
 LOCAL = ZoneInfo("Europe/Rome")
@@ -141,7 +141,8 @@ def classify_pending(
 class ReplyHandler:
     def __init__(self, session: Session, cfg: TenantConfig, tenant: Tenant,
                  sender: Sender | None = None):  # fmt: skip
-        self.session, self.cfg, self.tenant, self.sender = session, cfg, tenant, sender
+        self.session, self.cfg, self.tenant = session, cfg, tenant
+        self.sender = for_tenant(sender, cfg) if sender is not None else None
         self.rc = cfg.replies
 
     # --- ingresso ------------------------------------------------------------------------

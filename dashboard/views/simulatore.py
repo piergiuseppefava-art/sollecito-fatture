@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.messaging.cli import simulated_reply
 from app.models import Customer, DunningAction, DunningActionItem, Installment, Invoice, Message
 from app.models.enums import MessageDirection, MessageStatus
-from app.sending.transport import SendError, sender_from_env
+from app.sending.transport import SendError, mailpit_sender
 from dashboard.common import ctx
 
 # {fattura} = le fatture del messaggio scelto; {data} = un venerdì fra una o due settimane.
@@ -95,8 +95,8 @@ def render() -> None:
         if st.form_submit_button("Invia la risposta a Mailpit"):
             msg = c.session.get(Message, msg_id)
             try:
-                sender_from_env().send(simulated_reply(c.cfg, msg, text, other or None,
-                                                       no_refs=bool(other)))  # fmt: skip
+                mailpit_sender().send(simulated_reply(c.cfg, msg, text, other or None,
+                                                      no_refs=bool(other)))  # fmt: skip
             except SendError as exc:
                 st.error(f"Mailpit non raggiungibile: {exc}")
             else:

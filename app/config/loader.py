@@ -7,6 +7,7 @@ ne risultano sono in `model.py`.
 
 import re
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,7 @@ from app.config.model import (
     ConfigError,
     ContactMapping,
     CsvFormat,
+    DeliveryConfig,
     DunningConfig,
     EscalationLevel,
     LlmConfig,
@@ -209,7 +211,10 @@ def _parse(slug: str, data: dict) -> TenantConfig:
             raise ConfigError(f"numbering.{key}: servono {{n}} e {{year}}")
 
     routing = _routing(data.get("routing") or {})
-    dunning = _dunning(data.get("dunning") or {})
+    messaging_raw = data.get("messaging") or {}
+    delivery = _delivery(slug, messaging_raw.get("delivery") or {})
+    # Protezioni del primo periodo con un servizio reale: una persona approva tutto.
+    dunning = _dunning(data.get("dunning") or {}, force_all=delivery.guarded)
     for lv in dunning.escalation:
         if lv.kind == "task" and routing.roles and lv.assign_to not in routing.roles:
             raise ConfigError(
@@ -243,7 +248,7 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         credit_note_numbering=credit_note_numbering,
         reconciliation=_reconciliation(data.get("reconciliation") or {}),
         dunning=dunning,
-        messaging=_messaging(data.get("messaging") or {}, tuple(accounts)),
+        messaging=_messaging(messaging_raw, tuple(accounts), delivery),
         replies=replies,
         routing=routing,
         import_sources=sources,
@@ -320,7 +325,7 @@ def _quiet_period(value: Any, where: str) -> tuple[int, int, int, int]:
     return m1, d1, m2, d2
 
 
-def _dunning(raw: dict) -> DunningConfig:
+def _dunning(raw: dict, force_all: bool = False) -> DunningConfig:
     levels: list[EscalationLevel] = []
     for i, e in enumerate(raw.get("escalation") or []):
         where = f"dunning.escalation[{i}]"
@@ -399,6 +404,8 @@ def _dunning(raw: dict) -> DunningConfig:
     mode = str(raw.get("approval_mode", "per_level"))
     if mode not in ("per_level", "all"):
         raise ConfigError("dunning.approval_mode: per_level o all")
+    if force_all:
+        mode = "all"
     if mode == "all":
         levels = [replace(lv, requires_approval=True) for lv in levels]
         reminder = replace(reminder, requires_approval=True)
@@ -444,7 +451,9 @@ def _dunning(raw: dict) -> DunningConfig:
     )
 
 
-def _messaging(raw: dict, accounts: tuple[BankAccount, ...]) -> MessagingConfig:
+def _messaging(
+    raw: dict, accounts: tuple[BankAccount, ...], delivery: DeliveryConfig | None = None
+) -> MessagingConfig:
     if not raw:
         return MessagingConfig()
     for key in ("from_name", "from_address", "reply_to"):
@@ -489,9 +498,56 @@ def _messaging(raw: dict, accounts: tuple[BankAccount, ...]) -> MessagingConfig:
         forward_replies_to=str(raw.get("forward_replies_to", "")),
         send_max_delay_days=int(raw.get("send_max_delay_days", 3)),
         volume_guard=_volume_guard(raw.get("volume_guard") or {}),
+        delivery=delivery or DeliveryConfig(),
     )
     if not 1 <= cfg.occasional_from < cfg.frequent_from:
         raise ConfigError("messaging: serve 1 <= occasional_from < frequent_from")
+    return cfg
+
+
+PROVIDERS = ("mailpit", "brevo")
+ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,40}$")
+
+
+def env_account(slug: str) -> str:
+    """Prefisso predefinito delle chiavi di invio nel .env: BREVO_<SLUG>."""
+    return "BREVO_" + re.sub(r"[^A-Z0-9]", "_", slug.upper())
+
+
+def _delivery(slug: str, raw: dict) -> DeliveryConfig:
+    provider = str(raw.get("provider", "mailpit"))
+    if provider not in PROVIDERS:
+        raise ConfigError(f"messaging.delivery.provider: {' o '.join(PROVIDERS)}")
+    account = str(raw.get("account") or env_account(slug))
+    if not ENV_NAME_RE.match(account):
+        raise ConfigError(
+            "messaging.delivery.account: nome (prefisso) delle chiavi nel .env, per esempio "
+            "BREVO_LORVANI; le chiavi non vanno mai nel file"
+        )
+    live_from = raw.get("live_from")
+    if live_from is not None and not isinstance(live_from, date):
+        raise ConfigError("messaging.delivery.live_from: data AAAA-MM-GG")
+    allowlist = []
+    for item in raw.get("allowlist") or ():
+        item = str(item).strip().lower()
+        if not (EMAIL_RE.match(item) or re.match(r"^@[^@\s]+\.[^@\s]+$", item)):
+            raise ConfigError(f"messaging.delivery.allowlist: {item!r} non è un indirizzo "
+                              "né un @dominio")  # fmt: skip
+        allowlist.append(item)
+    cfg = DeliveryConfig(
+        provider=provider,
+        account=account,
+        live_from=live_from,
+        safeguards=bool(raw.get("safeguards", True)),
+        allowlist=tuple(allowlist),
+    )
+    if cfg.real and cfg.live_from is None:
+        raise ConfigError("messaging.delivery.live_from: obbligatorio con un servizio reale")
+    if cfg.guarded and not cfg.allowlist:
+        raise ConfigError(
+            "messaging.delivery.allowlist: obbligatoria finché ci sono le protezioni del primo "
+            "periodo (safeguards: true); per toglierle scrivere safeguards: false"
+        )
     return cfg
 
 

@@ -77,6 +77,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · `verifica-invio MESSAGGIO --partito|--non-partito` (invio interrotto, da verificare)
   · `invia --conferma-volume` (oltre il limite di sicurezza) · `sospendi-invii --motivo ...|riprendi-invii`
   · interruttore generale: `SOLLECITO_INVII_SOSPESI=1` in `.env`
+  · invio reale (Brevo, un account per azienda): `messaging.delivery` nel file + `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=brevo` nel .env
   · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo.posta_12_marzo [--svuota-mailpit]`
   · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
 - Risposte (Fase 9): `uv run python -m app.replies.cli classifica --tenant lorvani [--al ...]`

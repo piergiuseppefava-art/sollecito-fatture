@@ -35,7 +35,7 @@ from app.models import DunningAction, DunningCase, Message
 from app.models.enums import ActionKind, ActionStatus, MessageDirection, MessageStatus
 from app.replies.inbound import mailpit_api
 from app.sending.dispatcher import Outbox
-from app.sending.transport import SendError, sender_from_env
+from app.sending.transport import SendError, mailpit_sender
 
 ROOT = Path(__file__).resolve().parents[2]
 DATASET = ROOT / "data" / "synthetic" / "seed-42"
@@ -126,7 +126,7 @@ def prepare(day: date):
     reset(url)
     engine = create_engine(url)
     cfg = load_tenant_config("lorvani")
-    sender = sender_from_env()
+    sender = mailpit_sender()  # la demo invia sempre e solo a Mailpit
     with Session(engine) as session:
         tenant = sync_tenant(session, cfg)
         import_dataset(session, cfg, tenant, DATASET)

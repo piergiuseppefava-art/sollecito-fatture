@@ -46,7 +46,7 @@ from app.sending.dispatcher import (
     resolve_sending,
     resume_sending,
 )
-from app.sending.transport import SendError, sender_from_env
+from app.sending.transport import SendError, mailpit_sender, sender_from_env
 
 
 def pending_actions(session, tenant) -> list[DunningAction]:
@@ -196,8 +196,8 @@ def main(argv: list[str] | None = None) -> None:
             msg = session.get(Message, args.messaggio)
             if msg is None or msg.tenant_id != tenant.id or msg.status != MessageStatus.SENT:
                 sys.exit(f"Messaggio {args.messaggio} non trovato o non inviato")
-            sender_from_env().send(simulated_reply(cfg, msg, args.testo, args.da,
-                                                   args.senza_riferimenti))  # fmt: skip
+            mailpit_sender().send(simulated_reply(cfg, msg, args.testo, args.da,
+                                                  args.senza_riferimenti))  # fmt: skip
             print("Risposta inviata a Mailpit: `ricevi` (o il webhook) la registra")
             return
         action = session.scalar(

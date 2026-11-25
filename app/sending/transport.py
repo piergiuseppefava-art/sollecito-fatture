@@ -1,9 +1,20 @@
-"""Invio delle email: un'interfaccia unica, un trasporto SMTP verso Mailpit (sviluppo).
+"""Invio delle email: un'interfaccia unica, Mailpit in sviluppo, Brevo per le aziende reali.
 
-Regola del progetto: in sviluppo nessuna email reale. Il trasporto SMTP accetta solo un
-server locale (Mailpit su 127.0.0.1:1025): qualunque altro host è rifiutato. Un servizio
-reale (Postmark, Amazon SES) sarà un'altra implementazione di `Sender`, scelta da
-configurazione, quando servirà per un'azienda pilota.
+Ogni azienda sceglie il servizio in `messaging.delivery` e ha il suo account Brevo, con le
+chiavi nel .env sotto un nome proprio (`<account>_SMTP_LOGIN`, `<account>_SMTP_KEY`, per
+esempio `BREVO_LORVANI_SMTP_KEY`), mai nel file YAML. Se Brevo sospende l'account di
+un'azienda (per esempio per troppi reclami), le altre continuano a inviare con il loro.
+
+Nessuna email vera per sbaglio. Il servizio reale si usa solo se valgono tutte e tre:
+1. il file dell'azienda dice `messaging.delivery.provider: brevo`;
+2. il .env di questa macchina dice `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=brevo`;
+3. non si lavora sul database della demo (`SOLLECITO_DB=demo` o un database `*_demo`).
+Se ne manca una si usa Mailpit, che accetta solo un server locale. Anche in produzione:
+- i domini riservati (`.example`, `.test`, `.invalid`, `.localhost`, example.com...) non
+  partono mai: un dato finito per errore in produzione non raggiunge nessuno;
+- con le protezioni del primo periodo (`safeguards`) si invia solo agli indirizzi della
+  lista ammessa; gli altri messaggi sono fermati e registrati (`RecipientRefused`).
+Nei test le chiavi e le variabili d'ambiente dell'invio sono tolte (tests/conftest.py).
 
 Impostazioni in .env (con questi valori predefiniti):
   MAIL_TRANSPORT=mailpit   SMTP_HOST=127.0.0.1   SMTP_PORT=1025
@@ -11,39 +22,80 @@ Impostazioni in .env (con questi valori predefiniti):
 
 import os
 import smtplib
+import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formataddr, formatdate, make_msgid
+from email.policy import SMTP as SMTP_POLICY
+from email.utils import formataddr, formatdate, getaddresses, make_msgid, parseaddr
 from typing import Protocol
 
-from app.config import TenantConfig
+from app.config import DeliveryConfig, TenantConfig
 from app.messaging.pdf import Attachment
 from app.models import Message
 
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+ENVIRONMENT = "SOLLECITO_AMBIENTE"  # produzione: questa macchina può inviare email vere
+BREVO_HOST, BREVO_PORT = "smtp-relay.brevo.com", 587
+# Domini che non esistono per definizione (RFC 2606 e 6761): mai inviati da un servizio reale.
+RESERVED_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
+RESERVED_DOMAINS = frozenset({"example.com", "example.net", "example.org", "localhost"})
 
 
 class SendError(RuntimeError):
     pass
 
 
+class RecipientRefused(SendError):
+    """Destinatario non ammesso: questo messaggio non parte, gli altri sì."""
+
+
 @dataclass(frozen=True)
 class SendResult:
     message_id: str  # Message-ID dell'email (per collegare le risposte)
-    provider_id: str | None = None  # id restituito dal servizio (Postmark, SES...)
+    provider_id: str | None = None  # id restituito dal servizio (risposta SMTP di Brevo)
 
 
 class Sender(Protocol):
     def send(self, email: EmailMessage) -> SendResult: ...
 
 
+def recipients(email: EmailMessage) -> list[str]:
+    fields = [str(v) for key in ("To", "Cc", "Bcc") for v in email.get_all(key, [])]
+    return [addr.lower() for _, addr in getaddresses(fields) if addr]
+
+
+def reserved(address: str) -> bool:
+    domain = address.rpartition("@")[2].lower().rstrip(".")
+    return domain in RESERVED_DOMAINS or domain.endswith(RESERVED_SUFFIXES)
+
+
+def refusal(delivery: DeliveryConfig, addresses: list[str]) -> str | None:
+    """Perché questi destinatari non si possono raggiungere con il servizio reale."""
+    fake = [a for a in addresses if reserved(a)]
+    if fake:
+        return f"dominio riservato, indirizzo non reale: {', '.join(fake)}"
+    if delivery.guarded:
+        outside = [a for a in addresses if not delivery.allows(a)]
+        if outside:
+            return (
+                f"fuori dalla lista degli indirizzi ammessi (protezioni del primo periodo): "
+                f"{', '.join(outside)}"
+            )
+    return None
+
+
 class SmtpSender:
     """SMTP senza autenticazione verso un server locale (Mailpit)."""
+
+    real = False
 
     def __init__(self, host: str = "127.0.0.1", port: int = 1025, timeout: float = 10.0):
         if host not in LOCAL_HOSTS:
             raise SendError(f"server SMTP {host!r} non locale: in sviluppo si invia solo a Mailpit")
         self.host, self.port, self.timeout = host, port, timeout
+
+    def refusal(self, addresses: list[str]) -> str | None:
+        return None  # Mailpit trattiene tutto: nessuna email esce
 
     def send(self, email: EmailMessage) -> SendResult:
         try:
@@ -54,13 +106,117 @@ class SmtpSender:
         return SendResult(email["Message-ID"])
 
 
-def sender_from_env() -> Sender:
-    transport = os.environ.get("MAIL_TRANSPORT", "mailpit")
-    if transport != "mailpit":
-        raise SendError(f"MAIL_TRANSPORT={transport!r}: in questo prototipo solo mailpit")
+class BrevoSender:
+    """SMTP autenticato (STARTTLS) verso Brevo, con l'account dell'azienda."""
+
+    real = True
+    smtp_factory = smtplib.SMTP  # sostituibile nei test: nessuna connessione vera
+
+    def __init__(self, cfg: TenantConfig, login: str, key: str, timeout: float = 30.0):
+        self.cfg, self.delivery = cfg, cfg.messaging.delivery
+        self.login, self.key, self.timeout = login, key, timeout
+
+    def refusal(self, addresses: list[str]) -> str | None:
+        return refusal(self.delivery, addresses)
+
+    def send(self, email: EmailMessage) -> SendResult:
+        sender = parseaddr(str(email["From"]))[1].lower()
+        if sender != self.cfg.messaging.from_address.lower():
+            raise SendError(f"mittente {sender!r} non è quello dell'azienda {self.cfg.slug}")
+        to = recipients(email)
+        problem = self.refusal(to)
+        if problem:
+            raise RecipientRefused(problem)
+        if not to:
+            raise RecipientRefused("nessun destinatario")
+        data = email.as_bytes(policy=SMTP_POLICY)
+        try:
+            with self.smtp_factory(BREVO_HOST, BREVO_PORT, timeout=self.timeout) as smtp:
+                smtp.starttls(context=ssl.create_default_context())
+                smtp.login(self.login, self.key)
+                code, resp = smtp.mail(sender)
+                if code != 250:
+                    raise smtplib.SMTPSenderRefused(code, resp, sender)
+                for address in to:
+                    code, resp = smtp.rcpt(address)
+                    if code not in (250, 251):
+                        raise smtplib.SMTPRecipientsRefused({address: (code, resp)})
+                code, resp = smtp.data(data)
+                if code != 250:
+                    raise smtplib.SMTPDataError(code, resp)
+        except (OSError, smtplib.SMTPException) as exc:
+            raise SendError(f"invio con Brevo non riuscito ({self.cfg.slug}): {exc}") from exc
+        reply = resp.decode(errors="replace") if isinstance(resp, bytes) else str(resp)
+        return SendResult(email["Message-ID"], reply.strip()[:255] or None)
+
+
+def mailpit_sender() -> SmtpSender:
+    """Sempre Mailpit: risposte simulate, demo, prove."""
     return SmtpSender(
         os.environ.get("SMTP_HOST", "127.0.0.1"), int(os.environ.get("SMTP_PORT", "1025"))
     )
+
+
+def real_sending_problem(cfg: TenantConfig) -> str | None:
+    """Perché per questa azienda, su questa macchina, si usa Mailpit (None: servizio reale)."""
+    if not cfg.messaging.delivery.real:
+        return "il file dell'azienda prevede Mailpit"
+    if os.environ.get("SOLLECITO_DB", "main") == "demo":
+        return "database della demo"
+    if os.environ.get(ENVIRONMENT, "") != "produzione":
+        return f"{ENVIRONMENT} non è «produzione» in .env"
+    transport = os.environ.get("MAIL_TRANSPORT", "mailpit")
+    if transport != cfg.messaging.delivery.provider:
+        return f"MAIL_TRANSPORT={transport} in .env"
+    return None
+
+
+def credentials(delivery: DeliveryConfig) -> tuple[str, str]:
+    login = os.environ.get(f"{delivery.account}_SMTP_LOGIN", "").strip()
+    key = os.environ.get(f"{delivery.account}_SMTP_KEY", "").strip()
+    if not login or not key:
+        raise SendError(
+            f"credenziali Brevo mancanti: {delivery.account}_SMTP_LOGIN e "
+            f"{delivery.account}_SMTP_KEY in .env"
+        )
+    return login, key
+
+
+def sender_for(cfg: TenantConfig) -> Sender:
+    """Il trasporto dell'azienda: il suo account Brevo se tutto lo consente, se no Mailpit."""
+    if real_sending_problem(cfg):
+        return mailpit_sender()
+    return BrevoSender(cfg, *credentials(cfg.messaging.delivery))
+
+
+class TenantSenders:
+    """Un trasporto per azienda, scelto al momento dalla sua configurazione.
+
+    Si passa dove il codice lavora su più aziende (ricezione e classificazione delle
+    risposte, server); chi invia per un'azienda usa `for_tenant(sender, cfg)`.
+    """
+
+    def for_tenant(self, cfg: TenantConfig) -> Sender:
+        return sender_for(cfg)
+
+    def send(self, email: EmailMessage) -> SendResult:
+        raise SendError("trasporto da scegliere per azienda: usare for_tenant(sender, cfg)")
+
+
+def for_tenant(sender, cfg: TenantConfig) -> Sender:
+    """Il trasporto da usare per l'azienda `cfg` (un trasporto fisso resta quello)."""
+    if isinstance(sender, TenantSenders):
+        return sender.for_tenant(cfg)
+    return sender
+
+
+def sender_from_env() -> TenantSenders:
+    """Trasporti di tutte le aziende, scelti da configurazione e .env (vedi in cima)."""
+    transport = os.environ.get("MAIL_TRANSPORT", "mailpit")
+    if transport not in ("mailpit", "brevo"):
+        raise SendError(f"MAIL_TRANSPORT={transport!r}: mailpit o brevo")
+    mailpit_sender()  # Mailpit configurato bene (server locale), usato da chi non è reale
+    return TenantSenders()
 
 
 def build_email(

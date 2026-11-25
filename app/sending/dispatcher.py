@@ -17,7 +17,11 @@ Prima di inviare, per ogni messaggio approvato in bozza:
    dopo l'approvazione fermano l'invio (stesse regole del motore);
 5. pratica già a un livello superiore (un'azione di livello più alto approvata o eseguita):
    un sollecito di livello più basso non parte mai, è superato;
-6. senza destinatario non si invia (resta da completare il contatto).
+6. senza destinatario non si invia (resta da completare il contatto);
+7. con un servizio reale (Brevo), i destinatari con un dominio riservato (.example...) o,
+   nel primo periodo, fuori dalla lista ammessa fermano il messaggio, che resta approvato
+   e viene registrato (`dispatch_recipient_refused`); sul database della demo un servizio
+   reale è rifiutato (`app/sending/transport.py`).
 Le messe in mora via PEC non partono da qui: si esportano in PDF e si inviano a mano.
 
 Interruttore e limite di sicurezza (scenario T-17): con gli invii sospesi per l'azienda
@@ -67,7 +71,13 @@ from app.models.enums import (
 from app.receivables.aging import installment_lines
 from app.receivables.calendar import get_calendar
 from app.reconciliation.bank_data import bank_data_problem
-from app.sending.transport import Sender, SendError, build_email
+from app.sending.transport import (
+    RecipientRefused,
+    Sender,
+    SendError,
+    build_email,
+    for_tenant,
+)
 
 ACTOR = "outbox"
 PAUSE_ENV = "SOLLECITO_INVII_SOSPESI"  # interruttore generale (tutte le aziende)
@@ -100,6 +110,9 @@ def send_day_problem(cfg: TenantConfig, day: date) -> str | None:
 
 class Outbox:
     def __init__(self, session: Session, cfg: TenantConfig, tenant: Tenant, sender: Sender):
+        sender = for_tenant(sender, cfg)
+        if getattr(sender, "real", False) and demo_database(session):
+            raise SendError("database della demo: si invia solo a Mailpit")
         self.session, self.cfg, self.tenant, self.sender = session, cfg, tenant, sender
 
     def candidates(self) -> list[tuple[DunningAction, Message]]:
@@ -166,8 +179,15 @@ class Outbox:
             if not msg.to_addresses:
                 result.skipped["senza destinatario"] += 1
                 continue
+            refused = self.refusal(msg)
+            if refused:
+                self.refuse(action, msg, today, refused, result)
+                continue
             try:
                 self.send(action, msg, today)
+            except RecipientRefused as exc:  # ricontrollo del trasporto, stesso esito
+                self.refuse(action, msg, today, str(exc), result)
+                continue
             except SendError as exc:
                 result.error = str(exc)
                 break  # server non raggiungibile: inutile insistere con gli altri
@@ -335,6 +355,31 @@ class Outbox:
         self._event("dunning_action_superseded", "dunning_action", action.id,
                     action.customer_id, reason, {"data": today.isoformat()})  # fmt: skip
 
+    # --- destinatari non ammessi dal servizio reale ---------------------------------------
+
+    def refusal(self, msg: Message) -> str | None:
+        check = getattr(self.sender, "refusal", None)
+        addresses = [a.lower() for a in (*msg.to_addresses, *(msg.cc_addresses or ()))]
+        return check(addresses) if check else None
+
+    def refuse(self, action: DunningAction, msg: Message, today: date, reason: str,
+               result) -> None:  # fmt: skip
+        """Il messaggio non parte e resta approvato: lo si registra (una volta al giorno);
+        oltre `send_max_delay_days` torna in approvazione come gli altri."""
+        result.skipped["destinatario non ammesso"] += 1
+        already = self.session.scalar(
+            select(func.count(Event.id)).where(
+                Event.tenant_id == self.tenant.id,
+                Event.event_type == "dispatch_recipient_refused",
+                Event.entity_id == msg.id,
+                Event.payload["data"].astext == today.isoformat(),
+            )
+        )
+        if not already:
+            self._event("dispatch_recipient_refused", "message", msg.id, action.customer_id,
+                        reason, {"data": today.isoformat(), "azione": action.id})  # fmt: skip
+            self.session.flush()
+
     # --- invio ---------------------------------------------------------------------------
 
     def attachments(self, action: DunningAction, msg: Message) -> list[Attachment]:
@@ -411,6 +456,13 @@ class Outbox:
                 payload=payload,
             )
         )
+
+
+def demo_database(session: Session) -> bool:
+    """Sessione sul database della demo (nome *_demo): lì si invia solo a Mailpit."""
+    bind = session.get_bind()
+    name = (bind.engine if hasattr(bind, "engine") else bind).url.database or ""
+    return name.endswith("_demo")
 
 
 def mark_sent_manually(

@@ -4,6 +4,7 @@ Solo i dati, già controllati: la lettura e i controlli del file sono in `loader
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -190,6 +191,42 @@ class VolumeGuardConfig:
 
 
 @dataclass(frozen=True)
+class DeliveryConfig:
+    """Servizio che consegna le email dell'azienda (`messaging.delivery`).
+
+    `mailpit` (predefinito): casella locale di sviluppo, nessuna email reale. `brevo`: un
+    account Brevo per azienda, le cui chiavi stanno nel .env con il prefisso `account`
+    (`<account>_SMTP_LOGIN`, `<account>_SMTP_KEY`), mai nel file YAML: se Brevo sospende
+    l'account di un'azienda, le altre non sono toccate.
+
+    Protezioni (`safeguards`, attive in modo predefinito per ogni nuova azienda): una persona
+    approva tutto ciò che parte e si invia solo agli indirizzi di `allowlist` (indirizzi
+    completi o `@dominio`). Pensate per il primo mese da `live_from`; si tolgono solo
+    scrivendo `safeguards: false` nel file.
+    """
+
+    provider: str = "mailpit"
+    account: str = ""  # prefisso delle chiavi nel .env (predefinito BREVO_<SLUG>)
+    live_from: date | None = None  # primo giorno di invio reale
+    safeguards: bool = True
+    allowlist: tuple[str, ...] = ()
+
+    @property
+    def real(self) -> bool:
+        return self.provider != "mailpit"
+
+    @property
+    def guarded(self) -> bool:
+        """Protezioni del primo periodo in vigore (solo con un servizio reale)."""
+        return self.real and self.safeguards
+
+    def allows(self, address: str) -> bool:
+        address = address.strip().lower()
+        domain = "@" + address.rpartition("@")[2]
+        return address in self.allowlist or domain in self.allowlist
+
+
+@dataclass(frozen=True)
 class MessagingConfig:
     """Composizione dei messaggi (Fase 7): mittente, pagamento, lingue, apertura."""
 
@@ -216,6 +253,7 @@ class MessagingConfig:
     # Azione approvata e non inviata entro N giorni lavorativi: torna in approvazione.
     send_max_delay_days: int = 3
     volume_guard: VolumeGuardConfig = field(default_factory=VolumeGuardConfig)
+    delivery: DeliveryConfig = field(default_factory=DeliveryConfig)
 
     @property
     def reply_domain(self) -> str:

@@ -30,6 +30,17 @@ def languages(cfg: TenantConfig) -> list[str]:
     return list(dict.fromkeys(used))
 
 
+def first_month_end(start: date) -> date:
+    month = start.month % 12 + 1
+    year = start.year + (start.month == 12)
+    for day in (start.day, 30, 29, 28):
+        try:
+            return date(year, month, day)
+        except ValueError:
+            continue
+    raise AssertionError
+
+
 def warnings(cfg: TenantConfig, config_dir: Path = CONFIG_DIR) -> list[str]:
     """Cose che il file permette ma che conviene guardare prima di partire."""
     out = []
@@ -75,6 +86,12 @@ def warnings(cfg: TenantConfig, config_dir: Path = CONFIG_DIR) -> list[str]:
                  and not lv.requires_approval]  # fmt: skip
     if automatic:
         out.append(f"partono senza approvazione: {', '.join(automatic)}")
+    d = mc.delivery
+    if d.guarded and d.live_from and date.today() >= first_month_end(d.live_from):
+        out.append(
+            f"primo mese di invio reale finito il {first_month_end(d.live_from):%d/%m/%Y}: le "
+            "protezioni restano finché non si scrive messaging.delivery.safeguards: false"
+        )
     if cfg.reconciliation.llm.enabled or mc.opening_llm.enabled or cfg.replies.enabled:
         active = [
             name
@@ -91,6 +108,23 @@ def warnings(cfg: TenantConfig, config_dir: Path = CONFIG_DIR) -> list[str]:
     if mc.late_interest:
         out.append("late_interest: gli interessi di mora non sono ancora calcolati dal sistema")
     return out
+
+
+def delivery_line(cfg: TenantConfig) -> str:
+    """Servizio d'invio e, se reale, account, partenza, protezioni e cosa vale qui."""
+    from app.sending.transport import real_sending_problem
+
+    d = cfg.messaging.delivery
+    if not d.real:
+        return "invio: Mailpit (sviluppo, nessuna email reale)"
+    text = (f"invio: Brevo, account {d.account} (chiavi {d.account}_SMTP_LOGIN e "
+            f"{d.account}_SMTP_KEY nel .env), dal {d.live_from:%d/%m/%Y}")  # fmt: skip
+    if d.guarded:
+        text += f"\n  protezioni del primo periodo: solo verso {', '.join(d.allowlist)}"
+    problem = real_sending_problem(cfg)
+    if problem:
+        text += f"\n  su questa macchina: Mailpit ({problem})"
+    return text
 
 
 def summary(cfg: TenantConfig) -> str:
@@ -159,7 +193,8 @@ def summary(cfg: TenantConfig) -> str:
     for m1, d1, m2, d2 in dc.quiet_periods:
         add(f"  pausa: dal {d1:02d}/{m1:02d} al {d2:02d}/{m2:02d}")
     add("  approvazione: " + ("tutto passa da una persona" if dc.approval_mode == "all"
-                              else "decisa passo per passo"))  # fmt: skip
+                              else "decisa passo per passo")
+        + (" (protezioni del primo periodo)" if mc.delivery.guarded else ""))  # fmt: skip
     add("  pagamento parziale: " + ("ripete lo stesso passo una volta"
                                     if dc.partial_payment == "repeat_level"
                                     else "si passa comunque al passo successivo"))  # fmt: skip
@@ -175,6 +210,7 @@ def summary(cfg: TenantConfig) -> str:
         if mc.cc_sales_levels:
             add(f"  commerciale in copia: {', '.join(mc.cc_sales_levels)}")
         add(f"  copia delle risposte a: {mc.forward_replies_to or 'nessuno'}")
+        add("  " + delivery_line(cfg))
 
     add("\nRISPOSTE DEI CLIENTI")
     if rc.enabled:

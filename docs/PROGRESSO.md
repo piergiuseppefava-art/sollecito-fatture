@@ -1315,3 +1315,55 @@ riconciliazione sul seed 42 in camt.053 con le distinte: rapporto identico al CS
 riga** (98,5%, zero sbagliati). Fixture `camt053_distinte.xml` (valida contro lo schema): una
 distinta che somma, una che non somma, una senza importi. Test: 4 nuovi in
 `tests/test_camt053.py`; 519 passati; test lento e demo invariati.
+
+## Invio email reale con Brevo (piano approvato il 2026-11-25)
+
+Decisioni dell'utente: Brevo per il pilota (Amazon SES Milano resta l'alternativa
+documentata); risposte su un sottodominio del cliente; un dominio di prova nostro; `dnspython`
+approvato per controllare i record DNS. Un account Brevo **per ogni azienda**, non condiviso:
+se Brevo ne sospende uno per reclami, gli altri non sono toccati. Protezioni del primo periodo
+(approvazione di tutto e lista degli indirizzi ammessi) attive in modo predefinito per ogni
+nuova azienda; si tolgono solo con una modifica esplicita nel file. Ordine: trasporto e
+protezioni, poi eventi (consegna, rimbalzi, reclami), poi guida DNS e controllo dei record;
+la prova reale (passo 4) la fa l'utente.
+
+### Passo 1 — Trasporto Brevo e protezioni (fatto, 2026-11-25)
+
+**Fatto.** Nuova sezione `messaging.delivery` del file dell'azienda (`DeliveryConfig`):
+`provider` (`mailpit` predefinito, `brevo`), `account` (prefisso delle chiavi nel .env,
+predefinito `BREVO_<SLUG>`: le chiavi sono `<account>_SMTP_LOGIN` e `<account>_SMTP_KEY`, mai
+nel YAML; un valore che sembra una chiave è rifiutato), `live_from` (obbligatorio con Brevo),
+`safeguards` (predefinito `true`) e `allowlist` (indirizzi o `@dominio`, obbligatoria con le
+protezioni). In `app/sending/transport.py`: `BrevoSender` (SMTP con STARTTLS su
+smtp-relay.brevo.com:587, risposta del server salvata in `provider_message_id`), `sender_for(cfg)`
+che sceglie il trasporto di un'azienda, `TenantSenders` per il codice che lavora su più aziende
+(ricezione e classificazione delle risposte, server, dashboard), `mailpit_sender()` per le
+risposte simulate e le demo.
+
+Nessuna email vera per sbaglio:
+- il servizio reale si usa solo con `provider: brevo` nel file **e**
+  `SOLLECITO_AMBIENTE=produzione` **e** `MAIL_TRANSPORT=brevo` nel .env; manca una delle tre
+  → Mailpit (che accetta solo un server locale);
+- `SOLLECITO_DB=demo` → sempre Mailpit; il dispatcher rifiuta un servizio reale su un database
+  `*_demo`; le demo e le risposte simulate usano sempre `mailpit_sender()`;
+- nei test una fixture automatica (`tests/conftest.py`) toglie le variabili dell'invio e tutte
+  le `BREVO_*`: senza chiavi il trasporto reale non si può creare;
+- domini riservati (`.example`, `.test`, `.invalid`, `.localhost`, example.com/net/org) mai,
+  nemmeno in produzione senza protezioni;
+- con le protezioni: tutto da approvare (`approval_mode` forzato ad `all`, anche se il file dice
+  `per_level`) e solo verso la lista ammessa; il messaggio fuori lista non parte, resta
+  approvato e si registra (`dispatch_recipient_refused`, una volta al giorno); dopo
+  `send_max_delay_days` torna in approvazione come gli altri;
+- il trasporto rifiuta un mittente diverso da quello dell'azienda (nessuna email di
+  un'azienda dall'account di un'altra).
+
+Le protezioni non scadono da sole: dopo un mese da `live_from`, `valida` lo segnala tra le cose
+da guardare. Scelta prudente sulla frase «si tolgono solo con una modifica esplicita». `valida`
+mostra il servizio, l'account, la lista ammessa e, se su questa macchina si usa comunque
+Mailpit, il perché. Una copia interna delle risposte (`forward_replies_to`) non inviata non fa
+più cadere la ricezione: si registra nel log, la risposta è salvata.
+
+Cambiamento di un test esistente: `test_mai_email_reali_in_sviluppo` ora si aspetta il messaggio
+«mailpit o brevo» (prima «solo mailpit»); il resto del test è uguale. Test: 23 nuovi in
+`tests/test_real_sending.py`, tra cui l'account Brevo di un'azienda sospeso (e i suoi invii
+fermati con l'interruttore) mentre la seconda azienda invia con il suo; 542 passati.

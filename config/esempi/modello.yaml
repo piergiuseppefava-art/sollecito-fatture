@@ -223,6 +223,19 @@ messaging:
   # media degli ultimi `window_days` giorni (e sono più di `min_messages`), l'invio si ferma
   # e chiede la conferma di una persona (protegge da un import sbagliato).
   volume_guard: {factor: 3, window_days: 30, min_messages: 10}
+  # FACOLTATIVO. Servizio che consegna le email. Senza questa sezione: Mailpit (sviluppo,
+  # nessuna email reale). Con brevo: un account Brevo dell'azienda, le cui chiavi stanno nel
+  # .env come <account>_SMTP_LOGIN e <account>_SMTP_KEY (mai qui). Le email vere partono solo
+  # se anche il .env del server dice SOLLECITO_AMBIENTE=produzione e MAIL_TRANSPORT=brevo.
+  # delivery:
+  #   provider: brevo
+  #   account: BREVO_AZIENDA          # predefinito BREVO_<SLUG>
+  #   live_from: 2027-01-11            # primo giorno di invio reale
+  #   # Protezioni del primo periodo (predefinite, pensate per il primo mese): una persona
+  #   # approva tutto e si invia solo agli indirizzi qui sotto (indirizzi o @dominio).
+  #   # Si tolgono solo scrivendo safeguards: false.
+  #   safeguards: true
+  #   allowlist: ["@azienda.example", "prova@cliente-fidato.example"]
 
 # --- Risposte dei clienti ----------------------------------------------------------------------
 replies:

@@ -160,6 +160,13 @@ SCHEMA: dict[str, Any] = {
         "forward_replies_to": FREE,
         "send_max_delay_days": FREE,
         "volume_guard": {"factor": FREE, "window_days": FREE, "min_messages": FREE},
+        "delivery": {
+            "provider": FREE,
+            "account": FREE,
+            "live_from": FREE,
+            "safeguards": FREE,
+            "allowlist": FREE,
+        },
     },
     "replies": _LLM
     | {

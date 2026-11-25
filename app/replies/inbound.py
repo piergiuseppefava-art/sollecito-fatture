@@ -15,6 +15,7 @@ Una copia viene inoltrata all'amministrazione se configurato (`forward_replies_t
 """
 
 import json
+import logging
 import os
 import re
 import urllib.request
@@ -39,7 +40,9 @@ from app.models.enums import (
     MessageDirection,
     MessageStatus,
 )
-from app.sending.transport import Sender
+from app.sending.transport import Sender, SendError, for_tenant
+
+log = logging.getLogger(__name__)
 
 ACTOR = "inbound"
 MAX_BODY_CHARS = 100_000
@@ -260,7 +263,10 @@ def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None) -> In
     )
     session.flush()
     if sender is not None and cfg.messaging.forward_replies_to:
-        sender.send(_forward(cfg, msg, how))
+        try:
+            for_tenant(sender, cfg).send(_forward(cfg, msg, how))
+        except SendError:  # la risposta è salvata comunque; la copia si guarda dalla coda
+            log.warning("copia della risposta %s non inoltrata", msg.id, exc_info=True)
     return InboundResult("salvata", message_id=msg.id, link=how, customer_id=customer_id,
                          case_id=case_id)  # fmt: skip
 
