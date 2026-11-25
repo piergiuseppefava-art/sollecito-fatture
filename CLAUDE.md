@@ -15,6 +15,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - API di Claude per classificazione e generazione testi (output JSON)
 - Streamlit per la dashboard, Mailpit per le email in sviluppo, pytest per i test
 - uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
+- dnspython per il controllo dei record DNS dell'invio reale (`valida --dns`); Brevo per l'invio reale
 - Struttura cartelle: vedi `README.md` (riorganizzata il 2026-11-24; la guida in `docs/GUIDA.md`
   descrive quella iniziale, i nomi vecchi → nuovi sono in `docs/PROGRESSO.md`)
 
@@ -97,6 +98,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - Onboarding (Fase 11): `uv run python -m app.config valida [SLUG]` (controlla il file e stampa
   il riepilogo; senza slug tutte le aziende; `--dir config/esempi` per il modello)
   · modello commentato: `config/esempi/modello.yaml` · questionario: `docs/ONBOARDING.md`
+  · record DNS per l'invio con Brevo: `uv run python -m app.config valida SLUG --dns` (guida per l'azienda in `docs/ONBOARDING.md`; prova reale: `docs/PROVA_INVIO_REALE.md`)
   · seconda azienda finta: `uv run python -m synthetic.generate --tenant valbruna`
   (in `data/synthetic/valbruna-seed-42`) · misura senza toccare il database principale:
   `uv run python -m synthetic.evaluate_reconciliation data/synthetic/valbruna-seed-42 --tenant valbruna --importa --test-db`

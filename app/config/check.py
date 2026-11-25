@@ -1,6 +1,7 @@
 """Verifica e riepilogo della configurazione di un'azienda.
 
     uv run python -m app.config valida <slug>     (senza slug: tutte le aziende)
+    uv run python -m app.config valida <slug> --dns   (anche i record DNS per Brevo)
 
 Controlla il file (chiavi sconosciute, valori, modelli dei testi citati) e stampa in chiaro
 che cosa farà il sistema: da rileggere insieme all'azienda prima di importare i dati.
@@ -236,12 +237,31 @@ def summary(cfg: TenantConfig) -> str:
     return "\n".join(lines)
 
 
+def print_dns(cfg: TenantConfig, resolve=None) -> bool:
+    """Stampa il controllo dei record DNS; True se ne manca qualcuno."""
+    from app.config.dns_check import MISSING, check_dns, dns_resolver
+
+    print("\nDNS PER L'INVIO")
+    if not cfg.messaging.delivery.real:
+        print("  invio con Mailpit: nessun record da controllare")
+        return False
+    checks = check_dns(cfg, resolve or dns_resolver)
+    for c in checks:
+        print(f"  {c.line()}")
+    return any(c.status == MISSING for c in checks)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Verifica della configurazione di un'azienda")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("valida", help="controlla il file e stampa il riepilogo")
     p.add_argument("slug", nargs="*", help="azienda (vuoto: tutte)")
     p.add_argument("--dir", type=Path, default=CONFIG_DIR, help="cartella dei file YAML")
+    p.add_argument(
+        "--dns",
+        action="store_true",
+        help="controlla anche i record DNS per l'invio con Brevo (serve la rete)",
+    )
     args = parser.parse_args(argv)
     slugs = args.slug or sorted(p.stem for p in args.dir.glob("*.yaml"))
     failed = False
@@ -249,7 +269,10 @@ def main(argv: list[str] | None = None) -> None:
         if n:
             print("\n" + "=" * 78 + "\n")
         try:
-            print(summary(load_tenant_config(slug, args.dir)))
+            cfg = load_tenant_config(slug, args.dir)
+            print(summary(cfg))
+            if args.dns:
+                failed |= print_dns(cfg)
         except ConfigError as exc:
             failed = True
             print(f"ERRORE {slug}: {exc}")

@@ -23,6 +23,12 @@ due esempi completi sono `lorvani.yaml` (XML FatturaPA, due banche, cinque passi
 6. **Simulazione**: `uv run python -m app.dunning.cli simula --tenant <slug> --dal ... --al ...`
    (senza `--commit` non salva nulla) per vedere quanti solleciti sarebbero partiti e a chi.
 7. **Primo mese**: `dunning.approval_mode: all`, così ogni messaggio passa da una persona.
+   Con l'invio reale (`messaging.delivery.provider: brevo`) è automatico: le protezioni del
+   primo periodo (approvazione di tutto e solo gli indirizzi di `allowlist`) restano finché non
+   si scrive `safeguards: false` nel file; dopo un mese `valida` lo ricorda.
+8. **Invio reale**: account Brevo dell'azienda, record DNS (guida più sotto, da mandare
+   all'azienda), chiavi nel .env del server, controllo con
+   `uv run python -m app.config valida <slug> --dns`.
 
 ## Questionario
 
@@ -141,8 +147,14 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 
 - Dove va: `messaging.from_name`, `messaging.from_address`, `messaging.reply_to` (un
   sottodominio dedicato alle risposte, es. `{ref}@risposte.azienda.it`).
-- Fuori dal file: SPF, DKIM e DMARC sul dominio dell'azienda e il servizio d'invio
-  (Postmark o SES). In sviluppo non parte nessuna email reale: solo Mailpit.
+- Dove va (invio reale): `messaging.delivery` (servizio, account, data di partenza, indirizzi
+  ammessi nel primo periodo).
+- Fuori dal file: un account Brevo intestato all'azienda (uno per azienda, mai condiviso), i
+  record DNS della guida «Dominio e mittente» qui sotto, le chiavi nel .env del server
+  (`BREVO_<SLUG>_SMTP_LOGIN`, `..._SMTP_KEY`, `..._API_KEY`). Chiedere: chi gestisce il DNS
+  (fornitore del dominio, web agency, informatico), chi ha le credenziali del pannello, se il
+  dominio ha già SPF e DMARC (per esempio per Microsoft 365 o Google Workspace).
+- In sviluppo non parte nessuna email reale: solo Mailpit.
 
 ### 11. Ci sono clienti esteri? In quali lingue?
 
@@ -158,6 +170,64 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 - Da prevedere nell'accordo: referenti dei clienti e testo delle email; invio all'API di
   Claude delle risposte dei clienti (`replies.enabled`) e, se accesi, delle causali
   (`reconciliation.llm`); tempi di conservazione; hosting in UE.
+
+## Dominio e mittente: la guida da mandare all'azienda
+
+Testo da inviare a chi gestisce il dominio dell'azienda, insieme ai valori che il pannello di
+Brevo genera per l'account (pagina «Mittenti, domini e IP» → «Domini» → «Autentica»). I valori
+cambiano da account ad account: non vanno copiati da questa guida.
+
+> **Perché serve.** I solleciti partiranno dal vostro indirizzo (per esempio
+> amministrazione@vostrazienda.it), ma li consegnerà un servizio specializzato, Brevo. Perché
+> Gmail, Outlook, Libero e gli altri non li considerino falsi o spam, dovete dichiarare nel
+> vostro dominio che Brevo è autorizzato a scrivere a vostro nome. Si fa una volta sola, in
+> circa 20 minuti, e non tocca né il vostro sito né la vostra posta.
+>
+> **Chi lo fa.** Chi gestisce il vostro dominio: il fornitore (Aruba, Register.it, OVH, GoDaddy…),
+> la vostra web agency o il vostro informatico. Servono le credenziali del pannello del dominio.
+>
+> **Cosa fare.**
+> 1. Accedete al pannello del vostro fornitore e aprite la sezione del dominio chiamata «DNS»,
+>    «Gestione DNS» o «Gestione zona».
+> 2. Aggiungete le righe che vi mandiamo, una per una. Ogni riga ha tre cose: il **tipo** (TXT,
+>    CNAME o MX), il **nome** (a volte chiamato «host»: per esempio `_dmarc` o `risposte`; se è
+>    vuoto o c'è `@` vuol dire il dominio stesso) e il **valore** da copiare esattamente,
+>    senza spazi in più.
+> 3. **Non cancellate e non modificate le righe che ci sono già.** Unica eccezione: se esiste già
+>    una riga di tipo TXT che comincia con `v=DMARC1` o con `v=spf1`, non aggiungetene un'altra
+>    uguale: diteci cosa c'è scritto e vi diciamo noi come procedere.
+> 4. Salvate e avvisateci. Le modifiche impiegano da pochi minuti a 24 ore (raramente 48) per
+>    diventare visibili: il controllo lo facciamo noi e vi confermiamo.
+>
+> **Cosa sono le righe, in breve.**
+> - **Codice Brevo** (TXT sul dominio, comincia con `brevo-code:`): dimostra che il dominio è
+>   vostro.
+> - **DKIM** (due CNAME, `brevo1._domainkey` e `brevo2._domainkey`): una firma digitale su ogni
+>   messaggio; dimostra che viene davvero da voi e non è stato alterato.
+> - **DMARC** (TXT su `_dmarc`, comincia con `v=DMARC1`): dice a chi riceve cosa fare con le
+>   email false a vostro nome. Partiamo con `p=none`, «solo osservazione», che non blocca nulla;
+>   dopo qualche settimana di invii regolari vi proporremo di renderlo più severo.
+> - **Risposte** (MX sul nome `risposte`): fa arrivare a noi le risposte dei clienti ai
+>   solleciti, su un indirizzo dedicato come pratica-123@risposte.vostrazienda.it. La vostra
+>   posta normale non cambia.
+> - **SPF**: per Brevo non serve. Se ne avete già uno (per esempio per Microsoft 365) resta com'è.
+>
+> **Se qualcosa non torna.** Se il pannello non accetta un valore perché troppo lungo, o se un
+> nome viene completato da solo con il vostro dominio (diventando
+> `_dmarc.vostrazienda.it.vostrazienda.it`), scriveteci: sono i due errori più comuni e si
+> risolvono in un minuto.
+
+Note per noi:
+- Brevo può anche scrivere i record da solo se l'azienda collega il suo fornitore di dominio
+  (procedura guidata nel pannello): comoda, ma richiede che l'azienda dia l'accesso a Brevo.
+- Il controllo: `uv run python -m app.config valida <slug> --dns` (codice Brevo, DKIM, un solo
+  DMARC, un solo SPF, MX delle risposte verso Brevo). Poi «Verifica» nel pannello di Brevo.
+- Il valore esatto dell'MX delle risposte lo dà il pannello di Brevo quando si attiva la
+  ricezione (inbound parsing) sul sottodominio; il collegamento della ricezione al nostro
+  webhook richiede il server in HTTPS (passo 5 del piano dell'invio reale).
+- DMARC: passare a `p=quarantine` solo dopo aver letto qualche settimana di rapporti e
+  verificato che anche gli altri servizi che usano il dominio (posta, gestionale, sito) siano
+  allineati; altrimenti si bloccano le email dell'azienda stessa.
 
 ## Che cosa guardare dopo la prima importazione
 

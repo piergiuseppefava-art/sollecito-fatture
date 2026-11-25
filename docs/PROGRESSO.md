@@ -1405,3 +1405,31 @@ Scelta da far notare: un sollecito respinto resta un passo eseguito della pratic
 rifà da solo); la persona corregge l'indirizzo e lo rimanda. Test: 17 nuovi in
 `tests/test_delivery.py` (lettura e paginazione, T-14, secondo referente, 72 ore, spam,
 allarme, eventi di un'altra azienda ignorati, sincronizzazione); 559 passati.
+
+### Passo 3 — Guida DNS per l'azienda e controllo dei record (fatto, 2026-11-25)
+
+**Fatto.** In `docs/ONBOARDING.md` la sezione «Dominio e mittente: la guida da mandare
+all'azienda», scritta per chi non è tecnico (perché serve, chi lo fa, cosa fare, cosa sono le
+righe, i due errori più comuni), più le note per noi; aggiornati la procedura (passi 7 e 8) e la
+domanda 10 del questionario (account Brevo dell'azienda, chi gestisce il DNS). Record che Brevo
+chiede oggi (dal suo centro assistenza): codice Brevo (TXT `brevo-code:`), DKIM (due CNAME
+`brevo1`/`brevo2._domainkey` verso `dkim.brevo.com`, o il vecchio TXT `mail._domainkey`),
+DMARC (TXT su `_dmarc`, si parte con `p=none`); SPF non richiesto; MX del sottodominio delle
+risposte verso Brevo. I valori li genera il pannello di Brevo per ogni account: la guida non li
+riporta.
+
+`uv run python -m app.config valida SLUG --dns` (nuovo `app/config/dns_check.py`, con
+`dnspython`, dipendenza approvata): codice Brevo, DKIM, un solo DMARC con la sua politica, un
+solo SPF, MX delle risposte verso Brevo; esito «ok», «da guardare» o «manca» per riga, codice
+d'uscita 1 se manca qualcosa; per le aziende su Mailpit non controlla nulla. Provato il
+resolver su un dominio pubblico (brevo.com). Scheda della prova reale per l'utente in
+`docs/PROVA_INVIO_REALE.md` (dominio, account Brevo, record, caselle, cosa guardare).
+
+Test: 5 nuovi in `tests/test_dns_check.py` (DNS finto: tutto a posto, dominio vuoto, errori
+frequenti, DNS lento, `valida --dns`); 564 passati; test lento passato; preparazione della demo
+del 7 settembre con gli stessi numeri (e quelli di `docs/DEMO.md`); prova a vuoto con Claude
+non eseguita (2 chiamate, non necessaria: nessun cambiamento nel percorso delle risposte).
+
+**Resta aperto:** passo 4 (prova reale con il dominio di prova, la fa l'utente: vedi
+`docs/PROVA_INVIO_REALE.md`), passo 5 (webhook di consegna e ricezione delle risposte da
+Brevo, con il server in HTTPS: punto 5 della sicurezza).
