@@ -189,3 +189,54 @@ def test_giorni_diversi_in_formati_diversi_ammessi(session, cfg, tenant, tmp_pat
     path = tmp_path / "camt053_orobica_20260508.xml"
     path.write_bytes(fixture(path.name))
     assert import_bank(session, cfg, tenant, path).status == "importato"
+
+
+# --- distinte con più operazioni ---------------------------------------------------------
+
+
+def test_fixture_distinte_valida_contro_lo_schema():
+    schema = etree.XMLSchema(etree.parse(str(Path("schemas/camt053/camt.053.001.02.xsd"))))
+    parser = etree.XMLParser(no_network=True, resolve_entities=False, load_dtd=False)
+    assert schema.validate(etree.fromstring(fixture("camt053_distinte.xml"), parser))
+
+
+def test_distinta_divisa_se_gli_importi_sommano():
+    from app.importers.bank_formats.camt053 import read_camt053
+
+    (st,) = read_camt053(fixture("camt053_distinte.xml"))
+    split = [e for e in st.entries if e.batch_reference == "PA-DIST-0001"]
+    assert [(e.amount, e.bank_reference, e.payer_name) for e in split] == [
+        (Decimal("500.00"), "PA2605080001", "ROSSI IMPIANTI SRL"),
+        (Decimal("300.00"), "PA2605080002", "BIANCHI METALLI SPA"),
+        (Decimal("200.00"), "PA2605080003", "VERDI SRL"),
+    ]
+    assert split[0].description == "EFF. N. 000101 SCAD. 08/05/2026 RIF. FT 77/2026"
+    assert split[0].operation.startswith("ACCREDITO EFFETTO ")  # dell'operazione
+
+
+def test_distinta_resta_intera_se_non_somma_o_senza_importi():
+    from app.importers.bank_formats.camt053 import read_camt053
+
+    (st,) = read_camt053(fixture("camt053_distinte.xml"))
+    whole = [e for e in st.entries if e.batch_reference is None]
+    assert [(e.amount, e.bank_reference) for e in whole] == [
+        (Decimal("200.00"), "PA-DIST-0002"),
+        (Decimal("120.00"), "PA-DIST-0003"),
+    ]
+    assert "EFF. N. 000104" in whole[0].description and "EFF. N. 000105" in whole[0].description
+    assert len(st.entries) == 5
+
+
+def test_distinta_importata_con_il_collegamento(session, cfg, tenant, tmp_path):
+    path = tmp_path / "camt053_distinte.xml"
+    path.write_bytes(fixture(path.name))
+    result = import_bank(session, cfg, tenant, path)
+    assert result.counts["movimenti"] == 5
+    parts = session.scalars(
+        select(BankTransaction)
+        .where(BankTransaction.batch_reference == "PA-DIST-0001")
+        .order_by(BankTransaction.id)
+    ).all()
+    assert [t.amount for t in parts] == [Decimal("500.00"), Decimal("300.00"), Decimal("200.00")]
+    assert all("PA-DIST-0001" in t.source_ref for t in parts)
+    assert not session.scalar(select(Event).where(Event.event_type == "bank_statement_broken"))

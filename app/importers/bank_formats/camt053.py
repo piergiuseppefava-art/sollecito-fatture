@@ -12,7 +12,11 @@ Per ogni `Stmt` (un conto e un periodo):
   date contabile e valuta, riferimento della banca (`AcctSvcrRef`), causale (`RmtInf/Ustrd`,
   più righe unite; in mancanza il riferimento strutturato), ordinante o beneficiario con IBAN,
   tipo di operazione (`AddtlNtryInf`, codici `BkTxCd` e causale ABI proprietaria).
-Un movimento con più `TxDtls` (distinta cumulativa) resta un solo movimento, come nel CSV.
+Distinte: un movimento con più operazioni (`TxDtls`), ognuna con il suo importo
+(`AmtDtls/TxAmt`, in mancanza `InstdAmt`) e con la somma uguale al movimento, diventa un
+movimento per operazione, con la sua causale, il suo ordinante e il suo riferimento, e il
+riferimento della distinta in `batch_reference`. Se gli importi mancano o non sommano, resta
+un solo movimento con le causali unite.
 """
 
 from datetime import date
@@ -85,50 +89,101 @@ def _balance(stmt, codes: tuple[str, ...]) -> tuple[Decimal | None, date | None]
     return None, None
 
 
-def _operation(ntry) -> str | None:
-    parts = [_text(ntry, "AddtlNtryInf")]
-    domain = _child(ntry, "BkTxCd", "Domn")
+def _operation(ntry, tx=None) -> str | None:
+    """Tipo di operazione: descrizione dell'operazione (`AddtlTxInf`, per una parte di
+    distinta) o del movimento (`AddtlNtryInf`), più i codici della banca."""
+    parts = [(tx is not None and _text(tx, "AddtlTxInf")) or _text(ntry, "AddtlNtryInf")]
+    codes_from = tx if tx is not None and _child(tx, "BkTxCd") is not None else ntry
+    domain = _child(codes_from, "BkTxCd", "Domn")
     if domain is not None:
         codes = [_text(domain, "Cd"), _text(domain, "Fmly", "Cd"),
                  _text(domain, "Fmly", "SubFmlyCd")]  # fmt: skip
         parts.append("/".join(c for c in codes if c))
-    proprietary = _text(ntry, "BkTxCd", "Prtry", "Cd")
+    proprietary = _text(codes_from, "BkTxCd", "Prtry", "Cd")
     if proprietary:
         parts.append(f"ABI {proprietary}")
     joined = " ".join(p for p in parts if p)
     return joined or None
 
 
-def _entry(ntry) -> ParsedEntry:
+def _party(tx, credit: bool) -> tuple[str | None, str | None]:
+    party, account = ("Dbtr", "DbtrAcct") if credit else ("Cdtr", "CdtrAcct")
+    iban = _text(tx, "RltdPties", account, "Id", "IBAN")
+    name = _text(tx, "RltdPties", party, "Nm")
+    return name, iban.replace(" ", "").upper() if iban else None
+
+
+def _remittance(tx) -> list[str]:
+    rmt = _child(tx, "RmtInf")
+    lines = [t for t in (_text(u) for u in _children(rmt, "Ustrd")) if t]
+    if not lines:
+        ref = _text(rmt, "Strd", "CdtrRefInf", "Ref")
+        if ref:
+            lines.append(ref)
+    return lines
+
+
+def _tx_reference(tx) -> str | None:
+    return _text(tx, "Refs", "AcctSvcrRef") or _text(tx, "Refs", "EndToEndId")
+
+
+def _tx_amount(tx) -> tuple[Decimal, str] | None:
+    """Importo dell'operazione (senza segno) e valuta, se la banca lo indica."""
+    for kind in ("TxAmt", "InstdAmt"):
+        amt = _child(tx, "AmtDtls", kind, "Amt")
+        if amt is not None:
+            try:
+                return Decimal((amt.text or "").strip()), amt.get("Ccy") or "EUR"
+            except InvalidOperation:
+                return None
+    return None
+
+
+def _entries(ntry) -> list[ParsedEntry]:
+    """Il movimento, oppure le operazioni di una distinta se i loro importi sommano."""
     amount = _amount(_child(ntry, "Amt"), _child(ntry, "CdtDbtInd"))
     booking = _date(ntry, "BookgDt")
     if booking is None:
         raise CamtError("movimento senza data contabile")
+    value_date = _date(ntry, "ValDt")
+    currency = _child(ntry, "Amt").get("Ccy") or "EUR"
+    entry_ref = _text(ntry, "AcctSvcrRef") or _text(ntry, "NtryRef")
     details = [tx for d in _children(ntry, "NtryDtls") for tx in _children(d, "TxDtls")]
+    credit = amount > 0
+
+    parts = [_tx_amount(tx) for tx in details]
+    if (
+        len(details) >= 2
+        and all(p is not None for p in parts)
+        and all(ccy == currency for _, ccy in parts)
+        and sum((a for a, _ in parts), Decimal("0")) == abs(amount)
+    ):
+        out = []
+        for i, (tx, (part, _)) in enumerate(zip(details, parts, strict=True), start=1):
+            name, iban = _party(tx, credit)
+            out.append(ParsedEntry(
+                booking_date=booking, value_date=value_date,
+                amount=part if credit else -part, currency=currency,
+                operation=_operation(ntry, tx),
+                description=" ".join(_remittance(tx)) or None,
+                payer_name=name, payer_iban=iban,
+                bank_reference=_tx_reference(tx) or f"{entry_ref or 'distinta'}/{i}",
+                batch_reference=entry_ref or "distinta",
+            ))  # fmt: skip
+        return out
+
     lines: list[str] = []
     name = iban = reference = None
-    party, account = ("Dbtr", "DbtrAcct") if amount > 0 else ("Cdtr", "CdtrAcct")
     for tx in details:
-        rmt = _child(tx, "RmtInf")
-        lines += [t for t in (_text(u) for u in _children(rmt, "Ustrd")) if t]
-        if not lines:
-            ref = _text(rmt, "Strd", "CdtrRefInf", "Ref")
-            if ref:
-                lines.append(ref)
-        name = name or _text(tx, "RltdPties", party, "Nm")
-        iban = iban or _text(tx, "RltdPties", account, "Id", "IBAN")
-        reference = reference or _text(tx, "Refs", "AcctSvcrRef") or _text(tx, "Refs", "EndToEndId")
-    return ParsedEntry(
-        booking_date=booking,
-        value_date=_date(ntry, "ValDt"),
-        amount=amount,
-        currency=_child(ntry, "Amt").get("Ccy") or "EUR",
-        operation=_operation(ntry),
-        description=" ".join(lines) or None,
-        payer_name=name,
-        payer_iban=iban.replace(" ", "").upper() if iban else None,
-        bank_reference=_text(ntry, "AcctSvcrRef") or reference,
-    )
+        lines += _remittance(tx)
+        tx_name, tx_iban = _party(tx, credit)
+        name, iban = name or tx_name, iban or tx_iban
+        reference = reference or _tx_reference(tx)
+    return [ParsedEntry(
+        booking_date=booking, value_date=value_date, amount=amount, currency=currency,
+        operation=_operation(ntry), description=" ".join(lines) or None,
+        payer_name=name, payer_iban=iban, bank_reference=entry_ref or reference,
+    )]  # fmt: skip
 
 
 def read_camt053(data: bytes) -> list[ParsedStatement]:
@@ -151,7 +206,7 @@ def read_camt053(data: bytes) -> list[ParsedStatement]:
             if _text(ntry, "Sts") not in (None, "BOOK"):
                 skipped += 1
                 continue
-            booked.append(_entry(ntry))
+            booked += _entries(ntry)
         statements.append(
             ParsedStatement(
                 iban=iban.replace(" ", "").upper(),

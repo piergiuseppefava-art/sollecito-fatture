@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>MSG-20260509-005</MsgId>
+      <CreDtTm>2026-05-09T06:00:00</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>PA-20260508</Id>
+      <CreDtTm>2026-05-09T06:00:00</CreDtTm>
+      <FrToDt><FrDtTm>2026-05-08T00:00:00</FrDtTm><ToDtTm>2026-05-08T23:59:59</ToDtTm></FrToDt>
+      <Acct><Id><IBAN>IT98A0889953210000455006550</IBAN></Id><Ccy>EUR</Ccy></Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">5000.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2026-05-07</Dt></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">6320.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><Dt>2026-05-08</Dt></Dt>
+      </Bal>
+      <Ntry>
+        <Amt Ccy="EUR">1000.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-05-08</Dt></BookgDt>
+        <ValDt><Dt>2026-05-08</Dt></ValDt>
+        <AcctSvcrRef>PA-DIST-0001</AcctSvcrRef>
+        <BkTxCd>
+          <Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn>
+        </BkTxCd>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><AcctSvcrRef>PA2605080001</AcctSvcrRef></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">500.00</Amt></TxAmt></AmtDtls>
+            <RltdPties><Dbtr><Nm>ROSSI IMPIANTI SRL</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>EFF. N. 000101 SCAD. 08/05/2026 RIF. FT 77/2026</Ustrd></RmtInf>
+            <AddtlTxInf>ACCREDITO EFFETTO</AddtlTxInf>
+          </TxDtls>
+          <TxDtls>
+            <Refs><AcctSvcrRef>PA2605080002</AcctSvcrRef></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">300.00</Amt></TxAmt></AmtDtls>
+            <RltdPties><Dbtr><Nm>BIANCHI METALLI SPA</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>EFF. N. 000102 SCAD. 08/05/2026 RIF. FT 78/2026</Ustrd></RmtInf>
+            <AddtlTxInf>ACCREDITO EFFETTO</AddtlTxInf>
+          </TxDtls>
+          <TxDtls>
+            <Refs><AcctSvcrRef>PA2605080003</AcctSvcrRef></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">200.00</Amt></TxAmt></AmtDtls>
+            <RltdPties><Dbtr><Nm>VERDI SRL</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>EFF. N. 000103 SCAD. 08/05/2026 RIF. FT 79/2026</Ustrd></RmtInf>
+            <AddtlTxInf>ACCREDITO EFFETTO</AddtlTxInf>
+          </TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>ACCREDITO EFFETTI SBF</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">200.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-05-08</Dt></BookgDt>
+        <ValDt><Dt>2026-05-08</Dt></ValDt>
+        <AcctSvcrRef>PA-DIST-0002</AcctSvcrRef>
+        <BkTxCd>
+          <Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn>
+        </BkTxCd>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><AcctSvcrRef>PA2605080004</AcctSvcrRef></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">100.00</Amt></TxAmt></AmtDtls>
+            <RltdPties><Dbtr><Nm>NERI SPA</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>EFF. N. 000104</Ustrd></RmtInf>
+            <AddtlTxInf>ACCREDITO EFFETTO</AddtlTxInf>
+          </TxDtls>
+          <TxDtls>
+            <Refs><AcctSvcrRef>PA2605080005</AcctSvcrRef></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">50.00</Amt></TxAmt></AmtDtls>
+            <RltdPties><Dbtr><Nm>GIALLI SRL</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>EFF. N. 000105</Ustrd></RmtInf>
+            <AddtlTxInf>ACCREDITO EFFETTO</AddtlTxInf>
+          </TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>ACCREDITO EFFETTI SBF</AddtlNtryInf>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">120.00</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-05-08</Dt></BookgDt>
+        <ValDt><Dt>2026-05-08</Dt></ValDt>
+        <AcctSvcrRef>PA-DIST-0003</AcctSvcrRef>
+        <BkTxCd>
+          <Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>OTHR</SubFmlyCd></Fmly></Domn>
+        </BkTxCd>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><AcctSvcrRef>PA2605080006</AcctSvcrRef></Refs>
+            <RltdPties><Dbtr><Nm>BLU SRL</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>EFF. N. 000106</Ustrd></RmtInf>
+            <AddtlTxInf>ACCREDITO EFFETTO</AddtlTxInf>
+          </TxDtls>
+          <TxDtls>
+            <Refs><AcctSvcrRef>PA2605080007</AcctSvcrRef></Refs>
+            <RltdPties><Dbtr><Nm>ROSA SRL</Nm></Dbtr></RltdPties>
+            <RmtInf><Ustrd>EFF. N. 000107</Ustrd></RmtInf>
+            <AddtlTxInf>ACCREDITO EFFETTO</AddtlTxInf>
+          </TxDtls>
+        </NtryDtls>
+        <AddtlNtryInf>ACCREDITO EFFETTI SBF</AddtlNtryInf>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

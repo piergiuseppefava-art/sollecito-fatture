@@ -126,10 +126,21 @@ def check_camt053(path: Path, account: str, txs: dict[tuple[str, str], Decimal])
         for ntry in stmt.iterfind("c:Ntry", ns):
             amount = signed(ntry)
             moved += amount
-            key = (account, ntry.findtext("c:AcctSvcrRef", namespaces=ns))
-            if key in txs:
-                errors.append(f"{path.name}: riferimento duplicato {key[1]}")
-            txs[key] = amount
+            parts = [
+                (t.findtext("c:Refs/c:AcctSvcrRef", namespaces=ns),
+                 t.findtext("c:AmtDtls/c:TxAmt/c:Amt", namespaces=ns))
+                for t in ntry.iterfind("c:NtryDtls/c:TxDtls", ns)
+            ]  # fmt: skip
+            split = len(parts) >= 2 and all(a for _, a in parts)
+            if split and sum(_d(a) for _, a in parts) != abs(amount):
+                errors.append(f"{path.name}: distinta che non somma")
+            sign = 1 if amount > 0 else -1
+            for ref, part in (parts if split else [(ntry.findtext("c:AcctSvcrRef", namespaces=ns),
+                                                    None)]):  # fmt: skip
+                key = (account, ref)
+                if key in txs:
+                    errors.append(f"{path.name}: riferimento duplicato {key[1]}")
+                txs[key] = sign * _d(part) if part else amount
             iban = ntry.findtext(".//c:RltdPties//c:IBAN", namespaces=ns)
             if iban and not is_valid_iban(iban):
                 errors.append(f"{path.name} {key[1]}: IBAN controparte non valido")

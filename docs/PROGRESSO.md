@@ -1252,9 +1252,7 @@ lento e demo invariati.
 **Cosa resta aperto.**
 - Schema della versione .001.08 non disponibile allo stesso indirizzo: la sua fixture si
   legge ma non è validata.
-- Un movimento con più `TxDtls` (distinta cumulativa) resta un solo movimento con le causali
-  unite: da verificare sui file reali (le RiBa accreditate in distinta potrebbero arrivare
-  così).
+- ~~Distinte con più `TxDtls` come un solo movimento~~ — divise il 2026-11-25 (sotto).
 
 ### Passo 2 — Quadratura e continuità dei saldi, con sblocco manuale (fatto, 2026-11-24)
 
@@ -1300,3 +1298,20 @@ manuale CBI-RND-001), senza le posizioni dei campi. Scriverlo a memoria signific
 inventare le posizioni e far confermare l'errore alle nostre fixture. **Serve il manuale
 CBI-RND-001 (lo fornisce la banca) o un file RH reale.** La struttura è pronta: `ParsedStatement`
 comune, controlli dei saldi, rifiuto dei formati misti, tipo di file `bank_statement_cbi`.
+
+### Distinte camt.053 divise nelle loro operazioni (fatto, 2026-11-25)
+
+**Fatto.** Un movimento con due o più operazioni (`TxDtls`), ognuna con il suo importo
+(`AmtDtls/TxAmt`, in mancanza `InstdAmt`) e con la somma uguale al movimento, si importa come un
+movimento per operazione: sua causale, suo ordinante, suo riferimento (`Refs/AcctSvcrRef` o
+`EndToEndId`, altrimenti `<distinta>/<n>`), tipo di operazione dell'operazione (`AddtlTxInf`).
+Il collegamento con il movimento originale è nella nuova colonna
+`bank_transactions.batch_reference` (migrazione `3b38cdbe5308`) e nel `source_ref`. Importi
+mancanti, in un'altra valuta o che non sommano: resta un solo movimento con le causali unite,
+come prima. La quadratura dei saldi non cambia (la somma delle parti è il movimento). Il
+generatore camt.053 ora manda gli accrediti Ri.Ba. dello stesso giorno in distinta (61 nel
+2025-26 di seed 42); `validate` le riconosce in modo indipendente. **Misura della
+riconciliazione sul seed 42 in camt.053 con le distinte: rapporto identico al CSV riga per
+riga** (98,5%, zero sbagliati). Fixture `camt053_distinte.xml` (valida contro lo schema): una
+distinta che somma, una che non somma, una senza importi. Test: 4 nuovi in
+`tests/test_camt053.py`; 519 passati; test lento e demo invariati.

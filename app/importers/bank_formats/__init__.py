@@ -22,6 +22,8 @@ class ParsedEntry:
     payer_name: str | None  # ordinante (accrediti) o beneficiario (addebiti)
     payer_iban: str | None
     bank_reference: str | None
+    # Parte di una distinta divisa nelle sue operazioni: riferimento del movimento originale.
+    batch_reference: str | None = None
 
 
 @dataclass(frozen=True)

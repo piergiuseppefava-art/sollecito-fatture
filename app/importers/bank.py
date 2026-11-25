@@ -135,6 +135,7 @@ def store_movement(
     payer_name: str | None,
     payer_iban: str | None,
     bank_reference: str | None,
+    batch_reference: str | None = None,
 ) -> bool:
     """Salva un movimento (idempotente); True se è nuovo. Stessa chiave per tutti i formati."""
     fields = {
@@ -166,6 +167,7 @@ def store_movement(
             payer_name=payer_name,
             payer_iban=payer_iban,
             bank_reference=bank_reference,
+            batch_reference=batch_reference,
             dedup_key=dedup_key,
             source_file_id=source.id,
             source_ref=ref,
@@ -303,14 +305,16 @@ def handle_camt053(
                            [e.booking_date for e in st.entries])  # fmt: skip
     for account, st in accounts:
         for i, e in enumerate(st.entries, start=1):
-            ref = f"{account.key} movimento {i}"
+            ref = f"{account.key} movimento {i}" + (
+                f" (operazione della distinta {e.batch_reference})" if e.batch_reference else ""
+            )
             new = store_movement(
                 session, tenant, source, account, ref, occurrences,
                 booking=e.booking_date, value_date=e.value_date, amount=e.amount,
                 currency=e.currency, operation=e.operation, description=e.description,
                 payer_name=e.payer_name,
                 payer_iban=checked_iban(e.payer_iban, ref, issues),
-                bank_reference=e.bank_reference,
+                bank_reference=e.bank_reference, batch_reference=e.batch_reference,
             )  # fmt: skip
             counts["movimenti" if new else "movimenti già presenti"] += 1
         counts["non contabilizzati"] += st.skipped

@@ -43,6 +43,8 @@ class BankTransaction(SourceTracked, TenantScoped, Base):
     payer_name: Mapped[str | None] = mapped_column(String(200))  # ordinante
     payer_iban: Mapped[str | None] = mapped_column(String(34), index=True)
     bank_reference: Mapped[str | None] = mapped_column(String(100))
+    # Operazione di una distinta divisa (camt.053): riferimento del movimento originale.
+    batch_reference: Mapped[str | None] = mapped_column(String(100))
     dedup_key: Mapped[str] = mapped_column(String(64))
 
 

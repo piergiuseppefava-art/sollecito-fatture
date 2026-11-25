@@ -4,8 +4,10 @@ Un `Stmt` per conto e per giorno di calendario, anche senza movimenti (come gli 
 fine giornata delle banche): saldo iniziale (`OPBD`, datato il giorno prima) e finale (`CLBD`)
 che quadrano con i movimenti e continuano il giorno precedente. Stessi campi del CSV: tipo di
 operazione in `AddtlNtryInf`, causale in `RmtInf/Ustrd`, controparte e IBAN in `RltdPties`,
-riferimento della banca in `AcctSvcrRef`; in più i codici `BkTxCd` per categoria. Valido
-contro lo schema ufficiale (`schemas/camt053/`).
+riferimento della banca in `AcctSvcrRef`; in più i codici `BkTxCd` per categoria. Gli
+accrediti Ri.Ba. dello stesso giorno (due o più) arrivano in una distinta, come dalle banche:
+un movimento con un'operazione (`TxDtls`, con il suo importo) per effetto. Valido contro lo
+schema ufficiale (`schemas/camt053/`).
 """
 
 from datetime import date, timedelta
@@ -73,6 +75,39 @@ def _entry(stmt, tx: BankTx) -> None:
     _el(ntry, "AddtlNtryInf", tx.description)
 
 
+def _batch(stmt, txs: list[BankTx], ref: str) -> None:
+    """Distinta di accrediti Ri.Ba.: un movimento, un'operazione con il suo importo per effetto."""
+    ntry = _el(stmt, "Ntry")
+    total = sum((tx.amount for tx in txs), Decimal("0"))
+    _el(ntry, "Amt", f"{total:.2f}", Ccy="EUR")
+    _el(ntry, "CdtDbtInd", "CRDT")
+    _el(ntry, "Sts", "BOOK")
+    _el(_el(ntry, "BookgDt"), "Dt", txs[0].booking_date.isoformat())
+    _el(_el(ntry, "ValDt"), "Dt", txs[0].value_date.isoformat())
+    _el(ntry, "AcctSvcrRef", ref)
+    domain, family, sub = CODES["riba"]
+    dom = _el(_el(ntry, "BkTxCd"), "Domn")
+    _el(dom, "Cd", domain)
+    fam = _el(dom, "Fmly")
+    _el(fam, "Cd", family)
+    _el(fam, "SubFmlyCd", sub)
+    details = _el(ntry, "NtryDtls")
+    for tx in txs:
+        tx_el = _el(details, "TxDtls")
+        _el(_el(tx_el, "Refs"), "AcctSvcrRef", tx.ref)
+        _el(_el(_el(tx_el, "AmtDtls"), "TxAmt"), "Amt", f"{tx.amount:.2f}", Ccy="EUR")
+        if tx.counterparty or tx.counterparty_iban:
+            parties = _el(tx_el, "RltdPties")
+            if tx.counterparty:
+                _el(_el(parties, "Dbtr"), "Nm", tx.counterparty)
+            if tx.counterparty_iban:
+                _el(_el(_el(parties, "DbtrAcct"), "Id"), "IBAN", tx.counterparty_iban)
+        if tx.remittance:
+            _el(_el(tx_el, "RmtInf"), "Ustrd", tx.remittance)
+        _el(tx_el, "AddtlTxInf", tx.description)
+    _el(ntry, "AddtlNtryInf", f"ACCREDITO EFFETTI SBF - DISTINTA DI {len(txs)} EFFETTI")
+
+
 def write_camt053(path: Path, iban: str, txs: list[BankTx], start: date, end: date,
                   opening: Decimal = OPENING) -> None:  # fmt: skip
     """Estratti giornalieri del conto `iban` dal giorno `start` al giorno `end` compresi."""
@@ -99,8 +134,13 @@ def write_camt053(path: Path, iban: str, txs: list[BankTx], start: date, end: da
         _el(acct, "Ccy", "EUR")
         _balance(stmt, "OPBD", balance, day - timedelta(days=1))
         _balance(stmt, "CLBD", closing, day)
+        riba = [tx for tx in moved if tx.category == "riba" and tx.amount > 0]
+        batched = len(riba) >= 2
         for tx in moved:
-            _entry(stmt, tx)
+            if batched and tx is riba[0]:  # la distinta al posto del primo effetto
+                _batch(stmt, riba, f"D{day:%y%m%d}{iban[-8:]}")
+            elif not (batched and tx in riba):
+                _entry(stmt, tx)
         balance, day = closing, day + timedelta(days=1)
     path.write_bytes(etree.tostring(root, xml_declaration=True, encoding="UTF-8",
                                     pretty_print=True))  # fmt: skip
