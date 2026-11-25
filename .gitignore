@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Azienda della prova reale dell'invio: contiene caselle personali (scripts/prova_invio.py)
+config/tenants/prova.yaml
+
 # Python
 __pycache__/
 *.py[cod]

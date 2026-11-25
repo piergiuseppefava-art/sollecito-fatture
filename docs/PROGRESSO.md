@@ -1447,3 +1447,14 @@ da Cloudflare) la riga DKIM è «manca» e dice di mettere «Solo DNS». Control
 `prove` eredita finché non ha il suo `_dmarc.prove` (nella scheda: `p=none` per la prova).
 Test: 1 nuovo (proxy su A e AAAA, un solo CNAME dietro il proxy, indirizzi non Cloudflare);
 565 passati.
+
+**Azienda di prova per l'invio reale (2026-11-25).** `scripts/prova_invio.py`: `prepara` scrive
+`config/tenants/prova.yaml` (dal file di Lorvani: «Officine Prova S.r.l.», mittente
+`amministrazione@prove.synapseplus.it.com`, Brevo con account `BREVO_PROVA`, protezioni del
+primo periodo con le caselle dell'utente nella lista ammessa, testi con le frasi fisse,
+classificazione spenta) e crea nel database principale 4 clienti finti con referenti le
+caselle; `mostra` stampa destinatari e testi. Il file è in `.gitignore` (caselle personali).
+`valida prova --dns`: codice Brevo, DKIM, DMARC `p=none` ok; MX delle risposte assente
+(facoltativo in questa prova). Messaggi del 25/11 in attesa di approvazione: azioni 5871–5874
+(tre primi solleciti, uno in inglese, uno con due fatture; un preavviso). Test: 565 passati con
+il file di prova presente.

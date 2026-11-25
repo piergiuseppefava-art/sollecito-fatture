@@ -61,6 +61,23 @@ ammessa con le tue caselle e un comando che manda 3–4 solleciti di esempio (co
 italiano e inglese) e poi legge gli esiti. Le chiavi le metti tu nel .env, il comando lo
 lanci tu: vedrai prima l'elenco esatto dei destinatari.
 
+## 1b. Comandi della prova
+
+```sh
+# azienda finta «prova» (config/tenants/prova.yaml, fuori dal repository) e 4 messaggi di oggi
+uv run python -m scripts.prova_invio prepara --caselle CASELLA1 CASELLA2
+uv run python -m app.config valida prova --dns     # record DNS
+uv run python -m scripts.prova_invio mostra         # destinatari e testi, prima di approvare
+uv run python -m app.dunning.cli approva --tenant prova AZIONE   # uno per messaggio
+# chiavi nel .env: BREVO_PROVA_SMTP_LOGIN, BREVO_PROVA_SMTP_KEY, BREVO_PROVA_API_KEY
+SOLLECITO_AMBIENTE=produzione MAIL_TRANSPORT=brevo \
+  uv run python -m app.messaging.cli invia --tenant prova
+uv run python -m app.messaging.cli esiti --tenant prova   # dopo qualche minuto
+```
+
+Le due variabili dell'invio reale vanno sulla riga di comando, non nel .env: così ogni invio
+reale è una scelta esplicita. Lorvani resta su Mailpit comunque (`provider` del suo file).
+
 ## 2. Cosa guardare (insieme)
 
 Per ogni casella, dal computer e **dal telefono**:
