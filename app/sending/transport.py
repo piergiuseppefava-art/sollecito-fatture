@@ -129,6 +129,9 @@ class BrevoSender:
             raise RecipientRefused(problem)
         if not to:
             raise RecipientRefused("nessun destinatario")
+        ref = email.get("X-Sollecito-Messaggio")
+        if ref and "X-Mailin-Tag" not in email:  # collega gli esiti di consegna al messaggio
+            email["X-Mailin-Tag"] = f"sollecito-{ref}"
         data = email.as_bytes(policy=SMTP_POLICY)
         try:
             with self.smtp_factory(BREVO_HOST, BREVO_PORT, timeout=self.timeout) as smtp:

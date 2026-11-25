@@ -33,6 +33,7 @@ from app.reconciliation.engine import RunResult, reconcile
 from app.reconciliation.llm import proposer_from_config
 from app.replies.actions import ReplyResult, classify_all
 from app.replies.inbound import sync_mailpit
+from app.sending.delivery import sync_delivery
 from app.sending.dispatcher import DispatchResult, Outbox
 from app.sending.transport import Sender
 
@@ -76,6 +77,11 @@ def send_messages(session: Session, cfg: TenantConfig, tenant: Tenant, day: date
                   sender: Sender, confirmed_by: str | None = None) -> DispatchResult:  # fmt: skip
     """`confirmed_by`: chi conferma un volume oltre il limite di sicurezza."""
     return Outbox(session, cfg, tenant, sender).dispatch(day, confirmed_by=confirmed_by)
+
+
+def delivery_outcomes(session: Session, cfg: TenantConfig, tenant: Tenant, day: date):
+    """Esiti di consegna dal servizio reale (None se l'azienda, qui, invia a Mailpit)."""
+    return sync_delivery(session, cfg, tenant, day)
 
 
 def receive_replies(session: Session, day: date, sender: Sender) -> tuple[dict, list[ReplyResult]]:

@@ -1367,3 +1367,41 @@ Cambiamento di un test esistente: `test_mai_email_reali_in_sviluppo` ora si aspe
 «mailpit o brevo» (prima «solo mailpit»); il resto del test è uguale. Test: 23 nuovi in
 `tests/test_real_sending.py`, tra cui l'account Brevo di un'azienda sospeso (e i suoi invii
 fermati con l'interruttore) mentre la seconda azienda invia con il suo; 542 passati.
+
+### Passo 2 — Esiti di consegna: consegnato, rimbalzi, reclami (fatto, 2026-11-25)
+
+**Fatto.** `app/sending/delivery.py` legge gli eventi dall'API di Brevo
+(`GET /v3/smtp/statistics/events`, a pagine, con la chiave API dell'account dell'azienda
+`<account>_API_KEY` nel .env) dall'ultima lettura con 2 giorni di margine, al massimo 90 giorni;
+li registra una volta sola (`delivery_event`, idempotente) e ne applica gli effetti. Si legge
+con `messaging.cli esiti` e dal pulsante «Ricevi e classifica» della pagina Giornata; per le
+aziende che, su questa macchina, inviano a Mailpit non fa nulla. Il webhook al posto della
+lettura arriverà con il server in HTTPS (passo 5 del piano): gli effetti sono gli stessi.
+
+Collegamento evento → messaggio: tag `sollecito-<id>` (il trasporto Brevo aggiunge
+`X-Mailin-Tag`), altrimenti Message-ID o risposta del server SMTP salvata all'invio; l'indirizzo
+dell'evento deve essere tra i destinatari e il messaggio dell'azienda dell'account. Nel dubbio
+nessun effetto (contato come «non collegato»). **Da verificare con la prova reale (passo 4):**
+la documentazione non dice se Brevo conserva il nostro Message-ID via SMTP, né se il tag
+arriva nell'API degli eventi; per questo ci sono i tre modi.
+
+Effetti:
+- consegnato → messaggio «consegnato»;
+- rimbalzo temporaneo → niente; dopo 72 ore senza consegna diventa definitivo;
+- rimbalzo definitivo (hardBounces, invalid) → referente con quell'indirizzo disattivato;
+  messaggio «respinto» se nessun destinatario diretto l'ha ricevuto; senza altri indirizzi il
+  cliente resta senza email (evento `contact_missing`, scenario T-14) e il passo successivo
+  esce con `manca_email`, quindi passa da una persona;
+- bloccato o errore del servizio → messaggio «respinto», il referente resta;
+- segnalato come spam o disiscrizione → blocco del cliente con il nuovo motivo
+  `spam_complaint` («segnalato come spam»), fino a revoca (migrazione `c7d2e19a4b60`);
+- aperture e clic ignorati;
+- allarme se in un giorno d'invio i respinti superano il 5% degli inviati (`bounce_rate_alarm`,
+  ricontrollati gli ultimi 7 giorni).
+La pagina Giornata, al passo «Invio», mostra allarmi, clienti bloccati per spam e solleciti
+respinti negli ultimi 30 giorni, e dice se i messaggi vanno a Mailpit o a Brevo.
+
+Scelta da far notare: un sollecito respinto resta un passo eseguito della pratica (non si
+rifà da solo); la persona corregge l'indirizzo e lo rimanda. Test: 17 nuovi in
+`tests/test_delivery.py` (lettura e paginazione, T-14, secondo referente, 72 ore, spam,
+allarme, eventi di un'altra azienda ignorati, sincronizzazione); 559 passati.

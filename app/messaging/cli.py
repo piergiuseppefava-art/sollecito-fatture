@@ -10,6 +10,7 @@ uv run python -m app.messaging.cli esporta-pec --tenant lorvani AZIONE --file le
 uv run python -m app.messaging.cli segna-inviata --tenant lorvani AZIONE
 uv run python -m app.messaging.cli verifica-invio --tenant lorvani MESSAGGIO --partito|--non-partito
 uv run python -m app.messaging.cli sospendi-invii|riprendi-invii --tenant lorvani [--motivo ...]
+uv run python -m app.messaging.cli esiti --tenant lorvani [--oggi AAAA-MM-GG]
 
 `genera` compone in bozza i messaggi delle azioni in attesa di approvazione o approvate che
 non ne hanno ancora uno (le attività hanno una scheda, non un messaggio). `mostra` stampa il
@@ -17,7 +18,9 @@ messaggio di un'azione, o la scheda di un'attività. `invia` ricontrolla e invia
 messaggi approvati. `ricevi` legge da Mailpit le risposte non ancora registrate (in
 alternativa al webhook) e, se `replies.enabled`, le classifica (Fase 9).
 `simula-risposta` manda a Mailpit una risposta "del cliente" a un
-messaggio inviato. Con SOLLECITO_DB=demo lavorano sul database della demo.
+messaggio inviato. `esiti` legge dal servizio reale (Brevo) consegne, rimbalzi e reclami e
+ne applica gli effetti (`app/sending/delivery.py`). Con SOLLECITO_DB=demo lavorano sul database
+della demo.
 """
 
 import argparse
@@ -97,7 +100,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Messaggi: testi, invio, ricezione")
     sub = parser.add_subparsers(dest="command", required=True)
     names = ("genera", "mostra", "invia", "ricevi", "simula-risposta", "esporta-pec",
-             "segna-inviata", "verifica-invio", "sospendi-invii", "riprendi-invii")  # fmt: skip
+             "segna-inviata", "verifica-invio", "sospendi-invii", "riprendi-invii",
+             "esiti")  # fmt: skip
     for name in names:
         p = sub.add_parser(name)
         p.add_argument("--tenant", required=True)
@@ -106,7 +110,7 @@ def main(argv: list[str] | None = None) -> None:
             p.add_argument("azione", type=int)
         if name == "mostra":
             p.add_argument("--html", action="store_true")
-        if name in ("invia", "ricevi"):
+        if name in ("invia", "ricevi", "esiti"):
             p.add_argument("--oggi", type=date.fromisoformat, default=None)
         if name == "invia":
             p.add_argument(
@@ -181,6 +185,16 @@ def main(argv: list[str] | None = None) -> None:
             session.commit()
             print_dispatch(result)
             return
+        if cmd == "esiti":
+            from app.sending.delivery import sync_delivery
+
+            result = sync_delivery(session, cfg, tenant, args.oggi or date.today())
+            session.commit()
+            if result is None:
+                print("Nessun esito da leggere: questa azienda, qui, invia a Mailpit")
+                return
+            print_delivery(result)
+            return
         if cmd == "ricevi":
             sender = sender_from_env()
             print_received(receive_from_mailpit(session, sender))
@@ -194,7 +208,8 @@ def main(argv: list[str] | None = None) -> None:
             return
         if cmd == "simula-risposta":
             msg = session.get(Message, args.messaggio)
-            if msg is None or msg.tenant_id != tenant.id or msg.status != MessageStatus.SENT:
+            delivered = (MessageStatus.SENT, MessageStatus.DELIVERED)
+            if msg is None or msg.tenant_id != tenant.id or msg.status not in delivered:
                 sys.exit(f"Messaggio {args.messaggio} non trovato o non inviato")
             mailpit_sender().send(simulated_reply(cfg, msg, args.testo, args.da,
                                                   args.senza_riferimenti))  # fmt: skip
@@ -232,6 +247,23 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"Errore: {exc}")
     finally:
         session.close()
+
+
+def print_delivery(r) -> None:
+    print("Esiti letti: " + (", ".join(f"{k} {n}" for k, n in sorted(r.counts.items()))
+                             or "nessuno nuovo")
+          + (f"; non collegati {r.unmatched}" if r.unmatched else ""))  # fmt: skip
+    if r.bounced:
+        print(f"Respinti: messaggi {', '.join(map(str, r.bounced))}")
+    if r.deactivated:
+        print(f"Referenti disattivati (indirizzo inesistente): {', '.join(r.deactivated)}")
+    if r.contact_missing:
+        print(f"Clienti rimasti senza email: {', '.join(map(str, r.contact_missing))}")
+    if r.complaints:
+        print(f"Bloccati per segnalazione come spam: clienti "
+              f"{', '.join(map(str, r.complaints))}")  # fmt: skip
+    for a in r.alarms:
+        print(f"ALLARME: {a}")
 
 
 def print_dispatch(r) -> None:

@@ -55,6 +55,7 @@ class HoldReason(StrEnum):
     OTHER = "other"
     PAYMENT_CLAIMED = "payment_claimed"  # il cliente dice di aver pagato (Fase 9)
     UNDER_REVIEW = "under_review"  # risposta da valutare: dilazione, promessa senza data
+    SPAM_COMPLAINT = "spam_complaint"  # il cliente ha segnalato un sollecito come spam
 
 
 class PromiseSource(StrEnum):

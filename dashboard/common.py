@@ -33,6 +33,7 @@ HOLD_LABELS = {
     "other": "altro",
     "payment_claimed": "dichiara di aver pagato",
     "under_review": "risposta in valutazione",
+    "spam_complaint": "segnalato come spam",
 }
 CATEGORY_LABELS = {
     "gia_pagato": "già pagato",

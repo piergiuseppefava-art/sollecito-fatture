@@ -16,6 +16,7 @@ from app.reconciliation.bank_data import (
     riba_awaiting_outcome,
 )
 from app.replies.inbound import mailpit_api
+from app.sending.delivery import delivery_warnings
 from app.sending.dispatcher import (
     Outbox,
     pause_reason,
@@ -24,7 +25,7 @@ from app.sending.dispatcher import (
     resume_sending,
     unverified_sends,
 )
-from app.sending.transport import sender_from_env
+from app.sending.transport import real_sending_problem, sender_from_env
 from dashboard.common import act, ctx
 
 OUTCOMES = {"matched": "abbinati", "proposed": "proposti", "queued": "in coda",
@@ -76,6 +77,21 @@ def bank_warnings(c) -> None:
         st.warning(f"{len(riba)} Ri.Ba. scadute da più di {c.cfg.dunning.riba_outcome_days} "
                    f"giorni senza esito della banca: non si sollecitano finché la banca non "
                    f"comunica l'insoluto. Verificare con la banca: {docs}.")  # fmt: skip
+
+
+def delivery_box(c) -> None:
+    """Esiti del servizio reale che chiedono una persona: allarmi, spam, respinti."""
+    w = delivery_warnings(c.session, c.tenant, c.day)
+    for alarm in w.alarms:
+        st.error(f"Rimbalzi: {alarm}.")
+    for h in w.complaints:
+        st.error(f"Segnalato come spam — cliente {h.customer_id}: {h.note}. Il cliente è "
+                 "bloccato: dopo la verifica, sbloccarlo dalla pagina Clienti.")  # fmt: skip
+    if w.bounced:
+        st.warning(f"{len(w.bounced)} solleciti non consegnati negli ultimi 30 giorni: "
+                   "correggere l'indirizzo del cliente (pagina Clienti) e rimandare.")  # fmt: skip
+        for m in w.bounced:
+            st.caption(f"messaggio {m.id} a {', '.join(m.to_addresses or [])}: {m.subject}")
 
 
 def render() -> None:
@@ -167,7 +183,10 @@ def render() -> None:
             Message.channel == "email",
         )
     )
-    st.write(f"Messaggi approvati pronti: **{ready}** — vanno in Mailpit ({mailpit_api()})")
+    problem = real_sending_problem(c.cfg)
+    where = f"Mailpit ({mailpit_api()})" if problem else "Brevo: email vere ai clienti"
+    st.write(f"Messaggi approvati pronti: **{ready}** — vanno in {where}")
+    delivery_box(c)
     for m in unverified_sends(c.session, c.tenant):
         st.warning(f"Messaggio {m.id} a {', '.join(m.to_addresses or [])}: l'invio si è "
                    "interrotto e non riparte da solo. Controllare nella posta inviata se è "
@@ -228,6 +247,7 @@ def render() -> None:
 
         def receive():
             try:
+                pipeline.delivery_outcomes(c.session, c.cfg, c.tenant, c.day)
                 return pipeline.receive_replies(c.session, c.day, sender_from_env())
             except OSError as exc:
                 raise ValueError(f"Mailpit non raggiungibile: {exc}") from exc
