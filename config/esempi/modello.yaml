@@ -228,8 +228,10 @@ messaging:
   # .env come <account>_SMTP_LOGIN e <account>_SMTP_KEY (mai qui). Le email vere partono solo
   # se anche il .env del server dice SOLLECITO_AMBIENTE=produzione e MAIL_TRANSPORT=brevo.
   # delivery:
-  #   provider: brevo
-  #   account: BREVO_AZIENDA          # predefinito BREVO_<SLUG>
+  #   provider: ses                    # ses (Amazon SES) o brevo; senza: mailpit
+  #   account: SES_AZIENDA             # predefinito SES_<SLUG> (BREVO_<SLUG> con brevo)
+  #   region: eu-south-1               # solo ses: regione UE (Milano)
+  #   configuration_set: sollecito-azienda  # solo ses: esiti di consegna, mai aperture e clic
   #   live_from: 2027-01-11            # primo giorno di invio reale
   #   # Protezioni del primo periodo (predefinite, pensate per il primo mese): una persona
   #   # approva tutto e si invia solo agli indirizzi qui sotto (indirizzi o @dominio).

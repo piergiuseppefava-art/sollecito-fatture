@@ -505,25 +505,44 @@ def _messaging(
     return cfg
 
 
-PROVIDERS = ("mailpit", "brevo")
+PROVIDERS = ("mailpit", "brevo", "ses")
 ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,40}$")
+# Solo regioni UE: i dati dei clienti (indirizzi, testi, risposte) restano in Europa.
+EU_REGION_RE = re.compile(r"^eu-[a-z]+-\d$")
+CONFIGURATION_SET_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
-def env_account(slug: str) -> str:
-    """Prefisso predefinito delle chiavi di invio nel .env: BREVO_<SLUG>."""
-    return "BREVO_" + re.sub(r"[^A-Z0-9]", "_", slug.upper())
+def env_account(slug: str, provider: str = "brevo") -> str:
+    """Prefisso predefinito delle chiavi di invio nel .env: BREVO_<SLUG> o SES_<SLUG>."""
+    prefix = "SES_" if provider == "ses" else "BREVO_"
+    return prefix + re.sub(r"[^A-Z0-9]", "_", slug.upper())
 
 
 def _delivery(slug: str, raw: dict) -> DeliveryConfig:
     provider = str(raw.get("provider", "mailpit"))
     if provider not in PROVIDERS:
-        raise ConfigError(f"messaging.delivery.provider: {' o '.join(PROVIDERS)}")
-    account = str(raw.get("account") or env_account(slug))
+        raise ConfigError(f"messaging.delivery.provider: {', '.join(PROVIDERS)}")
+    account = str(raw.get("account") or env_account(slug, provider))
     if not ENV_NAME_RE.match(account):
         raise ConfigError(
             "messaging.delivery.account: nome (prefisso) delle chiavi nel .env, per esempio "
-            "BREVO_LORVANI; le chiavi non vanno mai nel file"
+            "BREVO_LORVANI o SES_LORVANI; le chiavi non vanno mai nel file"
         )
+    region = str(raw.get("region") or "").strip()
+    configuration_set = str(raw.get("configuration_set") or "").strip()
+    if provider == "ses":
+        if not EU_REGION_RE.match(region):
+            raise ConfigError(
+                "messaging.delivery.region: regione AWS europea, per esempio eu-south-1 "
+                "(Milano): i dati dei clienti restano in Europa"
+            )
+        if not CONFIGURATION_SET_RE.match(configuration_set):
+            raise ConfigError(
+                "messaging.delivery.configuration_set: nome del configuration set SES "
+                "(lettere, cifre, - e _): senza, gli esiti di consegna non arrivano"
+            )
+    elif region or configuration_set:
+        raise ConfigError("messaging.delivery: region e configuration_set solo con provider ses")
     live_from = raw.get("live_from")
     if live_from is not None and not isinstance(live_from, date):
         raise ConfigError("messaging.delivery.live_from: data AAAA-MM-GG")
@@ -540,6 +559,8 @@ def _delivery(slug: str, raw: dict) -> DeliveryConfig:
         live_from=live_from,
         safeguards=bool(raw.get("safeguards", True)),
         allowlist=tuple(allowlist),
+        region=region,
+        configuration_set=configuration_set,
     )
     if cfg.real and cfg.live_from is None:
         raise ConfigError("messaging.delivery.live_from: obbligatorio con un servizio reale")

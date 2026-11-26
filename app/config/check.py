@@ -118,8 +118,15 @@ def delivery_line(cfg: TenantConfig) -> str:
     d = cfg.messaging.delivery
     if not d.real:
         return "invio: Mailpit (sviluppo, nessuna email reale)"
-    text = (f"invio: Brevo, account {d.account} (chiavi {d.account}_SMTP_LOGIN e "
-            f"{d.account}_SMTP_KEY nel .env), dal {d.live_from:%d/%m/%Y}")  # fmt: skip
+    if d.provider == "ses":
+        text = (
+            f"invio: Amazon SES, regione {d.region}, configuration set {d.configuration_set}, "
+            f"account {d.account} (chiavi {d.account}_ACCESS_KEY_ID e "
+            f"{d.account}_SECRET_ACCESS_KEY nel .env), dal {d.live_from:%d/%m/%Y}"
+        )
+    else:
+        text = (f"invio: Brevo, account {d.account} (chiavi {d.account}_SMTP_LOGIN e "
+                f"{d.account}_SMTP_KEY nel .env), dal {d.live_from:%d/%m/%Y}")  # fmt: skip
     if d.guarded:
         text += f"\n  protezioni del primo periodo: solo verso {', '.join(d.allowlist)}"
     problem = real_sending_problem(cfg)
@@ -244,6 +251,10 @@ def print_dns(cfg: TenantConfig, resolve=None) -> bool:
     print("\nDNS PER L'INVIO")
     if not cfg.messaging.delivery.real:
         print("  invio con Mailpit: nessun record da controllare")
+        return False
+    if cfg.messaging.delivery.provider == "ses":
+        # DKIM di SES, MAIL FROM e MX verso SES: passo 4 del piano SES.
+        print("  invio con Amazon SES: controllo dei record non ancora disponibile")
         return False
     checks = check_dns(cfg, resolve or dns_resolver)
     for c in checks:

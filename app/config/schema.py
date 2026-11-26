@@ -166,6 +166,8 @@ SCHEMA: dict[str, Any] = {
             "live_from": FREE,
             "safeguards": FREE,
             "allowlist": FREE,
+            "region": FREE,
+            "configuration_set": FREE,
         },
     },
     "replies": _LLM

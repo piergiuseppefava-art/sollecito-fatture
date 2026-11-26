@@ -36,8 +36,10 @@ def alembic_config(url: str) -> Config:
 
 
 # Variabili che permettono l'invio di email vere: tolte a ogni test (vedi
-# app/sending/transport.py). Le chiavi Brevo hanno un nome per azienda: BREVO_<SLUG>_...
+# app/sending/transport.py). Le chiavi hanno un nome per azienda: BREVO_<SLUG>_...,
+# SES_<SLUG>_...; anche le AWS_* (chiavi o profilo AWS della macchina).
 SENDING_ENV = ("SOLLECITO_AMBIENTE", "MAIL_TRANSPORT", "SOLLECITO_DB")
+SENDING_PREFIXES = ("BREVO_", "SES_", "AWS_")
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +47,7 @@ def no_real_email(monkeypatch):
     import os
 
     for name in list(os.environ):
-        if name in SENDING_ENV or name.startswith("BREVO_"):
+        if name in SENDING_ENV or name.startswith(SENDING_PREFIXES):
             monkeypatch.delenv(name)
 
 

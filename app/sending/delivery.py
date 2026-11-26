@@ -158,6 +158,9 @@ def events_source(cfg: TenantConfig) -> BrevoEvents | None:
     """Da dove leggere gli esiti dell'azienda: None se su questa macchina si usa Mailpit."""
     if real_sending_problem(cfg):
         return None
+    if cfg.messaging.delivery.provider != "brevo":
+        # SES: esiti dalla coda SQS del configuration set (passo 2 del piano SES).
+        return None
     name = f"{cfg.messaging.delivery.account}_API_KEY"
     key = os.environ.get(name, "").strip()
     if not key:

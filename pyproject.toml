@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1",
     "anthropic>=2.4.0",
     "asn1crypto>=1.5.1",
+    "boto3>=1.44.12",
     "certifi>=2026.10.23",
     "dnspython>=2.9.2",
     "fastapi>=0.162.0",

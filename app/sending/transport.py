@@ -1,13 +1,23 @@
-"""Invio delle email: un'interfaccia unica, Mailpit in sviluppo, Brevo per le aziende reali.
+"""Invio delle email: un'interfaccia unica, Mailpit in sviluppo, Amazon SES o Brevo per le
+aziende reali.
 
-Ogni azienda sceglie il servizio in `messaging.delivery` e ha il suo account Brevo, con le
-chiavi nel .env sotto un nome proprio (`<account>_SMTP_LOGIN`, `<account>_SMTP_KEY`, per
-esempio `BREVO_LORVANI_SMTP_KEY`), mai nel file YAML. Se Brevo sospende l'account di
-un'azienda (per esempio per troppi reclami), le altre continuano a inviare con il loro.
+Ogni azienda sceglie il servizio in `messaging.delivery` e ha il suo account (AWS o Brevo),
+con le chiavi nel .env sotto un nome proprio, mai nel file YAML:
+- SES: `<account>_ACCESS_KEY_ID`, `<account>_SECRET_ACCESS_KEY` (per esempio
+  `SES_LORVANI_ACCESS_KEY_ID`), utente IAM con i soli permessi dell'azienda;
+- Brevo: `<account>_SMTP_LOGIN`, `<account>_SMTP_KEY` (per esempio `BREVO_LORVANI_SMTP_KEY`).
+Se il servizio sospende l'account di un'azienda (per esempio per troppi reclami), le altre
+continuano a inviare con il loro.
+
+SES invia con l'API (SESv2 `SendEmail`, messaggio già costruito da `build_email`): a Milano non
+c'è l'invio via SMTP. Niente tracciamento (nessun configuration set con aperture o clic) e
+niente link di disiscrizione (mai `ListManagementOptions`). SES sostituisce il Message-ID con il
+suo: si salva quello vero, restituito dopo l'invio.
 
 Nessuna email vera per sbaglio. Il servizio reale si usa solo se valgono tutte e tre:
-1. il file dell'azienda dice `messaging.delivery.provider: brevo`;
-2. il .env di questa macchina dice `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=brevo`;
+1. il file dell'azienda dice `messaging.delivery.provider: ses` (o `brevo`);
+2. il .env di questa macchina dice `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT` uguale
+   al servizio del file;
 3. non si lavora sul database della demo (`SOLLECITO_DB=demo` o un database `*_demo`).
 Se ne manca una si usa Mailpit, che accetta solo un server locale. Anche in produzione:
 - i domini riservati (`.example`, `.test`, `.invalid`, `.localhost`, example.com...) non
@@ -19,7 +29,7 @@ Nei test le chiavi e le variabili d'ambiente dell'invio sono tolte (tests/confte
 Impostazioni in .env (con questi valori predefiniti):
   MAIL_TRANSPORT=mailpit   SMTP_HOST=127.0.0.1   SMTP_PORT=1025
 
-Connessioni sicure verso Brevo (SMTP e API): certificati verificati con l'elenco di `certifi`,
+Connessioni sicure verso Brevo e AWS (SMTP e API): certificati verificati con l'elenco di `certifi`,
 non con quello del sistema, che su alcune macchine manca (Python di python.org senza
 «Install Certificates»): l'invio non dipende da come è configurato il server.
 """
@@ -197,11 +207,97 @@ def credentials(delivery: DeliveryConfig) -> tuple[str, str]:
     return login, key
 
 
+def ses_credentials(delivery: DeliveryConfig) -> tuple[str, str]:
+    key_id = os.environ.get(f"{delivery.account}_ACCESS_KEY_ID", "").strip()
+    secret = os.environ.get(f"{delivery.account}_SECRET_ACCESS_KEY", "").strip()
+    if not key_id or not secret:
+        raise SendError(
+            f"credenziali AWS mancanti: {delivery.account}_ACCESS_KEY_ID e "
+            f"{delivery.account}_SECRET_ACCESS_KEY in .env"
+        )
+    return key_id, secret
+
+
+def aws_client(service: str, region: str, key_id: str, secret: str):
+    """Client AWS con le sole chiavi dell'azienda (mai ~/.aws né variabili AWS_*)."""
+    import boto3
+    from botocore.config import Config
+
+    session = boto3.session.Session(
+        aws_access_key_id=key_id, aws_secret_access_key=secret, region_name=region
+    )
+    config = Config(connect_timeout=10, read_timeout=30, retries={"mode": "standard"})
+    return session.client(service, config=config, verify=certifi.where())
+
+
+def ses_message_id(ses_id: str, region: str) -> str:
+    """Message-ID che SES mette nell'email al posto del nostro (da confermare con l'invio
+    reale: in us-east-1 il dominio è email.amazonses.com)."""
+    domain = "email.amazonses.com" if region == "us-east-1" else f"{region}.amazonses.com"
+    return f"<{ses_id}@{domain}>"
+
+
+class SesSender:
+    """Amazon SES (API SESv2), con l'account AWS e la regione dell'azienda."""
+
+    real = True
+    client_factory = staticmethod(aws_client)  # sostituibile nei test: nessuna connessione
+
+    def __init__(self, cfg: TenantConfig, key_id: str, secret: str):
+        self.cfg, self.delivery = cfg, cfg.messaging.delivery
+        self.client = self.client_factory("sesv2", self.delivery.region, key_id, secret)
+
+    def refusal(self, addresses: list[str]) -> str | None:
+        return refusal(self.delivery, addresses)
+
+    def send(self, email: EmailMessage) -> SendResult:
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        sender = parseaddr(str(email["From"]))[1].lower()
+        if sender != self.cfg.messaging.from_address.lower():
+            raise SendError(f"mittente {sender!r} non è quello dell'azienda {self.cfg.slug}")
+        to = recipients(email)
+        problem = self.refusal(to)
+        if problem:
+            raise RecipientRefused(problem)
+        if not to:
+            raise RecipientRefused("nessun destinatario")
+        for name in ("List-Unsubscribe", "List-Unsubscribe-Post"):
+            if name in email:  # i solleciti non si disdicono con un clic
+                raise SendError(f"intestazione {name} non ammessa nei solleciti")
+        request = {
+            "FromEmailAddress": sender,
+            # Busta = destinatari controllati qui sopra, non altri.
+            "Destination": {"ToAddresses": to},
+            "Content": {"Raw": {"Data": email.as_bytes(policy=SMTP_POLICY)}},
+            "ConfigurationSetName": self.delivery.configuration_set,
+        }
+        ref = email.get("X-Sollecito-Messaggio")
+        if ref and str(ref).isdigit():  # collega gli esiti di consegna al messaggio
+            request["EmailTags"] = [{"Name": "sollecito", "Value": str(ref)}]
+        try:
+            response = self.client.send_email(**request)
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            text = exc.response.get("Error", {}).get("Message", "")
+            if code == "MessageRejected" and "not verified" in text.lower():
+                # Sandbox: destinatario non verificato. Questo messaggio no, gli altri sì.
+                raise RecipientRefused(f"SES: {text}") from exc
+            raise SendError(f"invio con SES non riuscito ({self.cfg.slug}): {code} {text}") from exc
+        except BotoCoreError as exc:
+            raise SendError(f"invio con SES non riuscito ({self.cfg.slug}): {exc}") from exc
+        ses_id = response["MessageId"]
+        return SendResult(ses_message_id(ses_id, self.delivery.region), ses_id)
+
+
 def sender_for(cfg: TenantConfig) -> Sender:
-    """Il trasporto dell'azienda: il suo account Brevo se tutto lo consente, se no Mailpit."""
+    """Il trasporto dell'azienda: il suo account reale se tutto lo consente, se no Mailpit."""
     if real_sending_problem(cfg):
         return mailpit_sender()
-    return BrevoSender(cfg, *credentials(cfg.messaging.delivery))
+    delivery = cfg.messaging.delivery
+    if delivery.provider == "ses":
+        return SesSender(cfg, *ses_credentials(delivery))
+    return BrevoSender(cfg, *credentials(delivery))
 
 
 class TenantSenders:
@@ -228,8 +324,8 @@ def for_tenant(sender, cfg: TenantConfig) -> Sender:
 def sender_from_env() -> TenantSenders:
     """Trasporti di tutte le aziende, scelti da configurazione e .env (vedi in cima)."""
     transport = os.environ.get("MAIL_TRANSPORT", "mailpit")
-    if transport not in ("mailpit", "brevo"):
-        raise SendError(f"MAIL_TRANSPORT={transport!r}: mailpit o brevo")
+    if transport not in ("mailpit", "ses", "brevo"):
+        raise SendError(f"MAIL_TRANSPORT={transport!r}: mailpit, ses o brevo")
     mailpit_sender()  # Mailpit configurato bene (server locale), usato da chi non è reale
     return TenantSenders()
 

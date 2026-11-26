@@ -1,6 +1,8 @@
-"""Prova reale dell'invio con Brevo (passo 4, `docs/PROVA_INVIO_REALE.md`).
+"""Prova reale dell'invio con Amazon SES (`docs/PROVA_SES.md`) o con Brevo
+(`docs/PROVA_INVIO_REALE.md`).
 
     uv run python -m scripts.prova_invio prepara --caselle a@gmail.com b@outlook.com
+    uv run python -m scripts.prova_invio prepara --servizio brevo --caselle ...
     uv run python -m scripts.prova_invio mostra
 
 `prepara` scrive `config/tenants/prova.yaml` (fuori dal repository: contiene le caselle di
@@ -9,7 +11,7 @@ referenti sono le caselle, calcola i solleciti di oggi e ne scrive i testi con i
 (nessuna chiamata a Claude). Rifarlo non duplica nulla. `mostra` stampa destinatari e testi
 dei messaggi in attesa. Nessuno dei due invia: l'invio lo lancia l'utente, dopo aver
 approvato i messaggi (`app.dunning.cli approva`), con `SOLLECITO_AMBIENTE=produzione` e
-`MAIL_TRANSPORT=brevo` sulla riga di comando. Dati e importi sono inventati.
+`MAIL_TRANSPORT=ses` (o `brevo`) sulla riga di comando. Dati e importi sono inventati.
 """
 
 import argparse
@@ -37,6 +39,8 @@ from app.models.enums import ActionStatus, DueDateSource
 
 SLUG = "prova"
 DOMAIN = "prove.synapseplus.it.com"
+SES_REGION = "eu-south-1"  # Milano
+SES_CONFIGURATION_SET = "sollecito-prova"
 
 
 def vat_check(base: str) -> str:
@@ -46,7 +50,8 @@ def vat_check(base: str) -> str:
     return base + str((10 - (odd + even) % 10) % 10)
 
 
-def write_config(inboxes: list[str], live_from: date, domain: str = DOMAIN) -> None:
+def write_config(inboxes: list[str], live_from: date, domain: str = DOMAIN,
+                 service: str = "ses") -> None:  # fmt: skip
     """Il file di Lorvani con identità, dominio e invio della prova."""
     data = yaml.safe_load((CONFIG_DIR / "lorvani.yaml").read_text(encoding="utf-8"))
     vat = vat_check("0990000001")
@@ -59,14 +64,16 @@ def write_config(inboxes: list[str], live_from: date, domain: str = DOMAIN) -> N
         "cc_sales_levels": [],
         "invoice_archive": [],
         "opening_llm": data["messaging"]["opening_llm"] | {"enabled": False},
-        "delivery": {"provider": "brevo", "live_from": live_from, "safeguards": True,
-                     "allowlist": list(inboxes)},
+        "delivery": {"provider": service, "live_from": live_from, "safeguards": True,
+                     "allowlist": list(inboxes)}
+        | ({"region": SES_REGION, "configuration_set": SES_CONFIGURATION_SET}
+           if service == "ses" else {}),
     }  # fmt: skip
     data["replies"]["enabled"] = False
     for role in data["routing"]["roles"].values():
         role["email"] = role["email"].replace("lorvani.example", domain)
     head = (
-        "# Azienda finta per la prova reale dell'invio (docs/PROVA_INVIO_REALE.md).\n"
+        "# Azienda finta per la prova reale dell'invio (docs/PROVA_SES.md).\n"
         "# Scritto da scripts/prova_invio.py; fuori dal repository (caselle personali).\n\n"
     )
     text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=100)
@@ -126,8 +133,8 @@ def add_data(session, cfg, tenant: Tenant, inboxes: list[str], day: date) -> int
     return added
 
 
-def prepare(inboxes: list[str], day: date) -> None:
-    write_config(inboxes, day)
+def prepare(inboxes: list[str], day: date, service: str = "ses") -> None:
+    write_config(inboxes, day, service=service)
     cfg = load_tenant_config(SLUG)
     with get_session() as session:
         tenant = sync_tenant(session, cfg)
@@ -166,10 +173,11 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("prepara")
     p.add_argument("--caselle", nargs="+", required=True, help="caselle di prova (lista ammessa)")
     p.add_argument("--al", type=date.fromisoformat, default=date.today())
+    p.add_argument("--servizio", choices=("ses", "brevo"), default="ses")
     sub.add_parser("mostra")
     args = parser.parse_args(argv)
     if args.command == "prepara":
-        prepare(args.caselle, args.al)
+        prepare(args.caselle, args.al, args.servizio)
     else:
         show()
 

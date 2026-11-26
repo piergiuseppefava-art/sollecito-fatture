@@ -197,7 +197,10 @@ class DeliveryConfig:
     `mailpit` (predefinito): casella locale di sviluppo, nessuna email reale. `brevo`: un
     account Brevo per azienda, le cui chiavi stanno nel .env con il prefisso `account`
     (`<account>_SMTP_LOGIN`, `<account>_SMTP_KEY`), mai nel file YAML: se Brevo sospende
-    l'account di un'azienda, le altre non sono toccate.
+    l'account di un'azienda, le altre non sono toccate. `ses`: Amazon SES, un account AWS per
+    azienda, in una regione UE (`region`), con le chiavi dell'utente IAM dell'azienda nel .env
+    (`<account>_ACCESS_KEY_ID`, `<account>_SECRET_ACCESS_KEY`) e un `configuration_set` che
+    pubblica solo gli esiti di consegna (mai aperture e clic: niente tracciamento).
 
     Protezioni (`safeguards`, attive in modo predefinito per ogni nuova azienda): una persona
     approva tutto ciò che parte e si invia solo agli indirizzi di `allowlist` (indirizzi
@@ -206,10 +209,12 @@ class DeliveryConfig:
     """
 
     provider: str = "mailpit"
-    account: str = ""  # prefisso delle chiavi nel .env (predefinito BREVO_<SLUG>)
+    account: str = ""  # prefisso delle chiavi nel .env (predefinito BREVO_<SLUG> o SES_<SLUG>)
     live_from: date | None = None  # primo giorno di invio reale
     safeguards: bool = True
     allowlist: tuple[str, ...] = ()
+    region: str = ""  # solo SES: regione AWS (UE), per esempio eu-south-1 (Milano)
+    configuration_set: str = ""  # solo SES: configuration set con gli esiti di consegna
 
     @property
     def real(self) -> bool:

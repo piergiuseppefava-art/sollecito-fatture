@@ -136,7 +136,7 @@ def test_mai_email_reali_in_sviluppo(monkeypatch):
     with pytest.raises(SendError, match="non locale"):
         SmtpSender("smtp.gmail.com", 587)
     monkeypatch.setenv("MAIL_TRANSPORT", "postmark")
-    with pytest.raises(SendError, match="mailpit o brevo"):
+    with pytest.raises(SendError, match="mailpit, ses o brevo"):
         sender_from_env()
     monkeypatch.setenv("MAIL_TRANSPORT", "mailpit")
     monkeypatch.setenv("SMTP_HOST", "mail.esempio.it")
