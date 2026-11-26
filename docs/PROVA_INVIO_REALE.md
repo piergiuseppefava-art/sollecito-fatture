@@ -38,7 +38,8 @@ toccano.
    | CNAME | `brevo1._domainkey.prove` | `b1.….dkim.brevo.com` (dal pannello Brevo) | **Solo DNS** |
    | CNAME | `brevo2._domainkey.prove` | `b2.….dkim.brevo.com` (dal pannello Brevo) | **Solo DNS** |
    | TXT | `_dmarc.prove` | `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com` (o quello proposto da Brevo) | — |
-   | MX | `risposte.prove` | server e priorità dal pannello Brevo, quando si attiva la ricezione (facoltativo in questa prova) | — |
+   | MX | `risposte.prove` | `inbound1.sendinblue.com`, priorità **10** | — |
+   | MX | `risposte.prove` | `inbound2.sendinblue.com`, priorità **20** | — |
 
    > **Attenzione ai due CNAME DKIM: «Stato proxy» su «Solo DNS» (nuvoletta grigia).**
    > Cloudflare propone «Con proxy» (nuvoletta arancione) come predefinito. Con il proxy, da
@@ -47,6 +48,20 @@ toccano.
    > → clic sulla nuvoletta finché diventa grigia → «Salva». TXT e MX non hanno la nuvoletta.
    > `valida --dns` lo segnala come «dietro il proxy di Cloudflare».
 
+   - **MX delle risposte** (documentazione di Brevo sull'inbound parsing, letta il 26/11/2026):
+     due righe MX con lo stesso nome `risposte.prove`; in Cloudflare «Tipo» MX, «Nome»
+     `risposte.prove`, «Server di posta» `inbound1.sendinblue.com` e «Priorità» 10, poi la
+     seconda con `inbound2.sendinblue.com` e 20 (i nomi restano `sendinblue.com`, il vecchio
+     nome di Brevo). Anche senza ricezione attiva servono: oggi il `Reply-To` punta a un
+     dominio che non esiste nel DNS, cosa che i filtri antispam possono notare.
+     In Brevo, per ricevere: il dominio di invio già verificato (il dominio delle risposte
+     deve essere diverso da quello di invio: `risposte.prove` va bene) e un webhook di tipo
+     `inbound` creato via API (`POST /v3/webhooks` con `type: inbound`,
+     `events: [inboundEmailProcessed]`, `domain: risposte.prove.synapseplus.it.com`, `url`
+     del nostro server). Il webhook vuole il server raggiungibile da fuori (HTTPS, passo 5):
+     finché non c'è, le risposte restano da Brevo. Da verificare con una risposta vera: se
+     senza webhook compaiono comunque in `GET /v3/inbound/events` (ultimi 30 giorni); se sì,
+     si possono leggere come gli esiti, senza server esposto.
    - SPF non serve.
    - **DMARC di `prove`:** il dominio principale ha già
      `v=DMARC1; p=quarantine; pct=5; …`; senza un record proprio, `prove` lo eredita (il 5% dei
@@ -98,8 +113,8 @@ Per ogni casella, dal computer e **dal telefono**:
 - **Allegato PDF** apribile; testo e HTML uguali a quelli di Mailpit.
 - **Autenticazione** («Mostra originale» in Gmail, «Visualizza origine» in Outlook): DKIM `pass`
   con il nostro dominio, DMARC `pass`.
-- **Risposta**: «Rispondi» va a `pratica-…@risposte.…` (se l'MX è impostato, la risposta
-  arriva nel pannello di Brevo).
+- **Risposta**: «Rispondi» va a `pratica-…@risposte.…` (con l'MX impostato la risposta arriva
+  a Brevo; senza webhook, vedere se compare in `GET /v3/inbound/events`).
 - **Esiti**: `messaging.cli esiti` vede le consegne; si controlla quale dei tre collegamenti
   funziona (tag `sollecito-<id>`, Message-ID nostro, risposta del server SMTP) e se Brevo
   conserva il nostro Message-ID. Un indirizzo Gmail inventato e inesistente, messo nella

@@ -244,9 +244,13 @@ Note per noi:
   per ogni server da cui leggiamo, compreso quello di riserva). Non togliere il blocco per
   comodità: protegge la chiave API se finisse in mani sbagliate. Verificato nella prova reale
   del 26/11/2026: dall'IP di casa, non autorizzato, l'API rispondeva 401.
-- Il valore esatto dell'MX delle risposte lo dà il pannello di Brevo quando si attiva la
-  ricezione (inbound parsing) sul sottodominio; il collegamento della ricezione al nostro
-  webhook richiede il server in HTTPS (passo 5 del piano dell'invio reale).
+- MX delle risposte (inbound parsing di Brevo): due righe sul sottodominio delle risposte,
+  `inbound1.sendinblue.com` con priorità 10 e `inbound2.sendinblue.com` con priorità 20 (nomi
+  ancora `sendinblue.com`). Il sottodominio delle risposte deve essere diverso da quello di
+  invio. La ricezione si attiva con un webhook `inbound` creato via API (`POST /v3/webhooks`,
+  `type: inbound`, `events: [inboundEmailProcessed]`, `domain` delle risposte, `url` del
+  nostro server), che richiede il server in HTTPS (passo 5 del piano dell'invio reale).
+  L'MX va messo comunque dall'inizio: senza, l'indirizzo di risposta non esiste nel DNS.
 - DMARC: passare a `p=quarantine` solo dopo aver letto qualche settimana di rapporti e
   verificato che anche gli altri servizi che usano il dominio (posta, gestionale, sito) siano
   allineati; altrimenti si bloccano le email dell'azienda stessa.
