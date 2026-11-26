@@ -1476,3 +1476,24 @@ motore che le ritrova identiche (nei testi solo date di fatture e scadenze). Chi
 
 Fuori da questo lavoro: `ruff format --check` segnala `tests/fixtures/estratti/genera.py`
 (già così prima, non toccato).
+
+**Prova reale, invio e mail-tester (2026-11-26).** Azioni 5871–5874 approvate e inviate con
+Brevo alle caselle dell'utente: tutte e 4 **in spam** su Gmail e Outlook («simile a messaggi
+identificati come spam»), autenticazione a posto (SPF, DKIM `prove.synapseplus.it.com`, DMARC
+pass). **Brevo conserva il nostro Message-ID** (risposta SMTP «queued as <…sollecito-…>» e
+intestazione ricevuta). Copie della 5871 a mail-tester (script fuori dal repository, database
+non toccato, indirizzo nella lista ammessa solo per l'invio): 6,1 → **7,3** dopo HTML completo,
+frase finale, MX delle risposte e tracciamento anonimizzato. Cosa resta e da dove viene:
+- −2 blocklist (SpamCop, Hostkarma) sull'IP condiviso di Brevo 77.32.148.25 (Mailspike lo dà
+  «very good»): non dipende da noi;
+- −0,5 «il testo contiene errori» = 2 immagini senza `alt`: sono le immagini di tracciamento
+  che Brevo inserisce (anche anonimizzato), dentro la prima cella della tabella; il nostro HTML
+  è pulito (doctype, lang, charset, un solo html/body);
+- `HEADER_FROM_DIFFERENT_DOMAINS` (+0,2): Return-Path di Brevo (vedi «branded subdomain» in
+  `docs/ONBOARDING.md`).
+Scoperte su Brevo: **il solo testo non esiste** (un messaggio senza HTML arriva convertito in
+solo HTML con l'immagine di tracciamento: 6,5, peggio); **Brevo aggiunge da solo
+`List-Unsubscribe`** con disiscrizione in un clic: se un cliente la usa, Brevo smette di
+consegnargli i solleciti; da noi l'evento blocca il cliente e passa da una persona (già così),
+ma va detto all'azienda. Il sottodominio di invio `prove` non ha MX (il mittente non riceve
+posta). Decisione dell'utente: si tiene l'HTML.
