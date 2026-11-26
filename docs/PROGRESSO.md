@@ -1530,5 +1530,30 @@ anche per SES (`MAIL_TRANSPORT=ses`). Nei test le variabili `SES_*` e `AWS_*` so
 Scheda per l'utente `docs/PROVA_SES.md`, permessi IAM in `docs/aws/iam-sollecito-prova.json`.
 Cambiamento di un test esistente: il messaggio di `MAIL_TRANSPORT` sconosciuto ora dice
 «mailpit, ses o brevo». Test: 20 nuovi in `tests/test_ses_sending.py`; 587 passati; test lento
-passato. **Resta:** `esiti` e `valida --dns` per le aziende SES non fanno ancora nulla (passi 2
-e 4); Website URL per la richiesta di produzione (dall'utente).
+passato. **Resta:** `valida --dns` per le aziende SES non fa ancora nulla (passo 4); Website
+URL per la richiesta di produzione (dall'utente).
+
+### Passo 2 — Esiti di consegna da SES (fatto, 2026-11-26)
+
+**Fatto.** Modello CloudFormation `docs/aws/sollecito-ses.yaml` (parametro `Nome` = nome del
+configuration set, creato a mano prima): coda SQS `<Nome>-esiti` (14 giorni, cifrata da SQS,
+dopo 5 letture fallite i messaggi vanno in `<Nome>-esiti-scartati`), argomento SNS su cui può
+pubblicare solo SES da quel configuration set e account, iscrizione «raw» alla coda,
+destinazione `esiti` del configuration set con **solo** `delivery`, `bounce`, `complaint`,
+`reject`, `deliveryDelay` (niente `send`, `open`, `click`: rispetto al piano tolto anche
+`send`, che non serve). `SqsEvents` (`app/sending/delivery.py`) legge la coda a ogni `esiti` e
+«Ricevi e classifica» (fino a 1000 messaggi per volta), con le chiavi dell'azienda; l'indirizzo
+della coda si ricava dal numero dell'account (`sts:GetCallerIdentity`, che non chiede permessi:
+i permessi IAM restano quelli del passo 1). Gli eventi vanno negli stessi effetti di Brevo
+(`apply_events`). Corrispondenze: `Delivery` → consegnato; `Bounce` `Permanent` → definitivo
+(referente disattivato); `Bounce` `Transient`/`Undetermined` → non consegnato, referente attivo
+(SES lo manda quando ha già smesso di ritentare: l'indirizzo esiste); `DeliveryDelay` →
+temporaneo (72 ore, come Brevo); `Complaint` → blocco del cliente per spam; `Reject` → non
+consegnato. Collegamento al messaggio dal tag `sollecito` dell'invio, altrimenti
+dall'identificativo di SES. **I messaggi si tolgono dalla coda solo dopo il commit** (funzione
+`after_commit` sulla sessione); se la transazione si annulla restano e si rileggono senza
+effetti doppi; i messaggi non riconosciuti restano in coda (contati come «illeggibili»).
+Test: 21 nuovi in `tests/test_ses_events.py` (eventi nella forma della documentazione SES,
+coda e STS finti, controllo del modello e dei permessi IAM); 608 passati.
+**Da verificare con la prova reale:** forma esatta degli eventi ricevuti, che SES accetti la
+destinazione SNS con questi permessi, rimbalzo e reclamo con il simulatore di SES.

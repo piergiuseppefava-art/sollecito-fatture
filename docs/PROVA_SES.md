@@ -52,11 +52,27 @@ CloudFormation dei passi 2 e 3):
     CloudFormation del passo 2, solo consegne, rimbalzi e reclami) e **non** attivare
     tracciamento di aperture o clic.
 
+**Esiti di consegna** (dopo il passo 10)
+11. CloudFormation (regione Milano) → «Create stack» → «With new resources» → «Upload a
+    template file»: [`docs/aws/sollecito-ses.yaml`](aws/sollecito-ses.yaml). Nome dello stack
+    `sollecito-prova`, parametro `Nome` = `sollecito-prova` (il nome del configuration set).
+    Avanti fino a «Submit»; dopo un paio di minuti lo stato è `CREATE_COMPLETE`. Crea:
+    - la coda `sollecito-prova-esiti` (letta dal programma, messaggi tenuti 14 giorni) e la coda
+      `sollecito-prova-esiti-scartati` (messaggi che il programma non riconosce, dopo 5 letture:
+      se non è vuota, guardiamola insieme);
+    - l'argomento SNS `sollecito-prova-esiti`, su cui può pubblicare solo SES da questo
+      configuration set, iscritto alla coda;
+    - la destinazione `esiti` del configuration set: **solo** consegne, rimbalzi, reclami,
+      rifiuti e ritardi. Niente aperture, clic, «send».
+
+    Controllo: SES → «Configuration sets» → `sollecito-prova` → «Event destinations»: una sola
+    riga, `esiti`, verso SNS; nella scheda «Tracking options» nessun dominio di tracciamento.
+    Il passo 3 aggiornerà lo stesso stack con le risorse delle risposte («Update stack»).
+
 **Risposte** (dopo il passo 3 del codice)
-11. Gli MX di `risposte.prove` passano da `sendinblue` a `inbound-smtp.eu-south-1.amazonaws.com`
-    (priorità 10).
-12. Le risorse (contenitore S3, code SQS, notifiche SNS, regola di ricezione, destinazione degli
-    esiti) con il modello CloudFormation che arriva con i passi 2 e 3.
+12. Gli MX di `risposte.prove` passano da `sendinblue` a `inbound-smtp.eu-south-1.amazonaws.com`
+    (priorità 10); contenitore S3, coda e regola di ricezione con lo stesso modello
+    CloudFormation, aggiornato.
 
 **Utente per il programma**
 13. IAM → «Users» → «Create user» `sollecito-prova`, **senza** accesso alla console. «Add
@@ -95,7 +111,16 @@ uv run python -m scripts.prova_invio mostra
 uv run python -m app.dunning.cli approva --tenant prova AZIONE
 SOLLECITO_AMBIENTE=produzione MAIL_TRANSPORT=ses \
   uv run python -m app.messaging.cli invia --tenant prova
+# esiti di consegna (dopo qualche minuto): legge e svuota la coda sollecito-prova-esiti
+SOLLECITO_AMBIENTE=produzione MAIL_TRANSPORT=ses \
+  uv run python -m app.messaging.cli esiti --tenant prova
 ```
+
+Senza lo stack del passo 11, `esiti` si ferma con «coda sollecito-prova-esiti inesistente».
+Nella sandbox SES accetta solo destinatari verificati: per provare un rimbalzo e un reclamo
+senza uscire dalla sandbox ci sono gli indirizzi del simulatore di SES
+(`bounce@simulator.amazonses.com`, `complaint@simulator.amazonses.com`), da aggiungere per
+quella prova alla lista ammessa.
 
 Da verificare con il primo invio: il Message-ID dell'email ricevuta è
 `<id restituito da SES>@eu-south-1.amazonses.com` (è quello che salviamo); nessuna intestazione

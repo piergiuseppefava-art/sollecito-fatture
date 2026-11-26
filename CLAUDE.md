@@ -78,7 +78,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · `verifica-invio MESSAGGIO --partito|--non-partito` (invio interrotto, da verificare)
   · `invia --conferma-volume` (oltre il limite di sicurezza) · `sospendi-invii --motivo ...|riprendi-invii`
   · interruttore generale: `SOLLECITO_INVII_SOSPESI=1` in `.env`
-  · invio reale (Brevo, un account per azienda): `messaging.delivery` nel file + `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=brevo` nel .env
+  · invio reale (Amazon SES o Brevo, un account per azienda): `messaging.delivery` nel file + `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=ses` (o `brevo`) nel .env; prova con SES: `docs/PROVA_SES.md`, modello CloudFormation degli esiti `docs/aws/sollecito-ses.yaml`
   · esiti di consegna dal servizio reale (consegnati, rimbalzi, spam): `uv run python -m app.messaging.cli esiti --tenant SLUG`
   · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo.posta_12_marzo [--svuota-mailpit]`
   · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
