@@ -1,26 +1,34 @@
 """Esiti di consegna dal servizio reale: consegnato, rimbalzi, reclami (RF-08, scenario T-14).
 
-Si leggono con le API di Brevo (`GET /v3/smtp/statistics/events`), con la chiave API
-dell'account dell'azienda (`<account>_API_KEY` nel .env), a ogni «Ricevi e classifica» o con
-`messaging.cli esiti`. Più avanti, con il server in HTTPS, arriveranno via webhook: gli
-effetti restano questi (`apply_events`).
+Si leggono a ogni «Ricevi e classifica» o con `messaging.cli esiti`:
+- Amazon SES: dalla coda SQS `<configuration set>-esiti` dell'account AWS dell'azienda, dove
+  il configuration set pubblica (via SNS) solo consegne, rimbalzi, reclami, rifiuti e
+  ritardi (modello CloudFormation `docs/aws/sollecito-ses.yaml`). Nessun server esposto: è il
+  programma a leggere la coda. I messaggi si tolgono dalla coda solo dopo il commit degli
+  effetti; un messaggio illeggibile resta e dopo 5 letture finisce nella coda degli scartati.
+- Brevo: con le API (`GET /v3/smtp/statistics/events`), con la chiave API dell'account
+  dell'azienda (`<account>_API_KEY` nel .env).
+Più avanti, con il server in HTTPS, potranno arrivare via webhook: gli effetti restano questi
+(`apply_events`).
 
 Un evento si collega al messaggio inviato dal tag `sollecito-<id>` (intestazione
-`X-Mailin-Tag` messa dal trasporto), altrimenti dal Message-ID o dalla risposta del server
-SMTP salvata all'invio; l'indirizzo dell'evento deve essere tra i destinatari del messaggio.
-Nel dubbio l'evento non si collega a niente (nessun effetto, solo contato). Ogni evento si
-registra una volta (`delivery_event`): rileggere gli stessi giorni non cambia nulla.
+`X-Mailin-Tag` per Brevo, tag `sollecito` dell'invio per SES), altrimenti dal Message-ID o
+dall'identificativo salvato all'invio; l'indirizzo dell'evento deve essere tra i destinatari
+del messaggio. Nel dubbio l'evento non si collega a niente (nessun effetto, solo contato).
+Ogni evento si registra una volta (`delivery_event`): rileggere gli stessi eventi non cambia
+nulla.
 
 Effetti:
 - consegnato: il messaggio diventa «consegnato»;
-- rimbalzo temporaneo: nessun effetto, il servizio ritenta; dopo 72 ore senza consegna si
-  tratta come definitivo;
+- rimbalzo temporaneo (per SES: ritardo di consegna): nessun effetto, il servizio ritenta;
+  dopo 72 ore senza consegna si tratta come definitivo;
 - rimbalzo definitivo (indirizzo inesistente): il referente con quell'indirizzo è disattivato
   e non riceve più nulla; il messaggio è «respinto» se nessun destinatario diretto l'ha
   ricevuto; senza altri indirizzi validi il cliente resta senza email (`contact_missing`):
   le azioni successive escono con il problema `manca_email` e passano da una persona;
-- non consegnato per blocco o errore del servizio: messaggio «respinto», il referente resta
-  (decide una persona);
+- non consegnato per blocco o errore del servizio (per SES anche il rimbalzo «Transient»,
+  che arriva quando SES ha già smesso di ritentare, e il rifiuto): messaggio «respinto», il
+  referente resta (decide una persona);
 - segnalato come spam o disiscrizione: blocco del cliente «segnalato come spam», fino a revoca
   di una persona, e avviso nella pagina Giornata;
 - aperture e clic: ignorati (tracciamento spento).
@@ -37,7 +45,9 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from email.utils import parseaddr
 
+from sqlalchemy import event as sa_event
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -45,7 +55,13 @@ from app.config import TenantConfig
 from app.dunning.manual import create_hold
 from app.models import Contact, Event, Hold, Message, Tenant
 from app.models.enums import ActorType, HoldReason, MessageDirection, MessageStatus
-from app.sending.transport import SendError, real_sending_problem, tls_context
+from app.sending.transport import (
+    SendError,
+    aws_client,
+    real_sending_problem,
+    ses_credentials,
+    tls_context,
+)
 
 ACTOR = "consegna"
 DELIVERED, SOFT, HARD, BLOCKED, COMPLAINT = (
@@ -64,6 +80,11 @@ BREVO_KINDS = {
     "spam": COMPLAINT,
     "unsubscribed": COMPLAINT,
 }
+# Eventi di SES (pubblicati dal configuration set) -> esito. Il rimbalzo «Transient» arriva
+# quando SES ha già smesso di ritentare: il messaggio non è arrivato, ma l'indirizzo esiste.
+# Ignorati se mai arrivassero: Send, Open, Click, Rendering Failure, Subscription.
+SES_BOUNCES = {"Permanent": HARD, "Transient": BLOCKED, "Undetermined": BLOCKED}
+SES_QUEUE_SUFFIX = "-esiti"  # coda degli esiti: <configuration set>-esiti
 SOFT_LIMIT = timedelta(hours=72)  # rimbalzo temporaneo non risolto: si tratta come definitivo
 BOUNCE_ALARM = Decimal("0.05")  # respinti oltre il 5% degli inviati del giorno
 ALARM_DAYS = 7  # giorni d'invio ricontrollati per l'allarme
@@ -94,6 +115,7 @@ class DeliveryResult:
     contact_missing: list[int] = field(default_factory=list)  # clienti rimasti senza email
     complaints: list[int] = field(default_factory=list)  # clienti bloccati per spam
     alarms: list[str] = field(default_factory=list)
+    unreadable: int = 0  # messaggi della coda non riconosciuti (restano in coda)
 
 
 # --- lettura da Brevo --------------------------------------------------------------------
@@ -154,13 +176,165 @@ class BrevoEvents:
             offset += self.page
 
 
-def events_source(cfg: TenantConfig) -> BrevoEvents | None:
+# --- lettura da Amazon SES (coda SQS) ----------------------------------------------------
+
+
+def _address(text: str) -> str:
+    return parseaddr(str(text))[1].strip().lower()
+
+
+def parse_ses(body: str) -> list[DeliveryEvent]:
+    """Corpo di un messaggio della coda -> eventi che contano. Il corpo è l'evento di SES
+    (consegna «raw» da SNS) o la notifica SNS che lo contiene. ValueError se non è un evento
+    di SES riconoscibile."""
+    try:
+        data = json.loads(body)
+        if data.get("Type") == "Notification" and "Message" in data:
+            data = json.loads(data["Message"])
+        kind = data.get("eventType") or data.get("notificationType")
+        if not kind:
+            raise ValueError("manca il tipo di evento")
+        mail = data.get("mail") or {}
+        ref = str(mail.get("messageId") or "")
+        ids = (mail.get("tags") or {}).get("sollecito") or []
+        tag = f"sollecito-{ids[0]}" if ids else None
+
+        def make(kind: str, email: str, when: str, reason: str | None = None):
+            return DeliveryEvent(kind, _address(email), _when(str(when)), ref, tag,
+                                 reason or None)  # fmt: skip
+
+        if kind == "Delivery":
+            d = data["delivery"]
+            return [make(DELIVERED, r, d["timestamp"]) for r in d["recipients"]]
+        if kind == "Bounce":
+            b = data["bounce"]
+            esito = SES_BOUNCES.get(b.get("bounceType"), BLOCKED)
+            why = f"{b.get('bounceType')}/{b.get('bounceSubType')}"
+            return [make(esito, r["emailAddress"], b["timestamp"],
+                         f"{why}: {r['diagnosticCode']}" if r.get("diagnosticCode") else why)
+                    for r in b["bouncedRecipients"]]  # fmt: skip
+        if kind == "Complaint":
+            c = data["complaint"]
+            return [make(COMPLAINT, r["emailAddress"], c["timestamp"],
+                         c.get("complaintFeedbackType"))
+                    for r in c["complainedRecipients"]]  # fmt: skip
+        if kind == "DeliveryDelay":
+            d = data["deliveryDelay"]
+            return [make(SOFT, r["emailAddress"], d["timestamp"],
+                         f"{d.get('delayType')}: {r.get('diagnosticCode') or ''}".rstrip(": "))
+                    for r in d["delayedRecipients"]]  # fmt: skip
+        if kind == "Reject":
+            reason = f"rifiutato da SES: {(data.get('reject') or {}).get('reason')}"
+            return [make(BLOCKED, r, mail["timestamp"], reason) for r in mail["destination"]]
+        return []
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"evento di SES incompleto: {exc!r}") from exc
+
+
+class SqsEvents:
+    """Esiti di SES dalla coda SQS dell'azienda. La coda contiene solo ciò che non è ancora
+    stato tolto: le date di `fetch` non servono. `acknowledge` toglie dalla coda i messaggi
+    letti: va chiamata dopo il commit (vedi `sync_delivery`)."""
+
+    client_factory = staticmethod(aws_client)  # sostituibile nei test: nessuna connessione
+    rounds = 100  # al massimo 1000 messaggi per lettura: il resto alla prossima
+    visibility = 300  # secondi in cui i messaggi letti restano nascosti agli altri lettori
+
+    def __init__(self, cfg: TenantConfig):
+        delivery = cfg.messaging.delivery
+        self.region = delivery.region
+        self.queue_name = delivery.configuration_set + SES_QUEUE_SUFFIX
+        self.keys = ses_credentials(delivery)
+        self.client = self.client_factory("sqs", self.region, *self.keys)
+        self.queue_url: str | None = None
+        self.handles: list[str] = []
+        self.unreadable = 0
+
+    def call(self, method: str, **params) -> dict:
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        try:
+            return getattr(self.client, method)(**params)
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if "NonExistentQueue" in code or "QueueDoesNotExist" in code:
+                raise SendError(f"coda {self.queue_name} inesistente: crea le risorse con il "
+                                "modello docs/aws/sollecito-ses.yaml") from exc  # fmt: skip
+            raise SendError(f"esiti di consegna non letti da SES: {exc}") from exc
+        except BotoCoreError as exc:
+            raise SendError(f"esiti di consegna non letti da SES: {exc}") from exc
+
+    def url(self) -> str:
+        """Indirizzo della coda dal numero dell'account (GetCallerIdentity non chiede
+        permessi: all'utente IAM bastano quelli sulla coda)."""
+        if self.queue_url is None:
+            from botocore.exceptions import BotoCoreError, ClientError
+
+            try:
+                sts = self.client_factory("sts", self.region, *self.keys)
+                account = sts.get_caller_identity()["Account"]
+            except (BotoCoreError, ClientError) as exc:
+                raise SendError(f"account AWS non letto: {exc}") from exc
+            self.queue_url = f"https://sqs.{self.region}.amazonaws.com/{account}/{self.queue_name}"
+        return self.queue_url
+
+    def fetch(self, start: date | None = None, end: date | None = None) -> list[DeliveryEvent]:
+        events: list[DeliveryEvent] = []
+        for _ in range(self.rounds):
+            batch = self.call("receive_message", QueueUrl=self.url(), MaxNumberOfMessages=10,
+                              WaitTimeSeconds=1, VisibilityTimeout=self.visibility)  # fmt: skip
+            messages = batch.get("Messages") or []
+            if not messages:
+                break
+            for m in messages:
+                try:
+                    events += parse_ses(m["Body"])
+                except ValueError:
+                    self.unreadable += 1  # resta in coda; dopo 5 letture va negli scartati
+                    continue
+                self.handles.append(m["ReceiptHandle"])
+        return events
+
+    def acknowledge(self) -> None:
+        """Toglie dalla coda i messaggi letti. Se non riesce restano in coda e si rileggono
+        più tardi senza effetti doppi (ogni evento si registra una volta)."""
+        handles, self.handles = self.handles, []
+        for i in range(0, len(handles), 10):
+            entries = [{"Id": str(n), "ReceiptHandle": h}
+                       for n, h in enumerate(handles[i:i + 10])]  # fmt: skip
+            try:
+                self.call("delete_message_batch", QueueUrl=self.url(), Entries=entries)
+            except SendError:
+                return
+
+
+PENDING = "sollecito_dopo_il_commit"
+
+
+def _run_pending(session: Session) -> None:
+    pending, session.info[PENDING] = session.info.get(PENDING, []), []
+    for fn in pending:
+        fn()
+
+
+def _drop_pending(session: Session, previous_transaction) -> None:
+    session.info[PENDING] = []
+
+
+def after_commit(session: Session, fn) -> None:
+    """`fn` dopo il commit della transazione in corso; se la transazione si annulla, niente."""
+    if not sa_event.contains(session, "after_commit", _run_pending):
+        sa_event.listen(session, "after_commit", _run_pending)
+        sa_event.listen(session, "after_soft_rollback", _drop_pending)
+    session.info.setdefault(PENDING, []).append(fn)
+
+
+def events_source(cfg: TenantConfig) -> BrevoEvents | SqsEvents | None:
     """Da dove leggere gli esiti dell'azienda: None se su questa macchina si usa Mailpit."""
     if real_sending_problem(cfg):
         return None
-    if cfg.messaging.delivery.provider != "brevo":
-        # SES: esiti dalla coda SQS del configuration set (passo 2 del piano SES).
-        return None
+    if cfg.messaging.delivery.provider == "ses":
+        return SqsEvents(cfg)
     name = f"{cfg.messaging.delivery.account}_API_KEY"
     key = os.environ.get(name, "").strip()
     if not key:
@@ -395,12 +569,20 @@ def sync_delivery(session: Session, cfg: TenantConfig, tenant: Tenant, today: da
     start = date.fromisoformat(last) - timedelta(days=2) if last else live_from
     start = max(start, today - timedelta(days=89))  # Brevo: al massimo 90 giorni
     result = apply_events(session, tenant, source.fetch(start, today), today, now)
+    result.unreadable = getattr(source, "unreadable", 0)
+    payload = {
+        "data": today.isoformat(),
+        "dal": start.isoformat(),
+        **{k: v for k, v in result.counts.items()},
+        "non_collegati": result.unmatched,
+    }
+    if result.unreadable:
+        payload["illeggibili"] = result.unreadable
     session.add(Event(tenant_id=tenant.id, actor_type=ActorType.SYSTEM, actor=ACTOR,
-                      event_type="delivery_synced",
-                      payload={"data": today.isoformat(), "dal": start.isoformat(),
-                               **{k: v for k, v in result.counts.items()},
-                               "non_collegati": result.unmatched}))  # fmt: skip
+                      event_type="delivery_synced", payload=payload))  # fmt: skip
     session.flush()
+    if hasattr(source, "acknowledge"):  # coda SQS: si svuota solo a effetti salvati
+        after_commit(session, source.acknowledge)
     return result
 
 

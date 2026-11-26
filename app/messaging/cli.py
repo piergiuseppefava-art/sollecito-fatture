@@ -253,6 +253,9 @@ def print_delivery(r) -> None:
     print("Esiti letti: " + (", ".join(f"{k} {n}" for k, n in sorted(r.counts.items()))
                              or "nessuno nuovo")
           + (f"; non collegati {r.unmatched}" if r.unmatched else ""))  # fmt: skip
+    if r.unreadable:
+        print(f"Messaggi della coda non riconosciuti: {r.unreadable} (restano in coda; dopo "
+              "5 letture vanno nella coda degli scartati)")  # fmt: skip
     if r.bounced:
         print(f"Respinti: messaggi {', '.join(map(str, r.bounced))}")
     if r.deactivated:

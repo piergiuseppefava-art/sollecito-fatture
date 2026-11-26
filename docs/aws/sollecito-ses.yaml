@@ -1,0 +1,119 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Sollecito: esiti di consegna di Amazon SES per un'azienda (configuration set -> SNS -> SQS,
+  letti dal programma; nessun server esposto). Solo consegne, rimbalzi, reclami, rifiuti e
+  ritardi: mai aperture o clic. Il configuration set va creato prima, a mano, senza
+  tracciamento (docs/PROVA_SES.md). Le risorse delle risposte arrivano con il passo 3.
+
+Parameters:
+  Nome:
+    Type: String
+    Default: sollecito-prova
+    AllowedPattern: "^[a-z0-9-]{1,64}$"
+    Description: >-
+      Nome del configuration set già creato in SES; è anche il prefisso delle risorse
+      (coda <Nome>-esiti letta dal programma).
+
+Resources:
+  # Coda degli scartati: messaggi che il programma non riconosce, dopo 5 letture.
+  EsitiScartati:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${Nome}-esiti-scartati"
+      MessageRetentionPeriod: 1209600 # 14 giorni
+      SqsManagedSseEnabled: true
+
+  # Coda letta da `messaging.cli esiti` e da «Ricevi e classifica».
+  EsitiCoda:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${Nome}-esiti"
+      MessageRetentionPeriod: 1209600 # 14 giorni: basta leggere almeno ogni due settimane
+      VisibilityTimeout: 300
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt EsitiScartati.Arn
+        maxReceiveCount: 5
+
+  EsitiArgomento:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${Nome}-esiti"
+
+  # Solo SES, solo da questo account e da questo configuration set, può pubblicare.
+  EsitiArgomentoPermessi:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref EsitiArgomento
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PubblicaSoloSesDaQuestoConfigurationSet
+            Effect: Allow
+            Principal:
+              Service: ses.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref EsitiArgomento
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${Nome}"
+
+  # Solo questo argomento SNS può scrivere nella coda.
+  EsitiCodaPermessi:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref EsitiCoda
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ScriveSoloLArgomentoDegliEsiti
+            Effect: Allow
+            Principal:
+              Service: sns.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt EsitiCoda.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref EsitiArgomento
+
+  # Consegna «raw»: nella coda arriva l'evento di SES così com'è.
+  EsitiIscrizione:
+    Type: AWS::SNS::Subscription
+    DependsOn: EsitiCodaPermessi
+    Properties:
+      TopicArn: !Ref EsitiArgomento
+      Protocol: sqs
+      Endpoint: !GetAtt EsitiCoda.Arn
+      RawMessageDelivery: true
+
+  # Cosa pubblica il configuration set: niente «send», «open», «click», «subscription».
+  EsitiDestinazione:
+    Type: AWS::SES::ConfigurationSetEventDestination
+    DependsOn:
+      - EsitiArgomentoPermessi
+      - EsitiIscrizione
+    Properties:
+      ConfigurationSetName: !Ref Nome
+      EventDestination:
+        Name: esiti
+        Enabled: true
+        MatchingEventTypes:
+          - delivery
+          - bounce
+          - complaint
+          - reject
+          - deliveryDelay
+        SnsDestination:
+          TopicARN: !Ref EsitiArgomento
+
+Outputs:
+  CodaEsiti:
+    Description: Coda letta dal programma
+    Value: !Ref EsitiCoda
+  CodaScartati:
+    Description: Messaggi non riconosciuti (da guardare a mano se non è vuota)
+    Value: !Ref EsitiScartati
