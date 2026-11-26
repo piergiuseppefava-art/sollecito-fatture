@@ -45,7 +45,7 @@ from app.config import TenantConfig
 from app.dunning.manual import create_hold
 from app.models import Contact, Event, Hold, Message, Tenant
 from app.models.enums import ActorType, HoldReason, MessageDirection, MessageStatus
-from app.sending.transport import SendError, real_sending_problem
+from app.sending.transport import SendError, real_sending_problem, tls_context
 
 ACTOR = "consegna"
 DELIVERED, SOFT, HARD, BLOCKED, COMPLAINT = (
@@ -117,13 +117,18 @@ def parse_brevo(data: dict) -> list[DeliveryEvent]:
     return out
 
 
+def brevo_open(request: urllib.request.Request, timeout: float):
+    """Richiesta HTTPS all'API di Brevo, con i certificati di `certifi` (vedi transport)."""
+    return urllib.request.urlopen(request, timeout=timeout, context=tls_context())
+
+
 class BrevoEvents:
     """Eventi delle email transazionali dell'account Brevo di un'azienda."""
 
     url = "https://api.brevo.com/v3/smtp/statistics/events"
     page = 2500
 
-    def __init__(self, api_key: str, opener=urllib.request.urlopen):
+    def __init__(self, api_key: str, opener=brevo_open):
         self.api_key, self.opener = api_key, opener
 
     def fetch(self, start: date, end: date) -> list[DeliveryEvent]:

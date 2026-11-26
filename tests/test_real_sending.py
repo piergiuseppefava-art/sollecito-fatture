@@ -9,6 +9,7 @@ server SMTP di Brevo è sostituito da `FakeSmtp`.
 
 import os
 import smtplib
+import ssl
 from dataclasses import replace
 from datetime import date
 from email.message import EmailMessage
@@ -77,7 +78,7 @@ class FakeSmtp:
         return False
 
     def starttls(self, context=None):
-        self.log["tls"] = True
+        self.log["tls"] = context
 
     def login(self, user, key):
         if user in FakeSmtp.suspended:
@@ -202,12 +203,30 @@ def test_invio_con_brevo(tmp_path, monkeypatch):
     production(monkeypatch, "BREVO_LORVANI")
     result = sender_for(cfg).send(email(cfg, "amm@rossi-impianti.it", cc=["giulia@lorvani.it"]))
     (conn,) = FakeSmtp.connections
-    assert (conn["host"], conn["port"], conn["tls"]) == ("smtp-relay.brevo.com", 587, True)
+    assert (conn["host"], conn["port"]) == ("smtp-relay.brevo.com", 587)
+    assert verifies_with_certifi(conn["tls"])
     assert conn["login"] == ("login-brevo_lorvani@smtp-brevo.com", "chiave-brevo_lorvani")
     assert conn["from"] == cfg.messaging.from_address.lower()
     assert conn["rcpt"] == ["amm@rossi-impianti.it", "giulia@lorvani.it"]
     assert result.message_id == "<sollecito-1@lorvani.example>"
     assert "brevo-123" in result.provider_id
+
+
+def verifies_with_certifi(context) -> bool:
+    return (
+        isinstance(context, ssl.SSLContext)
+        and context.verify_mode == ssl.CERT_REQUIRED
+        and context.check_hostname
+        and context.cert_store_stats()["x509_ca"] > 0
+    )
+
+
+def test_certificati_da_certifi_anche_senza_quelli_del_sistema(tmp_path, monkeypatch):
+    """Python senza elenco delle autorità (python.org senza «Install Certificates»)."""
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "manca.pem"))
+    monkeypatch.setenv("SSL_CERT_DIR", str(tmp_path / "manca"))
+    assert ssl.create_default_context().cert_store_stats()["x509_ca"] == 0  # il caso del 26/11
+    assert verifies_with_certifi(transport.tls_context())
 
 
 def test_domini_riservati_mai(tmp_path, monkeypatch):

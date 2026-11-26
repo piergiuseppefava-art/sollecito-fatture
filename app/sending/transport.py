@@ -18,6 +18,10 @@ Nei test le chiavi e le variabili d'ambiente dell'invio sono tolte (tests/confte
 
 Impostazioni in .env (con questi valori predefiniti):
   MAIL_TRANSPORT=mailpit   SMTP_HOST=127.0.0.1   SMTP_PORT=1025
+
+Connessioni sicure verso Brevo (SMTP e API): certificati verificati con l'elenco di `certifi`,
+non con quello del sistema, che su alcune macchine manca (Python di python.org senza
+«Install Certificates»): l'invio non dipende da come è configurato il server.
 """
 
 import os
@@ -29,6 +33,8 @@ from email.policy import SMTP as SMTP_POLICY
 from email.utils import formataddr, formatdate, getaddresses, make_msgid, parseaddr
 from typing import Protocol
 
+import certifi
+
 from app.config import DeliveryConfig, TenantConfig
 from app.messaging.pdf import Attachment
 from app.models import Message
@@ -39,6 +45,11 @@ BREVO_HOST, BREVO_PORT = "smtp-relay.brevo.com", 587
 # Domini che non esistono per definizione (RFC 2606 e 6761): mai inviati da un servizio reale.
 RESERVED_SUFFIXES = (".example", ".test", ".invalid", ".localhost")
 RESERVED_DOMAINS = frozenset({"example.com", "example.net", "example.org", "localhost"})
+
+
+def tls_context() -> ssl.SSLContext:
+    """Contesto TLS per i servizi esterni: autorità di `certifi`, certificato e nome verificati."""
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 class SendError(RuntimeError):
@@ -135,7 +146,7 @@ class BrevoSender:
         data = email.as_bytes(policy=SMTP_POLICY)
         try:
             with self.smtp_factory(BREVO_HOST, BREVO_PORT, timeout=self.timeout) as smtp:
-                smtp.starttls(context=ssl.create_default_context())
+                smtp.starttls(context=tls_context())
                 smtp.login(self.login, self.key)
                 code, resp = smtp.mail(sender)
                 if code != 250:

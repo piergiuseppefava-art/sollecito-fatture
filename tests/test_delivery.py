@@ -26,7 +26,15 @@ from app.sending.delivery import (
 )
 from app.sending.dispatcher import Outbox
 from app.sending.transport import SendError, sender_from_env
-from tests.test_real_sending import FIRST_DAY, FakeSmtp, fake_smtp, load, production, setup_tenant
+from tests.test_real_sending import (
+    FIRST_DAY,
+    FakeSmtp,
+    fake_smtp,
+    load,
+    production,
+    setup_tenant,
+    verifies_with_certifi,
+)
 
 __all__ = ["fake_smtp"]  # fixture automatica del modulo importato: server SMTP finto
 NOW = datetime(2026, 5, 11, 15, 0, tzinfo=UTC)
@@ -93,6 +101,20 @@ def test_lettura_a_pagine_con_la_chiave_dell_azienda():
     q = parse_qs(urlparse(calls[0].full_url).query)
     assert (q["startDate"], q["endDate"], q["sort"]) == (["2026-05-01"], ["2026-05-11"], ["asc"])
     assert calls[0].get_header("Api-key") == "chiave-api"
+
+
+def test_api_di_brevo_con_i_certificati_di_certifi(monkeypatch):
+    from app.sending import delivery
+
+    seen = {}
+
+    def urlopen(request, timeout, context):
+        seen["context"] = context
+        return io.BytesIO(b'{"events": []}')
+
+    monkeypatch.setattr(delivery.urllib.request, "urlopen", urlopen)
+    assert BrevoEvents("chiave-api").fetch(date(2026, 5, 1), date(2026, 5, 11)) == []
+    assert verifies_with_certifi(seen["context"])
 
 
 def test_fonte_degli_esiti(tmp_path, monkeypatch):
