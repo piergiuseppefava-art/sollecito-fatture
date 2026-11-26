@@ -1,0 +1,51 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "InviaSoloComeAmministrazioneDellAzienda",
+      "Effect": "Allow",
+      "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": [
+        "arn:aws:ses:eu-south-1:ACCOUNT_ID:identity/*",
+        "arn:aws:ses:eu-south-1:ACCOUNT_ID:configuration-set/sollecito-prova"
+      ],
+      "Condition": {
+        "StringEquals": {"ses:FromAddress": "amministrazione@prove.synapseplus.it.com"}
+      }
+    },
+    {
+      "Sid": "LeggeLoStatoDellAccount",
+      "Effect": "Allow",
+      "Action": ["ses:GetAccount"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "LeggeDominioEConfigurationSet",
+      "Effect": "Allow",
+      "Action": [
+        "ses:GetEmailIdentity",
+        "ses:GetConfigurationSet",
+        "ses:GetConfigurationSetEventDestinations"
+      ],
+      "Resource": [
+        "arn:aws:ses:eu-south-1:ACCOUNT_ID:identity/prove.synapseplus.it.com",
+        "arn:aws:ses:eu-south-1:ACCOUNT_ID:configuration-set/sollecito-prova"
+      ]
+    },
+    {
+      "Sid": "LeggeLeCodeDiEsitiERisposte",
+      "Effect": "Allow",
+      "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
+      "Resource": [
+        "arn:aws:sqs:eu-south-1:ACCOUNT_ID:sollecito-prova-esiti",
+        "arn:aws:sqs:eu-south-1:ACCOUNT_ID:sollecito-prova-risposte"
+      ]
+    },
+    {
+      "Sid": "LeggeLeRisposteRicevute",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": "arn:aws:s3:::sollecito-prova-risposte-ACCOUNT_ID/risposte/*"
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+# Prova reale dell'invio con Amazon SES
+
+Piano approvato il 26/11/2026 (decisione dell'utente: SES in una regione UE al posto di Brevo
+gratuito, che aggiunge un link di disiscrizione e un tracciamento non disattivabili). Brevo
+resta disponibile nel codice. Per la prova un solo account AWS; per il pilota **un account AWS
+per azienda** (un'organizzazione AWS gratuita può raccoglierli).
+
+Nomi usati dalla prova (li usano anche il file `prova.yaml`, i permessi IAM e il modello
+CloudFormation dei passi 2 e 3):
+
+| Cosa | Nome |
+|---|---|
+| Regione | `eu-south-1` (Milano) |
+| Dominio di invio | `prove.synapseplus.it.com`, mittente `amministrazione@prove.synapseplus.it.com` |
+| MAIL FROM | `bounce.prove.synapseplus.it.com` |
+| Risposte | `risposte.prove.synapseplus.it.com` |
+| Configuration set | `sollecito-prova` |
+| Code SQS | `sollecito-prova-esiti`, `sollecito-prova-risposte` |
+| Contenitore S3 delle risposte | `sollecito-prova-risposte-<ACCOUNT_ID>`, cartella `risposte/` |
+| Utente IAM del programma | `sollecito-prova` |
+
+## 1. Su AWS (tu)
+
+**Account e sicurezza**
+1. Crea l'account; MFA sull'utente principale (root), poi non usarlo più.
+2. Un utente amministratore per la console, con MFA.
+3. «Billing» → «Budgets»: budget di 5 $/mese con avviso via email.
+
+**Regione**
+4. «Account» → «AWS Regions»: abilita **Europe (Milan) eu-south-1** se non è attiva.
+5. Lavora sempre con Milano selezionata in alto a destra (la sandbox vale per regione).
+
+**Dominio**
+6. SES → «Identities» → «Create identity» → «Domain»: `prove.synapseplus.it.com`, Easy DKIM,
+   RSA 2048 bit.
+7. Cloudflare: i **3 CNAME** che SES mostra (`<codice>._domainkey.prove` →
+   `<codice>.dkim.amazonses.com`), stato proxy **«Solo DNS»** (nuvoletta grigia). Convivono con i
+   CNAME di Brevo (nomi diversi). Il DMARC `_dmarc.prove` (`p=none`) resta.
+
+**MAIL FROM personalizzato** (Return-Path sul nostro dominio)
+8. Sull'identità: «Custom MAIL FROM domain» → `bounce.prove.synapseplus.it.com`; se qualcosa non
+   va: «Use default MAIL FROM domain».
+9. Cloudflare:
+
+   | Tipo | Nome | Valore | Priorità |
+   |---|---|---|---|
+   | MX | `bounce.prove` | `feedback-smtp.eu-south-1.amazonses.com` | 10 |
+   | TXT | `bounce.prove` | `v=spf1 include:amazonses.com ~all` | — |
+
+10. **Configuration set** (serve già per inviare): SES → «Configuration sets» → «Create set» →
+    nome `sollecito-prova`. **Non** aggiungere destinazioni di eventi (le aggiunge il modello
+    CloudFormation del passo 2, solo consegne, rimbalzi e reclami) e **non** attivare
+    tracciamento di aperture o clic.
+
+**Risposte** (dopo il passo 3 del codice)
+11. Gli MX di `risposte.prove` passano da `sendinblue` a `inbound-smtp.eu-south-1.amazonaws.com`
+    (priorità 10).
+12. Le risorse (contenitore S3, code SQS, notifiche SNS, regola di ricezione, destinazione degli
+    esiti) con il modello CloudFormation che arriva con i passi 2 e 3.
+
+**Utente per il programma**
+13. IAM → «Users» → «Create user» `sollecito-prova`, **senza** accesso alla console. «Add
+    permissions» → «Create inline policy» → JSON: il testo di
+    [`docs/aws/iam-sollecito-prova.json`](aws/iam-sollecito-prova.json), sostituendo
+    `ACCOUNT_ID` (7 volte) con il numero dell'account (12 cifre, in alto a destra nella
+    console). Poi «Security credentials» → «Create access key» → «Application running outside
+    AWS». Nel `.env` (mai altrove):
+
+    ```
+    SES_PROVA_ACCESS_KEY_ID=...
+    SES_PROVA_SECRET_ACCESS_KEY=...
+    ```
+
+    Cosa può fare: inviare solo come `amministrazione@prove…` e solo con il configuration set
+    `sollecito-prova`; leggere stato dell'account, dominio e configuration set; leggere e
+    cancellare messaggi dalle due code; leggere i file delle risposte. Niente altro (nessuna
+    modifica a SES, IAM, DNS). `identity/*` serve nella sandbox, dove SES controlla anche i
+    destinatari verificati; la condizione sul mittente resta.
+
+**Sandbox e uscita**
+14. Nella sandbox (200 email al giorno, 1 al secondo, solo verso indirizzi verificati): SES →
+    «Identities» → «Create identity» → «Email address» per ciascuna casella di prova, e clic sul
+    link che arriva.
+15. Uscita: «Account dashboard» → «Request production access»: Transactional, Website URL (la
+    pagina del servizio), Additional contacts (la tua email), English. Se AWS chiede i
+    dettagli, il testo è nella sezione «Testo per AWS» qui sotto. Prima risposta entro 96 ore.
+
+## 2. Comandi della prova
+
+```sh
+# azienda finta «prova» con SES (config/tenants/prova.yaml, fuori dal repository)
+uv run python -m scripts.prova_invio prepara --caselle CASELLA1 CASELLA2
+uv run python -m app.config valida prova
+uv run python -m scripts.prova_invio mostra
+uv run python -m app.dunning.cli approva --tenant prova AZIONE
+SOLLECITO_AMBIENTE=produzione MAIL_TRANSPORT=ses \
+  uv run python -m app.messaging.cli invia --tenant prova
+```
+
+Da verificare con il primo invio: il Message-ID dell'email ricevuta è
+`<id restituito da SES>@eu-south-1.amazonses.com` (è quello che salviamo); nessuna intestazione
+`List-Unsubscribe`, nessuna immagine nell'HTML, link non riscritti; `DKIM-Signature` con
+`d=prove.synapseplus.it.com`; Return-Path su `bounce.prove…`.
+
+## Testo per AWS (richiesta di produzione)
+
+> We are building a B2B accounts-receivable service for Italian manufacturing companies. On
+> behalf of each client company, we send transactional payment reminders about specific,
+> already-issued invoices to the accounting contacts of that company's business customers.
+> These are existing commercial relationships: every recipient is a customer who received the
+> invoices, and every message refers to their own overdue or upcoming invoices. We send no
+> marketing, newsletters or purchased lists. Expected volume per client: 200–1,500 emails per
+> month, at most a few dozen per day, sent on business days after a person approves them.
+> Recipients come from the client's accounting system (verified invoice contacts). Bounces and
+> complaints are received through a configuration set with SNS/SQS. A hard bounce
+> automatically deactivates the address. A complaint stops all further reminders to that
+> customer until a person reviews it. Open and click tracking is disabled. Messages are
+> authenticated with DKIM (Easy DKIM), a custom MAIL FROM subdomain, and DMARC. Replies go to a
+> dedicated subdomain received by SES, and a person reviews them. We are currently in a pilot
+> phase with a test domain (prove.synapseplus.it.com), sending only to our own mailboxes.

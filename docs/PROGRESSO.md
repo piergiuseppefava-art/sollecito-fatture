@@ -1497,3 +1497,38 @@ solo HTML con l'immagine di tracciamento: 6,5, peggio); **Brevo aggiunge da solo
 consegnargli i solleciti; da noi l'evento blocca il cliente e passa da una persona (già così),
 ma va detto all'azienda. Il sottodominio di invio `prove` non ha MX (il mittente non riceve
 posta). Decisione dell'utente: si tiene l'HTML.
+
+## Invio reale con Amazon SES (piano approvato il 2026-11-26)
+
+Decisione dell'utente dopo la prova con Brevo: niente riscaldamento su Brevo; il link di
+disiscrizione che Brevo aggiunge (non removibile sotto Enterprise: un debitore smetterebbe di
+ricevere i solleciti con un clic) e il tracciamento non disattivabile rendono Brevo gratuito
+inadatto. Si passa ad **Amazon SES in regione UE (Milano, eu-south-1)**; Brevo resta nel codice.
+Decisioni: **un account AWS per azienda** (per la prova uno solo); `boto3` approvato; risorse
+di esiti e risposte con un modello CloudFormation. Passi: 1 trasporto, 2 esiti (SNS → SQS, letti
+dal programma: niente server esposto), 3 risposte (ricezione SES → S3 + SQS), 4 `valida --dns` e
+`--ses`, scheda, prova reale e mail-tester. Fatti verificati sulla documentazione AWS: Milano
+riceve email ma non ha l'SMTP di invio (serve l'API, quindi `boto3`); SES sostituisce il
+Message-ID; nessuna immagine di tracciamento senza un configuration set con eventi di apertura;
+nessun `List-Unsubscribe` senza `ListManagementOptions`.
+
+### Passo 1 — Trasporto SES (fatto, 2026-11-26)
+
+**Fatto.** `messaging.delivery.provider: ses` con `region` (solo regioni `eu-*`: i dati restano
+in Europa) e `configuration_set` obbligatori; chiavi dell'utente IAM dell'azienda nel .env
+(`SES_<SLUG>_ACCESS_KEY_ID`, `SES_<SLUG>_SECRET_ACCESS_KEY`; prefisso predefinito `SES_<SLUG>`).
+`SesSender` (`app/sending/transport.py`): API SESv2 `SendEmail` con il messaggio costruito da
+`build_email`; destinatari della busta = quelli controllati (lista ammessa, domini riservati,
+mittente dell'azienda, come per Brevo); etichetta `sollecito=<id>` per gli esiti; mai
+`ListManagementOptions` e un'email con `List-Unsubscribe` è rifiutata; il Message-ID salvato è
+quello di SES (`<id>@eu-south-1.amazonses.com`, da confermare con l'invio reale); destinatario
+non verificato nella sandbox = destinatario rifiutato (il messaggio resta approvato); altri
+errori di SES fermano l'invio. Client AWS creato solo con le chiavi dell'azienda (mai
+`~/.aws` né `AWS_*`) e i certificati di `certifi`. Le tre condizioni per l'invio reale valgono
+anche per SES (`MAIL_TRANSPORT=ses`). Nei test le variabili `SES_*` e `AWS_*` sono tolte.
+`scripts/prova_invio.py prepara` scrive la prova per SES (`--servizio brevo` per Brevo).
+Scheda per l'utente `docs/PROVA_SES.md`, permessi IAM in `docs/aws/iam-sollecito-prova.json`.
+Cambiamento di un test esistente: il messaggio di `MAIL_TRANSPORT` sconosciuto ora dice
+«mailpit, ses o brevo». Test: 20 nuovi in `tests/test_ses_sending.py`; 587 passati; test lento
+passato. **Resta:** `esiti` e `valida --dns` per le aziende SES non fanno ancora nulla (passi 2
+e 4); Website URL per la richiesta di produzione (dall'utente).
