@@ -187,6 +187,11 @@ def test_aperture_clic_e_invio_ignorati():
         assert parse_ses(json.dumps({"eventType": kind, "mail": {"messageId": "x"}})) == []
 
 
+def test_avviso_di_prova_di_ses_tolto_senza_effetti():
+    """SES lo pubblica (testo, non JSON) quando nasce la destinazione degli esiti."""
+    assert parse_ses("Successfully validated SNS topic for Amazon SES event publishing.") == []
+
+
 @pytest.mark.parametrize("body", ["non json", "{}", '{"eventType": "Bounce", "mail": {}}'])
 def test_evento_irriconoscibile(body):
     with pytest.raises(ValueError):

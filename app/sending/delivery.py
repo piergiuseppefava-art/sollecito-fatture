@@ -85,6 +85,8 @@ BREVO_KINDS = {
 # Ignorati se mai arrivassero: Send, Open, Click, Rendering Failure, Subscription.
 SES_BOUNCES = {"Permanent": HARD, "Transient": BLOCKED, "Undetermined": BLOCKED}
 SES_QUEUE_SUFFIX = "-esiti"  # coda degli esiti: <configuration set>-esiti
+# Testo (non JSON) che SES pubblica una volta quando nasce la destinazione: si toglie e basta.
+SES_VALIDATION = "Successfully validated SNS topic for Amazon SES event publishing"
 SOFT_LIMIT = timedelta(hours=72)  # rimbalzo temporaneo non risolto: si tratta come definitivo
 BOUNCE_ALARM = Decimal("0.05")  # respinti oltre il 5% degli inviati del giorno
 ALARM_DAYS = 7  # giorni d'invio ricontrollati per l'allarme
@@ -186,7 +188,9 @@ def _address(text: str) -> str:
 def parse_ses(body: str) -> list[DeliveryEvent]:
     """Corpo di un messaggio della coda -> eventi che contano. Il corpo è l'evento di SES
     (consegna «raw» da SNS) o la notifica SNS che lo contiene. ValueError se non è un evento
-    di SES riconoscibile."""
+    di SES riconoscibile; nessun evento per l'avviso di prova di SES."""
+    if body.strip().startswith(SES_VALIDATION):
+        return []
     try:
         data = json.loads(body)
         if data.get("Type") == "Notification" and "Message" in data:
