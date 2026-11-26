@@ -106,6 +106,8 @@ CloudFormation dei passi 2 e 3):
 ```sh
 # azienda finta «prova» con SES (config/tenants/prova.yaml, fuori dal repository)
 uv run python -m scripts.prova_invio prepara --caselle CASELLA1 CASELLA2
+# clienti già sollecitati (es. dalla prova con Brevo): altri quattro con --giro 2, 3...
+uv run python -m scripts.prova_invio prepara --giro 2 --caselle CASELLA1 CASELLA2
 uv run python -m app.config valida prova
 uv run python -m scripts.prova_invio mostra
 uv run python -m app.dunning.cli approva --tenant prova AZIONE
@@ -117,6 +119,8 @@ SOLLECITO_AMBIENTE=produzione MAIL_TRANSPORT=ses \
 ```
 
 Senza lo stack del passo 11, `esiti` si ferma con «coda sollecito-prova-esiti inesistente».
+Il primo messaggio della coda è l'avviso di SES «Successfully validated SNS topic…»: `esiti`
+lo toglie senza effetti.
 Nella sandbox SES accetta solo destinatari verificati: per provare un rimbalzo e un reclamo
 senza uscire dalla sandbox ci sono gli indirizzi del simulatore di SES
 (`bounce@simulator.amazonses.com`, `complaint@simulator.amazonses.com`), da aggiungere per

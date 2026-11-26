@@ -3,12 +3,15 @@
 
     uv run python -m scripts.prova_invio prepara --caselle a@gmail.com b@outlook.com
     uv run python -m scripts.prova_invio prepara --servizio brevo --caselle ...
+    uv run python -m scripts.prova_invio prepara --giro 2 --caselle ...  # altri 4 clienti
     uv run python -m scripts.prova_invio mostra
 
 `prepara` scrive `config/tenants/prova.yaml` (fuori dal repository: contiene le caselle di
 prova), crea nel database principale l'azienda finta «prova» con quattro clienti i cui
 referenti sono le caselle, calcola i solleciti di oggi e ne scrive i testi con i modelli
-(nessuna chiamata a Claude). Rifarlo non duplica nulla. `mostra` stampa destinatari e testi
+(nessuna chiamata a Claude). Rifarlo non duplica nulla. Con `--giro N` crea altri quattro
+clienti uguali (codici e numeri di fattura diversi): servono per una nuova prova quando i
+primi sono già stati sollecitati. `mostra` stampa destinatari e testi
 dei messaggi in attesa. Nessuno dei due invia: l'invio lo lancia l'utente, dopo aver
 approvato i messaggi (`app.dunning.cli approva`), con `SOLLECITO_AMBIENTE=produzione` e
 `MAIL_TRANSPORT=ses` (o `brevo`) sulla riga di comando. Dati e importi sono inventati.
@@ -80,25 +83,32 @@ def write_config(inboxes: list[str], live_from: date, domain: str = DOMAIN,
     (CONFIG_DIR / f"{SLUG}.yaml").write_text(head + text, encoding="utf-8")
 
 
-def customers(inboxes: list[str], day: date) -> list[dict]:
-    """Quattro clienti: sollecito in italiano, preavviso, sollecito in inglese, due fatture."""
+def customers(inboxes: list[str], day: date, round_: int = 1) -> list[dict]:
+    """Quattro clienti: sollecito in italiano, preavviso, sollecito in inglese, due fatture.
+    Giro 1: P001-P004, fatture 901-905; giro 2: P101-P104, fatture 1001-1005; e così via."""
     a, b = inboxes[0], inboxes[1 % len(inboxes)]
     d = timedelta
+    base = (round_ - 1) * 100
+
+    def inv(n: int) -> str:
+        return f"{900 + base + n}/2026"
+
     return [
-        {"erp": "P001", "name": "Rossi Impianti S.r.l.", "country": "IT", "email": a,
-         "invoices": [("901/2026", day - d(25), "1840.00")]},
-        {"erp": "P002", "name": "Bianchi Meccanica S.p.A.", "country": "IT", "email": b,
-         "invoices": [("902/2026", day + d(5), "2365.40")]},
-        {"erp": "P003", "name": "Müller Maschinenbau GmbH", "country": "DE", "email": b,
-         "invoices": [("903/2026", day - d(25), "4120.00")]},
-        {"erp": "P004", "name": "Ferri Costruzioni S.r.l.", "country": "IT", "email": a,
-         "invoices": [("904/2026", day - d(40), "980.00"), ("905/2026", day - d(20), "615.30")]},
+        {"erp": f"P{base + 1:03d}", "name": "Rossi Impianti S.r.l.", "country": "IT", "email": a,
+         "invoices": [(inv(1), day - d(25), "1840.00")]},
+        {"erp": f"P{base + 2:03d}", "name": "Bianchi Meccanica S.p.A.", "country": "IT",
+         "email": b, "invoices": [(inv(2), day + d(5), "2365.40")]},
+        {"erp": f"P{base + 3:03d}", "name": "Müller Maschinenbau GmbH", "country": "DE",
+         "email": b, "invoices": [(inv(3), day - d(25), "4120.00")]},
+        {"erp": f"P{base + 4:03d}", "name": "Ferri Costruzioni S.r.l.", "country": "IT", "email": a,
+         "invoices": [(inv(4), day - d(40), "980.00"), (inv(5), day - d(20), "615.30")]},
     ]  # fmt: skip
 
 
-def add_data(session, cfg, tenant: Tenant, inboxes: list[str], day: date) -> int:
+def add_data(session, cfg, tenant: Tenant, inboxes: list[str], day: date,
+             round_: int = 1) -> int:  # fmt: skip
     added = 0
-    for n, c in enumerate(customers(inboxes, day), start=1):
+    for n, c in enumerate(customers(inboxes, day, round_), start=1):
         found = session.scalar(
             select(Customer).where(Customer.tenant_id == tenant.id, Customer.erp_code == c["erp"])
         )
@@ -107,8 +117,8 @@ def add_data(session, cfg, tenant: Tenant, inboxes: list[str], day: date) -> int
         country = c["country"]
         cust = Customer(tenant_id=tenant.id, legal_name=c["name"], erp_code=c["erp"],
                         vat_country=country, country=country,
-                        vat_number=vat_check(f"099000010{n}") if country == "IT"
-                        else f"81100000{n}")  # fmt: skip
+                        vat_number=vat_check(f"099{round_ - 1:03d}010{n}") if country == "IT"
+                        else f"8110{round_ - 1:03d}0{n}")  # fmt: skip
         session.add(cust)
         session.flush()
         session.add(Contact(tenant_id=tenant.id, customer_id=cust.id, role="administration",
@@ -133,12 +143,12 @@ def add_data(session, cfg, tenant: Tenant, inboxes: list[str], day: date) -> int
     return added
 
 
-def prepare(inboxes: list[str], day: date, service: str = "ses") -> None:
+def prepare(inboxes: list[str], day: date, service: str = "ses", round_: int = 1) -> None:
     write_config(inboxes, day, service=service)
     cfg = load_tenant_config(SLUG)
     with get_session() as session:
         tenant = sync_tenant(session, cfg)
-        added = add_data(session, cfg, tenant, inboxes, day)
+        added = add_data(session, cfg, tenant, inboxes, day, round_)
         result = run_day(session, cfg, tenant, day)
         done, errors = generate(session, cfg, tenant)
         session.commit()
@@ -168,16 +178,17 @@ def show() -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Prova reale dell'invio con Brevo")
+    parser = argparse.ArgumentParser(description="Prova reale dell'invio (SES o Brevo)")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepara")
     p.add_argument("--caselle", nargs="+", required=True, help="caselle di prova (lista ammessa)")
     p.add_argument("--al", type=date.fromisoformat, default=date.today())
     p.add_argument("--servizio", choices=("ses", "brevo"), default="ses")
+    p.add_argument("--giro", type=int, default=1, help="gruppo di clienti (2, 3...: altri 4)")
     sub.add_parser("mostra")
     args = parser.parse_args(argv)
     if args.command == "prepara":
-        prepare(args.caselle, args.al, args.servizio)
+        prepare(args.caselle, args.al, args.servizio, args.giro)
     else:
         show()
 
