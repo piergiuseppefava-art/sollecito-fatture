@@ -53,6 +53,7 @@ from app.models.enums import (
 ACTOR = "composer"
 ZERO = Decimal("0.00")
 SEPA_REFERENCE_MAX = 140
+CELL = "padding:4px 16px 4px 0;white-space:nowrap"  # celle della tabella in HTML
 EFFECTIVE = (ActionStatus.APPROVED, ActionStatus.DONE)
 OpeningProvider = Callable[[dict[str, Any]], str | None]
 
@@ -203,6 +204,11 @@ class Composer:
             )
         for key in ("payment", "closing", "signature"):
             values[key] = render(lang.common(key), values).rstrip()
+        # Frase finale (chi scrive a chi e perché): dopo la firma, anche dove un'azienda ha la
+        # sua; vuota nel modello dell'azienda = nessuna frase.
+        footer = render(lang.common("footer") or "", values).strip()
+        if footer:
+            values["signature"] += "\n\n" + footer
         table_text = self.table_text(lang, rows, total, reminder)
         body_text = render(tpl["body"], values | {"table": table_text})
         body_text = _tidy(body_text)
@@ -464,23 +470,30 @@ class Composer:
         return "\n".join([line(header), rule, *map(line, cells), rule, line(total_row)])
 
     def table_html(self, lang: Language, rows: list[Row], total: Decimal, reminder: bool) -> str:
+        """Tabella sobria: righe sottili, numeri a destra (le colonne dalla quarta in poi)."""
         esc = html.escape
-        head = "".join(f"<th>{esc(h)}</th>" for h in self._header(lang, reminder))
+
+        def cell(tag: str, text: str, i: int, line: str) -> str:
+            align = "right" if i >= 3 else "left"
+            style = f"{CELL};text-align:{align};border-bottom:1px solid {line}"
+            return f'<{tag} style="{style}">{esc(text)}</{tag}>'
+
+        header = self._header(lang, reminder)
+        head = "".join(cell("th", h, i, "#bbbbbb") for i, h in enumerate(header))
         body = "".join(
-            "<tr>" + "".join(
-                f'<td style="text-align:right">{esc(c)}</td>' if i >= 3 else f"<td>{esc(c)}</td>"
-                for i, c in enumerate(r)
-            ) + "</tr>"
+            "<tr>" + "".join(cell("td", c, i, "#e5e5e5") for i, c in enumerate(r)) + "</tr>"
             for r in self._cells(lang, rows, reminder)
-        )  # fmt: skip
-        foot = (
-            f'<tr><th colspan="3" style="text-align:left">'
-            f"{esc(lang.common('columns')['total'])}</th>"
-            f'<th style="text-align:right">{esc(lang.amount(total))}</th><th></th></tr>'
+        )
+        total_row = [lang.common("columns")["total"], "", "", lang.amount(total), ""]
+        foot = "".join(
+            f'<th style="{CELL};text-align:{"right" if i >= 3 else "left"}">{esc(c)}</th>'
+            for i, c in enumerate(total_row)
         )
         return (
-            '<table border="1" cellpadding="4" style="border-collapse:collapse">'
-            f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody><tfoot>{foot}</tfoot></table>"
+            '<table cellpadding="0" cellspacing="0" role="presentation" '
+            'style="border-collapse:collapse;margin:8px 0 16px">'
+            f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody>"
+            f"<tfoot><tr>{foot}</tr></tfoot></table>"
         )
 
 

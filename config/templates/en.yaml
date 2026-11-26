@@ -39,6 +39,9 @@ common:
     $from_name
     $company
     Phone +39 $phone
+  # Closing sentence, after the signature (also when a company has its own); "" to remove it.
+  footer: >-
+    This message, sent by $company to $customer, relates solely to the invoices listed.
   partial_note: >-
     Thank you for the partial payment we received: the amount still due is shown below.
   broken_note: >-

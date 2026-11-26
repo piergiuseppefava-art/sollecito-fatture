@@ -24,6 +24,7 @@ non con quello del sistema, che su alcune macchine manca (Python di python.org s
 «Install Certificates»): l'invio non dipende da come è configurato il server.
 """
 
+import html
 import os
 import smtplib
 import ssl
@@ -233,6 +234,24 @@ def sender_from_env() -> TenantSenders:
     return TenantSenders()
 
 
+BODY_STYLE = (
+    "margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;"
+    "line-height:1.5;color:#222222;background-color:#ffffff"
+)
+
+
+def html_document(body: str, title: str, lang: str | None) -> str:
+    """Documento HTML completo attorno al corpo del messaggio: doctype, codifica, lingua."""
+    lang_attr = f' lang="{html.escape(lang)}"' if lang else ""
+    return (
+        f"<!DOCTYPE html>\n<html{lang_attr}>\n<head>\n"
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f"<title>{html.escape(title)}</title>\n</head>\n"
+        f'<body style="{BODY_STYLE}">\n{body}\n</body>\n</html>\n'
+    )
+
+
 def build_email(
     cfg: TenantConfig, msg: Message, attachments: list[Attachment] = ()
 ) -> EmailMessage:
@@ -251,7 +270,8 @@ def build_email(
     email["X-Sollecito-Messaggio"] = str(msg.id)
     email.set_content(msg.body_text)
     if msg.body_html:
-        email.add_alternative(f"<html><body>{msg.body_html}</body></html>", subtype="html")
+        lang = (msg.generation or {}).get("lingua")
+        email.add_alternative(html_document(msg.body_html, msg.subject, lang), subtype="html")
     for a in attachments:
         maintype, _, subtype = a.mime.partition("/")
         email.add_attachment(a.content, maintype=maintype, subtype=subtype, filename=a.filename)

@@ -107,7 +107,10 @@ def test_email_con_testo_html_allegati_e_risposta_alla_pratica(session, cfg, ten
     assert email["Message-ID"].endswith("@lorvani.example>")
     parsed = message_from_bytes(bytes(email), policy=policy.default)
     assert "1.234,50 €" in parsed.get_body(("plain",)).get_content()
-    assert "<table" in parsed.get_body(("html",)).get_content()
+    page = parsed.get_body(("html",)).get_content()
+    assert page.startswith('<!DOCTYPE html>\n<html lang="it">')
+    assert '<meta charset="utf-8">' in page and f"<title>{msg.subject}</title>" in page
+    assert "<table" in page and page.rstrip().endswith("</html>")
     (att,) = list(parsed.iter_attachments())
     assert att.get_filename() == "fattura_77-2026.pdf"
     assert att.get_content().startswith(b"%PDF")

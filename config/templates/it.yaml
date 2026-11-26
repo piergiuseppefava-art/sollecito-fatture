@@ -44,6 +44,9 @@ common:
     $from_name
     $company
     Tel. $phone
+  # Frase finale, dopo la firma (anche quando un'azienda ha la sua firma); "" per toglierla.
+  footer: >-
+    Questo messaggio, inviato da $company a $customer, riguarda esclusivamente le fatture indicate.
   partial_note: >-
     Vi ringraziamo per il pagamento parziale ricevuto: resta da saldare l'importo indicato qui
     sotto.
