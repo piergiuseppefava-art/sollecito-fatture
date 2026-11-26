@@ -1557,3 +1557,23 @@ Test: 21 nuovi in `tests/test_ses_events.py` (eventi nella forma della documenta
 coda e STS finti, controllo del modello e dei permessi IAM); 608 passati.
 **Da verificare con la prova reale:** forma esatta degli eventi ricevuti, che SES accetti la
 destinazione SNS con questi permessi, rimbalzo e reclamo con il simulatore di SES.
+
+### Prima prova reale con SES (2026-11-26, sandbox)
+
+Stato letto con l'utente `sollecito-prova` (solo letture): sandbox (200/giorno, 1/s), dominio
+verificato, DKIM 2048 attivo (3 CNAME giusti), MAIL FROM `bounce.prove…` verificato,
+configuration set senza tracciamento, una sola destinazione `esiti` (solo consegne, rimbalzi,
+reclami, rifiuti, ritardi), coda creata dallo stack. All'avvio SES mette in coda un avviso di
+testo («Successfully validated SNS topic…»): ora `esiti` lo toglie senza effetti. Invio di
+un messaggio (azione 5875, clienti del `--giro 2`) a Gmail: **Message-ID confermato**
+(`<id>@eu-south-1.amazonses.com`, uguale a quello salvato), SPF, DKIM (`d=prove…`) e DMARC
+PASS, esito «consegnato» letto dalla coda e collegato dal tag, coda svuotata dopo il commit.
+**Arrivato in Spam** su Gmail: autenticazione a posto, quindi reputazione del dominio di
+prova (nuovo, sotto `it.com`), probabile apprendimento della casella dai 4 messaggi Brevo
+finiti in Spam con lo stesso mittente, contenuto (pagamento, IBAN, PDF) da mittente nuovo.
+Nel pilota il mittente sarà il dominio dell'azienda, con la sua storia. mail-tester e altre
+caselle non provati (nella sandbox serve verificare ogni destinatario: rimandato all'uscita
+dalla sandbox). Una sola lettura di troppo, fatta a mano, ha mandato l'avviso di SES nella
+coda degli scartati (`sollecito-prova-esiti-scartati`): si può svuotare dalla console.
+**Resta:** passo 3 (risposte), passo 4 (`valida --dns`/`--ses`), richiesta di produzione
+(manca il Website URL), azioni 5876-5878 in attesa (5876 verso Outlook).
