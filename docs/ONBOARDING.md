@@ -229,6 +229,11 @@ Note per noi:
 - Il controllo: `uv run python -m app.config valida <slug> --dns` (codice Brevo, DKIM, un solo
   DMARC, un solo SPF, MX delle risposte verso Brevo, CNAME DKIM dietro il proxy di Cloudflare).
   Poi «Verifica» nel pannello di Brevo.
+- **Tracciamento delle aperture nell'account Brevo dell'azienda:** «Transazionale» →
+  «Impostazioni» → «Tracciamento», scegliere l'anonimizzazione. Spegnerlo del tutto Brevo lo
+  concede solo su richiesta, ai clienti Enterprise; nessuna intestazione SMTP lo spegne per il
+  singolo messaggio. L'immagine di tracciamento che Brevo aggiunge all'HTML pesa sul punteggio
+  antispam (prova del 26/11/2026, `docs/PROVA_INVIO_REALE.md`).
 - **IP del server autorizzato nell'account Brevo dell'azienda.** Brevo accetta le chiamate
   all'API solo dagli indirizzi IP autorizzati nell'account («Sicurezza» → «IP autorizzati»,
   https://app.brevo.com/security/authorised_ips): da un IP sconosciuto risponde 401

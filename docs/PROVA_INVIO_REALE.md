@@ -17,8 +17,14 @@ toccano.
      pagina con i valori;
    - «SMTP e API»: crea una **chiave SMTP** (prendi anche il login SMTP mostrato nella stessa
      pagina) e una **chiave API**; tienile per te, non scriverle in chat né nel repository;
-   - nelle impostazioni delle email transazionali, se ci sono, **spegni il tracciamento di
-     aperture e clic**.
+   - **tracciamento di aperture e clic**: «Transazionale» → «Impostazioni» → «Tracciamento»
+     (Transactional → Settings → Tracking). Sui piani normali Brevo **non lo spegne**: si può
+     solo **anonimizzare** (aperture e clic non collegati al destinatario); lo spegnimento
+     completo lo concede su richiesta, ai clienti Enterprise. Non esiste un'intestazione SMTP
+     che lo spenga per il singolo messaggio (verificato il 26/11/2026). Conseguenza: Brevo
+     aggiunge comunque all'HTML un'immagine di tracciamento esterna, che SpamAssassin vede
+     (`T_REMOTE_IMAGE`, `HTML_IMAGE_ONLY_*` se il testo è corto). Noi i dati di apertura non
+     li usiamo (gli esiti ignorano aperture e clic): anonimizzare è la scelta giusta.
 2. **I record su Cloudflare**: dashboard → `synapseplus.it.com` → «DNS» → «Record» →
    «Aggiungi record», una riga per volta. Nel campo **«Nome»** si scrive solo la parte che
    precede `.synapseplus.it.com`: Cloudflare aggiunge da solo il resto e sotto il campo mostra il
