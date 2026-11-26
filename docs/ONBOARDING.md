@@ -234,6 +234,16 @@ Note per noi:
   concede solo su richiesta, ai clienti Enterprise; nessuna intestazione SMTP lo spegne per il
   singolo messaggio. L'immagine di tracciamento che Brevo aggiunge all'HTML pesa sul punteggio
   antispam (prova del 26/11/2026, `docs/PROVA_INVIO_REALE.md`).
+- **Dominio di ritorno (Return-Path) e «branded subdomain».** Brevo di norma usa un suo
+  dominio per il mittente della busta (Return-Path), quindi l'SPF passa per il dominio di Brevo
+  e non è allineato al nostro (DMARC passa comunque grazie al DKIM). SpamAssassin lo nota
+  (`HEADER_FROM_DIFFERENT_DOMAINS`, −0,25 nella prova del 26/11/2026). Brevo lo risolve con il
+  «branded subdomain» della nuova procedura di configurazione del dominio, che secondo il suo
+  centro assistenza è in distribuzione graduale e non ancora disponibile per tutti gli account;
+  nessuna fonte trovata dice se è legato al piano (gratuito compreso). Come controllare:
+  «Mittenti, domini e IP» → «Domini» → il dominio, e vedere se compare l'opzione del
+  sottodominio marchiato; altrimenti chiedere al supporto di Brevo. Peso modesto: non è una
+  condizione per partire.
 - **IP del server autorizzato nell'account Brevo dell'azienda.** Brevo accetta le chiamate
   all'API solo dagli indirizzi IP autorizzati nell'account («Sicurezza» → «IP autorizzati»,
   https://app.brevo.com/security/authorised_ips): da un IP sconosciuto risponde 401
