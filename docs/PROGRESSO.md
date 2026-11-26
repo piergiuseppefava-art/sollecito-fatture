@@ -1458,3 +1458,21 @@ caselle; `mostra` stampa destinatari e testi. Il file è in `.gitignore` (casell
 (facoltativo in questa prova). Messaggi del 25/11 in attesa di approvazione: azioni 5871–5874
 (tre primi solleciti, uno in inglese, uno con due fatture; un preavviso). Test: 565 passati con
 il file di prova presente.
+
+**Prova reale, preparazione (2026-11-26).** `prepara` rifatto al 26/11 (`live_from` 26/11):
+nessun cliente nuovo, le 4 bozze del 25/11 (azioni 5871–5874) restano in approvazione, con il
+motore che le ritrova identiche (nei testi solo date di fatture e scadenze). Chiavi
+`BREVO_PROVA_*` lette dal .env e accettate da Brevo, senza inviare nulla: login SMTP (235) e API
+(200). Due problemi trovati e risolti:
+- **Certificati:** il Python di python.org di questa macchina non aveva l'elenco delle autorità
+  (manca «Install Certificates», poi eseguito dall'utente) e rifiutava ogni HTTPS. Per non
+  dipendere dalla macchina, SMTP e API di Brevo ora usano `tls_context()` con l'elenco di
+  `certifi`, **dipendenza diretta approvata** (prima c'era solo tramite httpx e requests).
+  Provato contro Brevo vero con i certificati del sistema tolti. Test: 2 nuovi; 567 passati,
+  test lento passato.
+- **IP autorizzati:** l'API di Brevo rifiutava la chiave (401) dall'IP di casa non autorizzato
+  nell'account; l'SMTP no. L'utente ha aggiunto l'IP. Nota per il pilota in
+  `docs/ONBOARDING.md`: l'account Brevo dell'azienda deve autorizzare l'IP fisso del server.
+
+Fuori da questo lavoro: `ruff format --check` segnala `tests/fixtures/estratti/genera.py`
+(già così prima, non toccato).

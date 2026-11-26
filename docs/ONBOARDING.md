@@ -27,7 +27,8 @@ due esempi completi sono `lorvani.yaml` (XML FatturaPA, due banche, cinque passi
    primo periodo (approvazione di tutto e solo gli indirizzi di `allowlist`) restano finché non
    si scrive `safeguards: false` nel file; dopo un mese `valida` lo ricorda.
 8. **Invio reale**: account Brevo dell'azienda, record DNS (guida più sotto, da mandare
-   all'azienda), chiavi nel .env del server, controllo con
+   all'azienda), chiavi nel .env del server, **IP fisso del server autorizzato nell'account
+   Brevo dell'azienda** (nota più sotto), controllo con
    `uv run python -m app.config valida <slug> --dns`.
 
 ## Questionario
@@ -153,7 +154,8 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
   record DNS della guida «Dominio e mittente» qui sotto, le chiavi nel .env del server
   (`BREVO_<SLUG>_SMTP_LOGIN`, `..._SMTP_KEY`, `..._API_KEY`). Chiedere: chi gestisce il DNS
   (fornitore del dominio, web agency, informatico), chi ha le credenziali del pannello, se il
-  dominio ha già SPF e DMARC (per esempio per Microsoft 365 o Google Workspace).
+  dominio ha già SPF e DMARC (per esempio per Microsoft 365 o Google Workspace). Chi
+  amministra l'account Brevo (serve per autorizzare l'IP del nostro server).
 - In sviluppo non parte nessuna email reale: solo Mailpit.
 
 ### 11. Ci sono clienti esteri? In quali lingue?
@@ -227,6 +229,16 @@ Note per noi:
 - Il controllo: `uv run python -m app.config valida <slug> --dns` (codice Brevo, DKIM, un solo
   DMARC, un solo SPF, MX delle risposte verso Brevo, CNAME DKIM dietro il proxy di Cloudflare).
   Poi «Verifica» nel pannello di Brevo.
+- **IP del server autorizzato nell'account Brevo dell'azienda.** Brevo accetta le chiamate
+  all'API solo dagli indirizzi IP autorizzati nell'account («Sicurezza» → «IP autorizzati»,
+  https://app.brevo.com/security/authorised_ips): da un IP sconosciuto risponde 401
+  («unrecognised IP address»), anche con la chiave giusta. L'invio (SMTP) passa lo stesso, ma
+  gli esiti di consegna (`messaging.cli esiti`, rimbalzi, segnalazioni di spam) non si leggono
+  e chi è stato segnalato come spam non viene bloccato. Perciò: server con **IP fisso**, e
+  l'amministratore dell'account dell'azienda lo aggiunge prima della data di partenza (un IP
+  per ogni server da cui leggiamo, compreso quello di riserva). Non togliere il blocco per
+  comodità: protegge la chiave API se finisse in mani sbagliate. Verificato nella prova reale
+  del 26/11/2026: dall'IP di casa, non autorizzato, l'API rispondeva 401.
 - Il valore esatto dell'MX delle risposte lo dà il pannello di Brevo quando si attiva la
   ricezione (inbound parsing) sul sottodominio; il collegamento della ricezione al nostro
   webhook richiede il server in HTTPS (passo 5 del piano dell'invio reale).
