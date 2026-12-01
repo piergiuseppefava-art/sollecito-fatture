@@ -1597,3 +1597,11 @@ IAM aggiornata, prova con un nuovo `--giro`, poi cancellazione della vecchia ide
 messaggi in bozza della prova (2090-2092, azioni 5876-5878) hanno ancora l'indirizzo di risposta
 sul vecchio dominio (si salva quando il testo è generato): non vanno inviati. Pagina online su
 `synapsesolutions.eu` per la richiesta di produzione.
+**Parte B fatta dall'utente (2026-12-01), stato letto con `sollecito-prova` (solo letture):**
+account in sandbox e sano (200/giorno, 1/s); identità `prove.synapsesolutions.eu` verificata,
+DKIM RSA 2048 `SUCCESS`, MAIL FROM `bounce.prove…` `SUCCESS`; configuration set senza
+tracciamento con la sola destinazione `esiti`; coda esiti vuota. DNS pubblico: 3 CNAME DKIM,
+DMARC `p=none` su `prove`, MX e SPF di `bounce.prove` giusti (la radice ha già posta Google e un
+suo DMARC). La vecchia identità non è più leggibile con la nuova policy (AccessDenied):
+cancellata secondo l'utente. Azioni 5876-5878 scartate; `prepara --giro 3`: clienti P201-P204,
+azioni 5879-5881 in attesa con risposta su `risposte.prove.synapsesolutions.eu`.
