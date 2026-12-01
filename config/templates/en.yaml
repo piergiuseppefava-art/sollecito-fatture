@@ -39,9 +39,9 @@ common:
     $from_name
     $company
     Phone +39 $phone
-  # Closing sentence, after the signature (also when a company has its own); "" to remove it.
-  footer: >-
-    This message, sent by $company to $customer, relates solely to the invoices listed.
+  # Frase finale, dopo la firma: vuota, come in it.yaml (un'azienda può metterne una nel suo
+  # modello, config/tenants/<slug>/templates/en.yaml).
+  footer: ""
   partial_note: >-
     Thank you for the partial payment we received: the amount still due is shown below.
   broken_note: >-

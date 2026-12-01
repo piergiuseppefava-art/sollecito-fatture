@@ -44,9 +44,10 @@ common:
     $from_name
     $company
     Tel. $phone
-  # Frase finale, dopo la firma (anche quando un'azienda ha la sua firma); "" per toglierla.
-  footer: >-
-    Questo messaggio, inviato da $company a $customer, riguarda esclusivamente le fatture indicate.
+  # Frase finale, dopo la firma (anche quando un'azienda ha la sua firma). Vuota: l'email
+  # finisce con la firma; per rispondere basta la frase di «closing». Un'azienda può metterne
+  # una nel suo modello (config/tenants/<slug>/templates/it.yaml).
+  footer: ""
   partial_note: >-
     Vi ringraziamo per il pagamento parziale ricevuto: resta da saldare l'importo indicato qui
     sotto.

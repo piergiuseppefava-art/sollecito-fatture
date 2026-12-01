@@ -1612,3 +1612,12 @@ letto dalla coda (messaggio 2094 `delivered`). **Arrivato in Posta in arrivo**; 
 SCL 1, nessun `List-Unsubscribe`, nessuna immagine, Return-Path su `bounce.prove…`. Primo
 messaggio di prova non finito in spam (con Brevo e con il vecchio dominio: Spam su Gmail).
 Gmail sul nuovo dominio non ancora provato: azione 5879 in attesa (5881 anche).
+
+### Niente frase finale nei modelli (decisione dell'utente, 2026-12-01)
+
+Tolta dai modelli comuni `it` ed `en` la frase dopo la firma («Questo messaggio, inviato da …
+riguarda esclusivamente le fatture indicate»): basta quella sul rispondere (`closing`). La voce
+`footer` resta, vuota: un'azienda può rimetterla nel suo modello. Test: il sollecito italiano e
+quello inglese finiscono con la firma; nuovo test per la frase scritta da un'azienda; 610
+passati. I testi già generati non cambiano (bozze 5879 e 5881 della prova: hanno ancora la
+frase).

@@ -163,12 +163,9 @@ def test_sollecito_cortese_in_italiano(session, cfg, tenant, customer, invoice):
     assert "11 gg" in body  # ritardo fissato dal motore il giorno della proposta
     assert "<table" in msg.body_html and "1.234,50 €" in msg.body_html
     assert 'border="1"' not in msg.body_html  # righe sottili, non la griglia
-    footer = (
-        "Questo messaggio, inviato da Officine Metalliche Lorvani S.r.l. a Rossi Impianti "
-        "S.r.l., riguarda esclusivamente le fatture indicate."
-    )
-    assert body.rstrip().endswith(footer) and ".." not in body
-    assert html.escape(footer) in msg.body_html
+    # Nessuna frase finale nei modelli comuni: l'email finisce con la firma.
+    assert body.rstrip().splitlines()[-1].startswith("Tel. ") and ".." not in body
+    assert "esclusivamente" not in body and "esclusivamente" not in msg.body_html
     assert msg.generation["apertura"] == "fissa" and msg.generation["lingua"] == "it"
     assert msg.attachments == [{"fattura": "77/2026", "file": None}]
     with pytest.raises(ComposeError, match="già generato"):
@@ -184,7 +181,7 @@ def test_cliente_estero_in_inglese(session, cfg, tenant, make):
     assert msg.generation["lingua"] == "en"
     assert "EUR 1,234.50" in msg.body_text and "Reference: Invoices 78/2026" in msg.body_text
     assert msg.subject.startswith("Payment reminder")
-    assert "This message, sent by" in msg.body_text
+    assert msg.body_text.rstrip().splitlines()[-1].startswith("Phone +39 ")  # nessuna frase finale
 
 
 def test_causale_troppo_lunga_usa_il_codice_cliente(session, cfg, tenant, make, customer):
@@ -375,3 +372,24 @@ def test_modello_con_dati_scritti_a_mano_non_produce_messaggi(session, cfg, tena
     assert "importo non previsto: 999,00" in errors[0]
     assert session.scalar(select(text("count(*)")).select_from(Message)) == 0
     assert first_action(session, tenant).message_id is None
+
+
+def test_frase_finale_dal_modello_dell_azienda(session, cfg, tenant, customer, invoice,
+                                               monkeypatch):  # fmt: skip
+    """I modelli comuni non hanno frase finale; un'azienda può metterla nel suo modello."""
+    import copy
+
+    from app.messaging import compose
+    from app.messaging.templates import Language
+
+    data = copy.deepcopy(load_language("lorvani", "it").data)
+    data["common"]["footer"] = "Inviato da $company a $customer, per le fatture indicate."
+    monkeypatch.setattr(compose, "load_language", lambda slug, code: Language("it", data))
+    run_day(session, cfg, tenant, FIRST_DAY)
+    msg = Composer(session, cfg, tenant).compose(first_action(session, tenant))
+    footer = (
+        "Inviato da Officine Metalliche Lorvani S.r.l. a Rossi Impianti S.r.l., "
+        "per le fatture indicate."
+    )
+    assert msg.body_text.rstrip().endswith(footer)
+    assert html.escape(footer) in msg.body_html
