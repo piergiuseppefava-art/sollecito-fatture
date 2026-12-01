@@ -1605,3 +1605,10 @@ DMARC `p=none` su `prove`, MX e SPF di `bounce.prove` giusti (la radice ha già 
 suo DMARC). La vecchia identità non è più leggibile con la nuova policy (AccessDenied):
 cancellata secondo l'utente. Azioni 5876-5878 scartate; `prepara --giro 3`: clienti P201-P204,
 azioni 5879-5881 in attesa con risposta su `risposte.prove.synapsesolutions.eu`.
+**Prova sul nuovo dominio (2026-12-01, sandbox):** azione 5880 (sollecito cortese in inglese,
+1 PDF) verso Outlook. Message-ID `<id>@eu-south-1.amazonses.com` salvato, esito «consegnato»
+letto dalla coda (messaggio 2094 `delivered`). **Arrivato in Posta in arrivo**; intestazioni
+(lette dall'utente): SPF, DKIM (`d=prove.synapsesolutions.eu`) e DMARC pass, compauth pass,
+SCL 1, nessun `List-Unsubscribe`, nessuna immagine, Return-Path su `bounce.prove…`. Primo
+messaggio di prova non finito in spam (con Brevo e con il vecchio dominio: Spam su Gmail).
+Gmail sul nuovo dominio non ancora provato: azione 5879 in attesa (5881 anche).
