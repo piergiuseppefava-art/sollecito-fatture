@@ -10,7 +10,7 @@
         "arn:aws:ses:eu-south-1:ACCOUNT_ID:configuration-set/sollecito-prova"
       ],
       "Condition": {
-        "StringEquals": {"ses:FromAddress": "amministrazione@prove.synapseplus.it.com"}
+        "StringEquals": {"ses:FromAddress": "amministrazione@prove.synapsesolutions.eu"}
       }
     },
     {
@@ -28,7 +28,7 @@
         "ses:GetConfigurationSetEventDestinations"
       ],
       "Resource": [
-        "arn:aws:ses:eu-south-1:ACCOUNT_ID:identity/prove.synapseplus.it.com",
+        "arn:aws:ses:eu-south-1:ACCOUNT_ID:identity/prove.synapsesolutions.eu",
         "arn:aws:ses:eu-south-1:ACCOUNT_ID:configuration-set/sollecito-prova"
       ]
     },

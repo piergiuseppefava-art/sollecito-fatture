@@ -1577,3 +1577,23 @@ dalla sandbox). Una sola lettura di troppo, fatta a mano, ha mandato l'avviso di
 coda degli scartati (`sollecito-prova-esiti-scartati`): si può svuotare dalla console.
 **Resta:** passo 3 (risposte), passo 4 (`valida --dns`/`--ses`), richiesta di produzione
 (manca il Website URL), azioni 5876-5878 in attesa (5876 verso Outlook).
+
+### Cambio del dominio di prova: `prove.synapsesolutions.eu` (2026-12-01)
+
+Decisione dell'utente: un dominio di primo livello al posto di un sottodominio di `it.com`, per
+credibilità (`synapsesolutions.it` era già registrato da altri; scelto `synapsesolutions.eu`,
+registrato dall'utente, DNS su **Namecheap** invece di Cloudflare). Gli invii restano su un
+sottodominio, **`prove.synapsesolutions.eu`**, perché un'eventuale cattiva reputazione delle
+prove non tocchi il dominio principale (MAIL FROM `bounce.prove…`, risposte `risposte.prove…`).
+**Fatto (parte A):** `DOMAIN` in `scripts/prova_invio.py`, `config/tenants/prova.yaml` (fuori
+dal repository: solo il dominio sostituito, il resto invariato), permessi IAM
+(`docs/aws/iam-sollecito-prova.json`: mittente ammesso e identità), `docs/PROVA_SES.md` (nomi,
+record per Namecheap, MX solo con «Custom MX», sezione «Passaggio al nuovo dominio», Website
+URL), nota in cima a `docs/PROVA_INVIO_REALE.md` (scheda Brevo, ora storica). Nessun test usa
+il dominio; nessun cambiamento di comportamento. I risultati delle prove precedenti qui sopra
+restano con il vecchio dominio.
+**Resta (parte B, utente):** identità SES, DKIM, DMARC e MAIL FROM sul nuovo dominio, policy
+IAM aggiornata, prova con un nuovo `--giro`, poi cancellazione della vecchia identità. I 3
+messaggi in bozza della prova (2090-2092, azioni 5876-5878) hanno ancora l'indirizzo di risposta
+sul vecchio dominio (si salva quando il testo è generato): non vanno inviati. Pagina online su
+`synapsesolutions.eu` per la richiesta di produzione.

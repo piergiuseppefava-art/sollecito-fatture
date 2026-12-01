@@ -41,7 +41,7 @@ from app.models import (
 from app.models.enums import ActionStatus, DueDateSource
 
 SLUG = "prova"
-DOMAIN = "prove.synapseplus.it.com"
+DOMAIN = "prove.synapsesolutions.eu"
 SES_REGION = "eu-south-1"  # Milano
 SES_CONFIGURATION_SET = "sollecito-prova"
 

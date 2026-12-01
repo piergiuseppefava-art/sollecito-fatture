@@ -11,13 +11,38 @@ CloudFormation dei passi 2 e 3):
 | Cosa | Nome |
 |---|---|
 | Regione | `eu-south-1` (Milano) |
-| Dominio di invio | `prove.synapseplus.it.com`, mittente `amministrazione@prove.synapseplus.it.com` |
-| MAIL FROM | `bounce.prove.synapseplus.it.com` |
-| Risposte | `risposte.prove.synapseplus.it.com` |
+| Dominio di invio | `prove.synapsesolutions.eu`, mittente `amministrazione@prove.synapsesolutions.eu` |
+| MAIL FROM | `bounce.prove.synapsesolutions.eu` |
+| Risposte | `risposte.prove.synapsesolutions.eu` |
 | Configuration set | `sollecito-prova` |
 | Code SQS | `sollecito-prova-esiti`, `sollecito-prova-risposte` |
 | Contenitore S3 delle risposte | `sollecito-prova-risposte-<ACCOUNT_ID>`, cartella `risposte/` |
 | Utente IAM del programma | `sollecito-prova` |
+| DNS | Namecheap («Domain List» → `synapsesolutions.eu` → «Manage» → «Advanced DNS») |
+
+**Dominio cambiato il 1/12/2026:** prima `prove.synapseplus.it.com` (DNS su Cloudflare), ora
+`prove.synapsesolutions.eu` (DNS su Namecheap). Account AWS, configuration set, stack degli
+esiti, utente IAM e chiavi nel `.env` restano quelli: non dipendono dal dominio.
+
+**Nei campi «Host» di Namecheap** va solo la parte prima di `.synapsesolutions.eu`: Namecheap
+aggiunge da sé il resto. SES mostra i nomi completi (`abc._domainkey.prove.synapsesolutions.eu`):
+togli `.synapsesolutions.eu` prima di incollarli, altrimenti il nome risulta doppio. TTL
+«Automatic».
+
+### Passaggio al nuovo dominio (account AWS già pronto)
+
+1. SES (Milano) → nuova identità `prove.synapsesolutions.eu`: passo 6 qui sotto.
+2. Namecheap: i 3 CNAME DKIM e il DMARC (passo 7).
+3. MAIL FROM `bounce.prove.synapsesolutions.eu` e i suoi due record (passi 8-9).
+4. Attendi che SES mostri «Verified» per l'identità, DKIM «Successful» e MAIL FROM «Successful»
+   (di solito minuti, al massimo 72 ore).
+5. IAM → «Users» → `sollecito-prova` → «Permissions» → la policy inline → «Edit» → JSON:
+   incolla il nuovo [`docs/aws/iam-sollecito-prova.json`](aws/iam-sollecito-prova.json)
+   (sostituendo di nuovo `ACCOUNT_ID`). Cambiano solo il mittente ammesso e l'identità.
+6. Prova: comandi della sezione 2 con un nuovo `--giro` (i clienti dei giri 1 e 2 sono già
+   stati sollecitati).
+7. Quando il nuovo dominio funziona: SES → «Identities» → `prove.synapseplus.it.com` →
+   «Delete». Su Cloudflare i record di `prove` del vecchio dominio si possono togliere.
 
 ## 1. Su AWS (tu)
 
@@ -31,18 +56,26 @@ CloudFormation dei passi 2 e 3):
 5. Lavora sempre con Milano selezionata in alto a destra (la sandbox vale per regione).
 
 **Dominio**
-6. SES → «Identities» → «Create identity» → «Domain»: `prove.synapseplus.it.com`, Easy DKIM,
+6. SES → «Identities» → «Create identity» → «Domain»: `prove.synapsesolutions.eu`, Easy DKIM,
    RSA 2048 bit.
-7. Cloudflare: i **3 CNAME** che SES mostra (`<codice>._domainkey.prove` →
-   `<codice>.dkim.amazonses.com`), stato proxy **«Solo DNS»** (nuvoletta grigia). Convivono con i
-   CNAME di Brevo (nomi diversi). Il DMARC `_dmarc.prove` (`p=none`) resta.
+7. Namecheap → «Advanced DNS» → «Host Records» → «Add new record»:
+
+   | Tipo | Host | Valore |
+   |---|---|---|
+   | CNAME | `<codice1>._domainkey.prove` | `<codice1>.dkim.amazonses.com` |
+   | CNAME | `<codice2>._domainkey.prove` | `<codice2>.dkim.amazonses.com` |
+   | CNAME | `<codice3>._domainkey.prove` | `<codice3>.dkim.amazonses.com` |
+   | TXT | `_dmarc.prove` | `v=DMARC1; p=none` |
+
+   I tre codici sono quelli che SES mostra nell'identità («Publish DNS records»).
 
 **MAIL FROM personalizzato** (Return-Path sul nostro dominio)
-8. Sull'identità: «Custom MAIL FROM domain» → `bounce.prove.synapseplus.it.com`; se qualcosa non
+8. Sull'identità: «Custom MAIL FROM domain» → `bounce.prove.synapsesolutions.eu`; se qualcosa non
    va: «Use default MAIL FROM domain».
-9. Cloudflare:
+9. Namecheap: i record MX compaiono solo se nella sezione **«Mail Settings»** (sotto «Host
+   Records», stessa pagina) scegli **«Custom MX»**. Poi «Add new record»:
 
-   | Tipo | Nome | Valore | Priorità |
+   | Tipo | Host | Valore | Priorità |
    |---|---|---|---|
    | MX | `bounce.prove` | `feedback-smtp.eu-south-1.amazonses.com` | 10 |
    | TXT | `bounce.prove` | `v=spf1 include:amazonses.com ~all` | — |
@@ -70,8 +103,7 @@ CloudFormation dei passi 2 e 3):
     Il passo 3 aggiornerà lo stesso stack con le risorse delle risposte («Update stack»).
 
 **Risposte** (dopo il passo 3 del codice)
-12. Gli MX di `risposte.prove` passano da `sendinblue` a `inbound-smtp.eu-south-1.amazonaws.com`
-    (priorità 10); contenitore S3, coda e regola di ricezione con lo stesso modello
+12. Namecheap: MX `risposte.prove` → `inbound-smtp.eu-south-1.amazonaws.com` (priorità 10); contenitore S3, coda e regola di ricezione con lo stesso modello
     CloudFormation, aggiornato.
 
 **Utente per il programma**
@@ -97,8 +129,8 @@ CloudFormation dei passi 2 e 3):
 14. Nella sandbox (200 email al giorno, 1 al secondo, solo verso indirizzi verificati): SES →
     «Identities» → «Create identity» → «Email address» per ciascuna casella di prova, e clic sul
     link che arriva.
-15. Uscita: «Account dashboard» → «Request production access»: Transactional, Website URL (la
-    pagina del servizio), Additional contacts (la tua email), English. Se AWS chiede i
+15. Uscita: «Account dashboard» → «Request production access»: Transactional, Website URL
+    (`https://synapsesolutions.eu`: prima deve esserci online almeno una pagina del servizio), Additional contacts (la tua email), English. Se AWS chiede i
     dettagli, il testo è nella sezione «Testo per AWS» qui sotto. Prima risposta entro 96 ore.
 
 ## 2. Comandi della prova
@@ -129,7 +161,7 @@ quella prova alla lista ammessa.
 Da verificare con il primo invio: il Message-ID dell'email ricevuta è
 `<id restituito da SES>@eu-south-1.amazonses.com` (è quello che salviamo); nessuna intestazione
 `List-Unsubscribe`, nessuna immagine nell'HTML, link non riscritti; `DKIM-Signature` con
-`d=prove.synapseplus.it.com`; Return-Path su `bounce.prove…`.
+`d=prove.synapsesolutions.eu`; Return-Path su `bounce.prove…`.
 
 ## Testo per AWS (richiesta di produzione)
 
@@ -146,4 +178,4 @@ Da verificare con il primo invio: il Message-ID dell'email ricevuta è
 > customer until a person reviews it. Open and click tracking is disabled. Messages are
 > authenticated with DKIM (Easy DKIM), a custom MAIL FROM subdomain, and DMARC. Replies go to a
 > dedicated subdomain received by SES, and a person reviews them. We are currently in a pilot
-> phase with a test domain (prove.synapseplus.it.com), sending only to our own mailboxes.
+> phase with a test domain (prove.synapsesolutions.eu), sending only to our own mailboxes.
