@@ -48,12 +48,26 @@ Titolo fisso in alto per tutto il video: **«Sollecito — il recupero crediti c
 (o il nome definitivo, quando c'è). In basso a destra, piccola e sempre visibile: «Dati
 sintetici».
 
-## Montaggio
+## Registrazione e montaggio automatici
 
-Con `ffmpeg` (installato con brew): ogni clip si porta a 1080×720, si mette al centro di un
-fondo blu notte 1080×1080 con il titolo sopra e la scritta sotto (carattere Onest, quello della
-dashboard), poi le clip si uniscono. Lo script si scrive quando le clip ci sono, per regolare i
-tempi sulle durate vere. Le clip vanno in `data/video/` (fuori dal repository: non va nel commit).
+Il video lo fa il programma, senza registrare a mano (2026-12-03):
+
+```
+SOLLECITO_DEMO_DATI=seed-42-coperto uv run python -m scripts.demo.giornata_7_settembre
+SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py   # e mailpit
+uv run --with playwright python -m scripts.video.registra CARTELLA    # 2 chiamate a Claude
+uv run python -m scripts.video.monta CARTELLA data/video/sollecito_linkedin.mp4
+```
+
+- `registra` guida la dashboard con Playwright nel Chrome installato (finestra invisibile
+  1200×800), con un cursore visibile, e salva i fotogrammi che Chrome manda e i tratti da tenere
+  per ogni scena. Le attese e le azioni fuori scena (risposte dal Simulatore,
+  classificazione) restano fuori. Playwright non è una dipendenza del progetto: lo porta
+  `--with` solo per questo comando. `PARTE=1` / `PARTE=2` registrano scene 1-4 e 5-6 in due
+  volte (per rifare una parte senza richiamare Claude); `SALTA_RISPOSTE=1` per le prove.
+- `monta` fa fondo, titolo e scritte con Pillow (carattere Onest): l'`ffmpeg` di Homebrew non
+  ha `drawtext`. Video 1080×1080, 30 fotogrammi al secondo, dissolvenze di 0,35 s tra le scene.
+- Le scritte sono in `scripts/video/monta.py` (`CAPTIONS`, `CARDS`, `TITLE`).
 
 ## Testo del post
 

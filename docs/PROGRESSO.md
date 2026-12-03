@@ -1760,5 +1760,23 @@ coperti.
 nome. I PDF allegati nella demo coperta si fanno dai dati del database (l'archivio XML in
 configurazione è quello del dataset originale, con impronte diverse): lo dicono loro stessi.
 
-**Resta:** registrazione delle clip (utente), script di montaggio con `ffmpeg` sulle durate
-vere, pubblicazione (utente).
+**Poi, su richiesta dell'utente («non puoi fare tutto tu?»), il video l'ha fatto il programma:**
+- `scripts/video/registra.py` (Playwright con il Chrome installato, via `uv run --with`, non
+  dipendenza del progetto; fotogrammi presi da Chrome invece del video di Playwright, che
+  voleva scaricare un suo ffmpeg) e `scripts/video/monta.py` (Pillow per fondo e scritte,
+  ffmpeg di sistema). Risultato: `data/video/sollecito_linkedin.mp4`, 1080×1080, 86 secondi,
+  8 MB (fuori dal repository).
+- Registrato in due parti: le risposte e la Stima dallo stato già classificato, le scene 1-4
+  da una demo rifatta; 2 chiamate a Claude in tutto per la registrazione (più 2 per la prova).
+- Corretto strada facendo, perché si vedeva nel video:
+  - la Panoramica salutava con l'ora vera («Buonasera»): con una data di lavoro diversa da oggi
+    dice «Buongiorno»;
+  - la scheda di una risposta mostrava la data vera di arrivo (dicembre) in una demo di settembre:
+    se è dopo la data di lavoro non si mostra;
+  - il riepilogo delle risposte diceva «blocco 1 dispute su fattura …»: ora «sollecito bloccato
+    sulla fattura … (contestazione, blocco 1)», con il numero per `sblocca`; nel database della
+    demo già classificato il testo è stato riscritto uguale;
+  - Clienti: la promessa era scritta con le parole interne («open — email, classificatore»): ora in
+    italiano, e la testa della scheda mostra «promette di pagare il 18/09».
+
+**Resta:** l'utente guarda il video e lo pubblica con il testo del post.

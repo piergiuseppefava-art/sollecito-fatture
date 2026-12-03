@@ -111,3 +111,5 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · video LinkedIn (nomi coperti, copione e post): `docs/LINKEDIN.md`; dati con i nomi coperti:
   `uv run python -m synthetic.generate --nomi-coperti` (in `data/synthetic/seed-42-coperto`),
   demo da quei dati: `SOLLECITO_DEMO_DATI=seed-42-coperto uv run python -m scripts.demo.giornata_7_settembre`
+  · video automatico: `uv run --with playwright python -m scripts.video.registra CARTELLA` (2 chiamate a
+  Claude) poi `uv run python -m scripts.video.monta CARTELLA data/video/sollecito_linkedin.mp4`
