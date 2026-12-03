@@ -264,5 +264,16 @@ def test_testo_del_cliente_mai_come_markdown(ui, cfg, tenant, customer, invoice)
     assert not any("phishing" in m.value for m in at.markdown)
 
 
+def test_cose_da_fare_per_menu_e_panoramica(ui, cfg, tenant, customer, invoice):
+    ctx = common.Ctx(ui, cfg, tenant, DAY, "mario", False, "test")
+    assert common.pending(ctx) == common.Pending(0, 0, 0, 0, 0)  # estratti fino al 2099
+    pending_action(ui, cfg, tenant)
+    assert common.pending(ctx).approvals == 1
+    later = common.Ctx(ui, cfg, tenant, date(2100, 1, 4), "mario", False, "test")
+    assert common.pending(later).statements == len(
+        [a for a in cfg.bank_accounts if a.statement_required]
+    )
+
+
 def test_tenant_del_db(ui, tenant):
     assert ui.scalar(select(Tenant.slug)) == "lorvani"

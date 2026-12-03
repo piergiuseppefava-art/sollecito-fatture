@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:  # streamlit aggiunge solo la cartella dello scrip
 
 import streamlit as st  # noqa: E402
 
-from dashboard import common  # noqa: E402
+from dashboard import common, ui  # noqa: E402
 from dashboard.views import (  # noqa: E402
     anomalie,
     approvazioni,
@@ -29,24 +29,47 @@ from dashboard.views import (  # noqa: E402
     stima,
 )
 
-st.set_page_config(page_title="Sollecito", page_icon="📬", layout="wide")
+st.set_page_config(page_title="Sollecito", page_icon=":material/receipt_long:", layout="wide")
+ui.inject_style()
 
-ctx = common.sidebar()
+# Barra laterale, dall'alto: marchio e azienda, menu delle pagine, data di lavoro e nome.
+header = st.sidebar.container(key="brand")
+menu = st.sidebar.container(key="menu")
+ctx = common.sidebar(header)
 st.session_state["_ctx"] = ctx
-pages = [
-    st.Page(panoramica.render, title="Panoramica", url_path="panoramica", default=True),
-    st.Page(giornata.render, title="Giornata", url_path="giornata"),
-    st.Page(approvazioni.render, title="Approvazioni", url_path="approvazioni"),
-    st.Page(riconciliazione.render, title="Riconciliazione", url_path="riconciliazione"),
-    st.Page(risposte.render, title="Risposte", url_path="risposte"),
-    st.Page(clienti.render, title="Clienti", url_path="clienti"),
-    st.Page(anomalie.render, title="Anomalie", url_path="anomalie"),
-    st.Page(stima.render, title="Stima", url_path="stima"),
+
+PAGES = [  # indirizzo, pagina, titolo, icona, conteggio da mostrare accanto (Pending)
+    ("panoramica", panoramica, "Panoramica", "space_dashboard", None),
+    ("giornata", giornata, "Giornata", "today", "statements"),
+    ("approvazioni", approvazioni, "Approvazioni", "task_alt", "approvals"),
+    ("riconciliazione", riconciliazione, "Riconciliazione", "sync_alt", "reconciliation"),
+    ("risposte", risposte, "Risposte", "forum", "replies"),
+    ("clienti", clienti, "Clienti", "groups", None),
+    ("anomalie", anomalie, "Anomalie", "report", "anomalies"),
+    ("stima", stima, "Stima", "monitoring", None),
 ]
+pages = {
+    slug: st.Page(view.render, title=title, url_path=slug, icon=f":material/{icon}:",
+                  default=slug == "panoramica")
+    for slug, view, title, icon, _ in PAGES
+}  # fmt: skip
 if ctx.demo:
-    pages.append(st.Page(simulatore.render, title="Simulatore (demo)", url_path="simulatore"))
+    pages["simulatore"] = st.Page(simulatore.render, title="Simulatore di risposte",
+                                  url_path="simulatore", icon=":material/science:")  # fmt: skip
+st.session_state["_pages"] = pages  # per i collegamenti tra pagine
+nav = st.navigation(list(pages.values()), position="hidden")
+
+todo = common.pending(ctx)
+with menu:
+    for slug, _, title, _, key in PAGES:
+        n = getattr(todo, key) if key else 0
+        st.page_link(pages[slug], label=f"{title} :orange-badge[{n}]" if n else title)
+    if ctx.demo:
+        with st.container(key="menu-demo"):
+            st.page_link(pages["simulatore"], label="Simulatore :gray-badge[demo]")
+
 try:
     common.flash()
-    st.navigation(pages).run()
+    nav.run()
 finally:
     ctx.session.close()

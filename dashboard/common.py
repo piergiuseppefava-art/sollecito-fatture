@@ -13,15 +13,30 @@ from decimal import Decimal
 from pathlib import Path
 
 import streamlit as st
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import CONFIG_DIR, ConfigError, TenantConfig, load_tenant_config
 from app.db import database_url, get_session
-from app.models import Tenant
+from app.models import (
+    BankTransaction,
+    DunningAction,
+    ImportIssue,
+    Message,
+    ReconciliationResult,
+    Tenant,
+)
+from app.models.enums import (
+    ActionStatus,
+    MessageDirection,
+    MessageStatus,
+    ReconciliationOutcome,
+)
+from app.reconciliation.bank_data import coverage
 from app.sending.transport import SendError
+from dashboard import ui
 
 # Sostituibile nei test (sessione del database di test).
 SESSION_FACTORY: Callable[[], Session] = get_session
@@ -78,31 +93,91 @@ def tenant_slugs() -> list[str]:
     return sorted(p.stem for p in Path(CONFIG_DIR).glob("*.yaml"))
 
 
-def sidebar() -> Ctx:
-    """Barra laterale: azienda, data di lavoro, utente. Apre la sessione del database."""
+def _company_name(slug: str) -> str:
+    try:
+        return load_tenant_config(slug).legal_name
+    except ConfigError:
+        return slug
+
+
+def sidebar(header=None) -> Ctx:
+    """Barra laterale: marchio e azienda (in `header`, se dato), data di lavoro, utente.
+
+    Apre la sessione del database. Il menu delle pagine lo mette `app.py` tra le due parti.
+    """
     demo = os.environ.get("SOLLECITO_DB", "main") == "demo"
     database = make_url(database_url()).database or "?"
-    st.sidebar.markdown(f"**Database:** `{database}`" + (" — DEMO" if demo else ""))
-    slugs = tenant_slugs()
-    slug = st.sidebar.selectbox("Azienda", slugs, key="tenant")
+    top = header if header is not None else st.sidebar
+    top.html(ui.brand_html(demo))
+    session = SESSION_FACTORY()
+    in_db = set(session.scalars(select(Tenant.slug)))
+    slugs = [s for s in tenant_slugs() if s in in_db] or tenant_slugs()
+    if not slugs:
+        session.close()
+        st.error("Nessuna azienda configurata in config/tenants.")
+        st.stop()
+    if len(slugs) > 1:
+        slug = top.selectbox("Azienda", slugs, key="tenant", format_func=_company_name)
+    else:
+        slug = slugs[0]
     try:
         cfg = load_tenant_config(slug)
     except ConfigError as exc:
+        session.close()
         st.error(f"Configurazione di {slug}: {exc}")
         st.stop()
+    if len(slugs) == 1:
+        top.html(ui.company_html(cfg.legal_name))
     day = st.sidebar.date_input("Data di lavoro", value=default_day(), key="day",
                                 format="DD/MM/YYYY")  # fmt: skip
     user = st.sidebar.text_input("Il tuo nome", key="user",
                                  help="Ogni azione viene registrata con questo nome")  # fmt: skip
     if not user.strip():
         st.sidebar.warning("Scrivi il tuo nome per poter fare azioni.")
-    session = SESSION_FACTORY()
     tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
     if tenant is None:
         session.close()
         st.error(f"Azienda {cfg.slug} non presente nel database: importare prima i dati.")
         st.stop()
     return Ctx(session, cfg, tenant, day, user.strip(), demo, database)
+
+
+@dataclass
+class Pending:
+    """Le cose che aspettano una persona: numeri del menu e della panoramica."""
+
+    statements: int  # conti con l'estratto obbligatorio non aggiornato alla data di lavoro
+    approvals: int  # azioni del motore da approvare
+    reconciliation: int  # movimenti con proposta o in coda manuale
+    replies: int  # risposte dei clienti da guardare
+    anomalies: int  # anomalie aperte nei file importati
+
+
+def pending(c: Ctx) -> Pending:
+    s, tid = c.session, c.tenant.id
+    cov = coverage(s, c.cfg, c.tenant)
+    stale = sum(1 for a in c.cfg.bank_accounts
+                if a.statement_required and (cov[a.key] is None or cov[a.key] < c.day))  # fmt: skip
+    count = lambda q: s.scalar(q) or 0  # noqa: E731
+    return Pending(
+        statements=stale,
+        approvals=count(select(func.count(DunningAction.id)).where(
+            DunningAction.tenant_id == tid,
+            DunningAction.status == ActionStatus.PENDING_APPROVAL)),
+        reconciliation=count(
+            select(func.count(ReconciliationResult.id))
+            .join(BankTransaction, (BankTransaction.tenant_id == ReconciliationResult.tenant_id)
+                  & (BankTransaction.id == ReconciliationResult.bank_transaction_id))
+            .where(ReconciliationResult.tenant_id == tid,
+                   ReconciliationResult.outcome.in_([ReconciliationOutcome.PROPOSED,
+                                                     ReconciliationOutcome.QUEUED]),
+                   BankTransaction.booking_date <= c.day)),
+        replies=count(select(func.count(Message.id)).where(
+            Message.tenant_id == tid, Message.direction == MessageDirection.INBOUND,
+            Message.status == MessageStatus.TO_REVIEW)),
+        anomalies=count(select(func.count(ImportIssue.id)).where(
+            ImportIssue.tenant_id == tid, ImportIssue.resolved_at.is_(None))),
+    )  # fmt: skip
 
 
 def flash() -> None:
