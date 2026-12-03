@@ -1621,3 +1621,47 @@ riguarda esclusivamente le fatture indicate»): basta quella sul rispondere (`cl
 quello inglese finiscono con la firma; nuovo test per la frase scritta da un'azienda; 610
 passati. I testi già generati non cambiano (bozze 5879 e 5881 della prova: hanno ancora la
 frase).
+
+## Nuovo aspetto della dashboard (piano approvato il 2026-12-03)
+
+Per la demo su LinkedIn e per i clienti: l'aspetto di serie di Streamlit sembrava uno strumento
+interno. Decisione dell'utente: lo stesso stile del suo futuro sito personale (riferimento:
+il template Framer «Nouva»): carattere **Onest**, fondo blu notte `#080C12`, riquadri
+`#0E131D`/`#121926`, testo bianco e grigio-azzurro `#99A0B0`, blu `#5B7BFF` per gli incassi e
+arancio `#F0894A` per ciò che chiede attenzione (dai colori della foto del template), titoli in
+due toni, bottone principale bianco. Non si copiano logo, foto né testi del template. Approvata
+un'anteprima HTML della Panoramica, poi il piano in 6 passi (1 base comune, 2 menu, 3
+Panoramica, 4 Giornata/Approvazioni/Riconciliazione, 5 Risposte/Clienti/Stima, 6 Anomalie e
+Simulatore). Nessun cambiamento alla logica del servizio.
+
+### Passi 1-3 — Base, menu e Panoramica (fatti, 2026-12-03)
+
+**Fatto.**
+- **Tema** in `.streamlit/config.toml` (colori, carattere, angoli, bordi, tabelle, grafici);
+  `toolbarMode = "minimal"` (niente «Deploy» né menu degli sviluppatori).
+- **Carattere Onest tenuto nel progetto** (`dashboard/static/fonts/`, 193 KB, dal repository
+  `google/fonts`, licenza OFL accanto) e servito da Streamlit (`enableStaticServing`): il
+  browser non chiede nulla a Google Fonts.
+- **`dashboard/style.css`** (caricato da `ui.inject_style`) e **`dashboard/ui.py`**: intestazione
+  con titolo in due toni, riquadri dei numeri, fila «cose da fare», barre, classifica, marchio,
+  importi compatti in `Decimal` (`743 mila €`, `3,32 mln €`). Ogni testo nei pezzi HTML passa
+  da `html.escape`; il testo delle email dei clienti resta in `common.untrusted`.
+- **Barra laterale:** marchio «Sollecito» (segnaposto finché l'utente non ha il suo) con
+  l'etichetta DEMO, riquadro con il nome dell'azienda; il selettore compare solo se nel
+  database ci sono più aziende. Menu fatto a mano (`st.navigation` nascosta e `st.page_link`)
+  con icone e il numero di cose in attesa (`common.pending`: estratti non aggiornati alla data
+  di lavoro, azioni da approvare, movimenti in coda, risposte da leggere, anomalie aperte);
+  Simulatore in fondo, separato.
+- **Panoramica** come l'anteprima: saluto e scaduto nel titolo, cose da fare, sette riquadri,
+  anzianità dello scaduto con la quota oltre 60 giorni, primi 6 clienti, grafico mese per mese
+  (barre fatturato/incassato e linea dello scaduto, asse in «mln»), tabella dei mesi.
+- Le prove a vuoto (`prova_7_settembre`, `prova_12_marzo`) leggono i numeri dai riquadri nuovi.
+- Test: 15 nuovi (`tests/test_dashboard_ui.py`, conteggi in `tests/test_dashboard.py`); 625
+  passati. Controllo a occhio in Chrome a 1200×585 (lo schermo dell'utente).
+
+**Trovato strada facendo:** DOMPurify (il filtro HTML di `st.html`) scarta un blocco `<style>`
+che contiene «<» seguito da una lettera: l'SVG della grana va scritto con `%3C`. Un test
+controlla che `style.css` non contenga «<».
+
+**Resta:** passi 4-6. Il saluto segue l'ora vera («Buon pomeriggio» se si registra dopo le 13).
+Le altre pagine hanno già tema e carattere, non ancora i pezzi nuovi.

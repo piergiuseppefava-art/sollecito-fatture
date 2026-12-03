@@ -1,15 +1,19 @@
-"""Panoramica per il titolare: quanto denaro è fermo, da quanto, presso chi."""
+"""Panoramica per il titolare: quanto denaro è fermo, da quanto, presso chi, cosa c'è da fare."""
 
 from decimal import Decimal
 
 import altair as alt
 import pandas as pd
 import streamlit as st
+from sqlalchemy import func, select
 
-from app.reporting.overview import UNDATED, overview
-from dashboard.common import ctx, eur
+from app.models import Customer
+from app.reporting.overview import UNDATED, Overview, overview
+from dashboard import ui
+from dashboard.common import Pending, ctx, eur, pending
 
-BLUE, ORANGE = "#2a78d6", "#eb6834"  # serie 1 e 2 della tavolozza validata
+BLUE, AMBER, GREY = "#5B7BFF", "#F0894A", "rgba(255,255,255,0.18)"
+SHORT_MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
 
 
 def bucket_name(label: str) -> str:
@@ -18,107 +22,161 @@ def bucket_name(label: str) -> str:
     return f"{label} giorni"
 
 
+def bucket_start(label: str) -> int:
+    """Primo giorno di ritardo della fascia: «31-60» → 31, «oltre_90» → 91."""
+    if label.startswith("oltre_"):
+        return int(label.removeprefix("oltre_")) + 1
+    return int(label.split("-")[0])
+
+
+def old_share(o: Overview, days: int = 60) -> Decimal | None:
+    """Quota dello scaduto con più di `days` giorni di ritardo (se le fasce lo permettono)."""
+    dated = {k: v for k, v in o.buckets.items() if k != UNDATED}
+    if not o.overdue or all(bucket_start(k) != days + 1 for k in dated):
+        return None
+    return sum((v for k, v in dated.items() if bucket_start(k) > days), Decimal(0)) / o.overdue
+
+
+def days(value: Decimal | None) -> tuple[str, str]:
+    return (ui.num(value, 1), "giorni") if value is not None else ("-", "")
+
+
+def todo_items(p: Pending) -> list[ui.Todo]:
+    def item(n: int, one: str, many: str, what: str, done: str) -> ui.Todo:
+        if not n:
+            return ui.Todo(done, "", "ok")
+        return ui.Todo(f"{n} {one if n == 1 else many}", what, "warn")
+
+    return [
+        item(p.statements, "estratto conto", "estratti conto", "da aggiornare a oggi",
+             "Estratti conto aggiornati"),
+        item(p.reconciliation, "movimento", "movimenti", "da verificare",
+             "Coda di riconciliazione vuota"),
+        item(p.approvals, "azione", "azioni", "da approvare", "Niente da approvare"),
+        item(p.replies, "risposta", "risposte", "da leggere", "Nessuna risposta in attesa"),
+    ]  # fmt: skip
+
+
 def render() -> None:
     c = ctx()
-    st.title("Panoramica")
-    st.caption(f"{c.cfg.legal_name} — situazione al {c.day:%d/%m/%Y}")
     with st.spinner("Calcolo…"):
         o = overview(c.session, c.cfg, c.tenant.id, c.day)
+        p = pending(c)
+        customers = c.session.scalar(
+            select(func.count(Customer.id)).where(Customer.tenant_id == c.tenant.id)
+        )
 
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Scaduto", eur(o.overdue), help="Rate scadute e non pagate (residuo)")
-    k2.metric("A scadere", eur(o.not_due))
-    k3.metric("Clienti con scaduto", o.customers_overdue)
+    rest = (f"{ui.short_eur(o.overdue, word=True)} aspettano di essere incassati."
+            if o.overdue else "Nessuna fattura scaduta da incassare.")  # fmt: skip
+    head, cta = st.columns([2.8, 1], vertical_alignment="bottom")
+    with head:
+        ui.header(f"Panoramica · {ui.long_date(c.day)}", ui.greeting(), rest)
+    giornata = st.session_state.get("_pages", {}).get("giornata")
+    if giornata is not None:
+        with cta, st.container(key="cta"):
+            st.page_link(giornata, label="Inizia la giornata →")
+
+    ui.todo(todo_items(p))
+
     share = o.overdue / o.open_total * 100 if o.open_total else Decimal(0)
-    k4.metric("Quota scaduta dei crediti", f"{share:.1f}%".replace(".", ","))
-
-    d1, d2, d3 = st.columns(3)
-    d1.metric("DSO", f"{o.dso} giorni".replace(".", ",") if o.dso is not None else "-",
-              help="Crediti aperti / fatturato degli ultimi 90 giorni × 90: quanti giorni "
-                   f"di fatturato sono ancora da incassare (fatturato 90 gg: "
-                   f"{eur(o.invoiced_window)})")  # fmt: skip
-    d2.metric("Giorni medi di incasso",
-              f"{o.days_to_pay} giorni".replace(".", ",") if o.days_to_pay is not None else "-",
-              help="Fatture saldate negli ultimi 90 giorni: media dei giorni tra emissione e "
-                   f"ultimo pagamento ({o.paid_invoices_window} fatture)")  # fmt: skip
-    d3.metric("Ritardo medio sulla scadenza",
-              f"{o.days_late} giorni".replace(".", ",") if o.days_late is not None else "-",
-              help="Stesse fatture: giorni oltre la scadenza (0 se pagate in tempo)")  # fmt: skip
+    old = old_share(o)
+    overdue, overdue_unit = ui.money(o.overdue)
+    not_due, not_due_unit = ui.money(o.not_due)
+    st.html('<div style="height:20px"></div>')
+    ui.kpis([
+        ui.Kpi("Scaduto", overdue, overdue_unit, "rate scadute e non pagate",
+               pill=f"{ui.num(old * 100)}% oltre 60 gg" if old else "", tone="warn",
+               help="Rate scadute e non pagate (residuo)"),
+        ui.Kpi("A scadere", not_due, not_due_unit, "crediti non ancora scaduti"),
+        ui.Kpi("Clienti con scaduto", str(o.customers_overdue), note=f"su {customers} clienti"),
+        ui.Kpi("Quota scaduta", ui.num(share, 1), "%", "dei crediti aperti"),
+    ])  # fmt: skip
+    ui.kpis([
+        ui.Kpi("DSO", *days(o.dso), "giorni di fatturato ancora da incassare",
+               help="Crediti aperti / fatturato degli ultimi 90 giorni × 90 (fatturato 90 gg: "
+                    f"{eur(o.invoiced_window)})"),
+        ui.Kpi("Giorni medi di incasso", *days(o.days_to_pay), "dalla fattura al pagamento",
+               help="Fatture saldate negli ultimi 90 giorni: media dei giorni tra emissione e "
+                    f"ultimo pagamento ({o.paid_invoices_window} fatture)"),
+        ui.Kpi("Ritardo medio", *days(o.days_late), "oltre la scadenza",
+               help="Stesse fatture: giorni oltre la scadenza (0 se pagate in tempo)"),
+    ])  # fmt: skip
     if o.undated or o.unapplied_credit:
         st.caption(f"Rate senza scadenza: {eur(o.undated)} · note di credito da attribuire: "
                    f"{eur(o.unapplied_credit)}")  # fmt: skip
 
-    left, right = st.columns(2)
-    with left:
-        st.subheader("Scaduto per anzianità")
-        rows = [{"fascia": bucket_name(k), "importo": float(v), "euro": eur(v)}
-                for k, v in o.buckets.items() if k != UNDATED]  # fmt: skip
-        df = pd.DataFrame(rows)
-        order = list(df["fascia"])
-        bars = alt.Chart(df).mark_bar(color=BLUE, cornerRadiusEnd=4, size=26).encode(
-            x=alt.X("importo:Q", title="€", axis=alt.Axis(format="~s", grid=True)),
-            y=alt.Y("fascia:N", sort=order, title=None),
-            tooltip=[alt.Tooltip("fascia:N", title="Ritardo"),
-                     alt.Tooltip("euro:N", title="Scaduto")],
-        )  # fmt: skip
-        labels = bars.mark_text(align="left", dx=4, color="gray").encode(text="euro:N")
-        st.altair_chart((bars + labels).properties(height=220), width="stretch")
-    with right:
-        st.subheader("Primi 10 clienti per scaduto")
-        top = pd.DataFrame([
-            {"Cliente": b.legal_name, "Codice": b.erp_code or "",
-             "Scaduto": float(b.overdue), "Ritardo max (gg)": b.max_days_overdue}
-            for b in o.top
-        ])  # fmt: skip
-        if top.empty:
+    left, right = st.columns([1, 1.5])
+    with left, st.container(key="card-aging", height="stretch"):
+        ui.section("Scaduto per anzianità.", "Più è vecchio, più è difficile.")
+        st.html(ui.bars_html([(bucket_name(k), v) for k, v in o.buckets.items()
+                              if k != UNDATED]))  # fmt: skip
+        if old:
+            st.html(f'<p class="sl-note sl-big">Il <b>{ui.num(old * 100)}%</b> dello scaduto ha '
+                    "più di 60 giorni di ritardo.</p>")  # fmt: skip
+    with right, st.container(key="card-top", height="stretch"):
+        ui.section("Chi deve di più.", f"Primi {min(len(o.top), 6)} clienti.")
+        if not o.top:
             st.info("Nessun cliente con scaduto.")
         else:
-            st.dataframe(top, hide_index=True, width="stretch", column_config={
-                "Scaduto": st.column_config.ProgressColumn(
-                    "Scaduto (€)", format="%.0f", min_value=0,
-                    max_value=float(top["Scaduto"].max())),
-            })  # fmt: skip
+            st.html(ui.ranking_html([(b.legal_name, b.erp_code or "", b.overdue,
+                                      b.max_days_overdue) for b in o.top[:6]]))  # fmt: skip
 
-    st.subheader("Andamento mese per mese")
-    if not o.trend:
-        st.info("Nessun dato.")
-        return
-    months = [p.month.strftime("%m/%Y") for p in o.trend]
-    flows = pd.DataFrame(
-        [{"mese": m, "serie": "Fatturato", "importo": float(p.invoiced), "euro": eur(p.invoiced)}
-         for m, p in zip(months, o.trend, strict=True)]
-        + [{"mese": m, "serie": "Incassato", "importo": float(p.collected),
-            "euro": eur(p.collected)} for m, p in zip(months, o.trend, strict=True)]
+    with st.container(key="card-trend"):
+        ui.section("Mese per mese.", "Fatturato, incassato e scaduto a fine mese.")
+        if not o.trend:
+            st.info("Nessun dato.")
+            return
+        trend_chart(o)
+        last = o.trend[-1].month
+        if (last.year, last.month) == (c.day.year, c.day.month):
+            st.caption(f"{SHORT_MONTHS[last.month - 1]}: fino al {c.day:%d/%m}.")
+        with st.expander("Tabella dei mesi"):
+            st.dataframe(pd.DataFrame([
+                {"Mese": f"{m.month:%m/%Y}", "Fatturato": eur(m.invoiced),
+                 "Incassato": eur(m.collected), "Scaduto a fine mese": eur(m.overdue_end)}
+                for m in o.trend
+            ]), hide_index=True, width="stretch")  # fmt: skip
+
+
+def trend_chart(o: Overview) -> None:
+    """Barre di fatturato e incassato, linea dello scaduto a fine mese (stesso asse in €)."""
+    months = [SHORT_MONTHS[p.month.month - 1] for p in o.trend]
+    rows = []
+    for m, p in zip(months, o.trend, strict=True):
+        full = f"{p.month:%m/%Y}"
+        rows += [
+            {"mese": m, "intero": full, "serie": "Fatturato", "importo": float(p.invoiced),
+             "euro": eur(p.invoiced)},
+            {"mese": m, "intero": full, "serie": "Incassato", "importo": float(p.collected),
+             "euro": eur(p.collected)},
+            {"mese": m, "intero": full, "serie": "Scaduto a fine mese",
+             "importo": float(p.overdue_end), "euro": eur(p.overdue_end)},
+        ]  # fmt: skip
+    df = pd.DataFrame(rows)
+    color = alt.Color("serie:N", scale=alt.Scale(
+        domain=["Fatturato", "Incassato", "Scaduto a fine mese"], range=[GREY, BLUE, AMBER]),
+        legend=alt.Legend(orient="top", title=None, symbolType="square"))  # fmt: skip
+    x = alt.X("mese:N", sort=months, title=None, axis=alt.Axis(labelAngle=0))
+    millions = ("datum.value == 0 ? '0' : "
+                "replace(format(datum.value / 1000000, '.1~f'), '.', ',') + ' mln'")  # fmt: skip
+    y = alt.Y("importo:Q", title=None, axis=alt.Axis(labelExpr=millions, tickCount=5))
+    tip = [alt.Tooltip("intero:N", title="Mese"), alt.Tooltip("serie:N", title=""),
+           alt.Tooltip("euro:N", title="Importo")]  # fmt: skip
+    flows = (
+        alt.Chart(df[df.serie != "Scaduto a fine mese"])
+        .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4, size=14)
+        .encode(x=x, xOffset=alt.XOffset("serie:N"), y=y, color=color, tooltip=tip)
+    )
+    debt = alt.Chart(df[df.serie == "Scaduto a fine mese"]).encode(x=x, y=y, color=color)
+    line = debt.mark_line(strokeWidth=2.5) + debt.mark_point(filled=True, size=55, opacity=1
+                                                              ).encode(tooltip=tip)  # fmt: skip
+    chart = (
+        (flows + line)
+        .properties(height=280, background="transparent")
+        .configure(font="Onest")
+        .configure_view(strokeWidth=0)
+        .configure_axis(labelColor="#5E6576", gridColor="rgba(255,255,255,0.05)", domain=False,
+                        ticks=False, labelFontSize=11, labelPadding=8)
+        .configure_legend(labelColor="#99A0B0", labelFontSize=13)
     )  # fmt: skip
-    a, b = st.columns(2)
-    with a:
-        st.caption("Fatturato e incassato nel mese")
-        chart = alt.Chart(flows).mark_bar(cornerRadiusEnd=4).encode(
-            x=alt.X("mese:N", sort=months, title=None),
-            xOffset=alt.XOffset("serie:N"),
-            y=alt.Y("importo:Q", title="€", axis=alt.Axis(format="~s")),
-            color=alt.Color("serie:N", scale=alt.Scale(domain=["Fatturato", "Incassato"],
-                            range=[BLUE, ORANGE]), legend=alt.Legend(orient="top", title=None)),
-            tooltip=[alt.Tooltip("mese:N", title="Mese"), alt.Tooltip("serie:N", title=""),
-                     alt.Tooltip("euro:N", title="Importo")],
-        ).properties(height=260)  # fmt: skip
-        st.altair_chart(chart, width="stretch")
-    with b:
-        st.caption("Scaduto a fine mese")
-        overdue = pd.DataFrame([{"mese": m, "importo": float(p.overdue_end),
-                                 "euro": eur(p.overdue_end)}
-                                for m, p in zip(months, o.trend, strict=True)])  # fmt: skip
-        line = alt.Chart(overdue).mark_line(color=BLUE, strokeWidth=2).encode(
-            x=alt.X("mese:N", sort=months, title=None),
-            y=alt.Y("importo:Q", title="€", axis=alt.Axis(format="~s")),
-        )  # fmt: skip
-        points = line.mark_point(color=BLUE, filled=True, size=70).encode(
-            tooltip=[alt.Tooltip("mese:N", title="Mese"), alt.Tooltip("euro:N", title="Scaduto")]
-        )
-        st.altair_chart((line + points).properties(height=260), width="stretch")
-    with st.expander("Tabella dei mesi"):
-        st.dataframe(pd.DataFrame([
-            {"Mese": m, "Fatturato": eur(p.invoiced), "Incassato": eur(p.collected),
-             "Scaduto a fine mese": eur(p.overdue_end)}
-            for m, p in zip(months, o.trend, strict=True)
-        ]), hide_index=True, width="stretch")  # fmt: skip
+    st.altair_chart(chart, width="stretch")

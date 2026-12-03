@@ -37,7 +37,7 @@ from app.models import (  # noqa: E402
 from app.models.enums import ActionKind, MessageStatus  # noqa: E402
 from dashboard.views.simulatore import promise_day  # noqa: E402
 from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
-from scripts.demo.prova_12_marzo import click, page, report  # noqa: E402
+from scripts.demo.prova_12_marzo import click, kpis, page, report  # noqa: E402
 
 MAILPIT = "http://127.0.0.1:8025/api/v1/messages?limit=200"
 
@@ -61,8 +61,8 @@ def main() -> None:
     print("1. Panoramica")
     at = page("panoramica")
     report(at)
-    for m in at.metric[:5]:
-        print(f"   {m.label}: {m.value}")
+    for label, value in kpis(at)[:5]:
+        print(f"   {label}: {value}")
 
     print(f"2. Estratto conto del {day:%d/%m/%Y}")
     at = page("giornata")

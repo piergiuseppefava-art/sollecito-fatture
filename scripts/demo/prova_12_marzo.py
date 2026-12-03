@@ -11,7 +11,9 @@ risposte, coda di riconciliazione (conferma delle proposte, rottami esclusi), pa
 Nessun accesso diretto al database: tutto passa dalle pagine. Si ferma al primo errore.
 """
 
+import html
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -49,6 +51,17 @@ def report(at: AppTest) -> None:
     errors = [e.value for e in at.error]
     if errors:
         sys.exit(f"ERRORE: {errors}")
+
+
+def kpis(at: AppTest) -> list[tuple[str, str]]:
+    """I riquadri dei numeri (dashboard/ui.py, in HTML): etichetta e valore, o le metriche."""
+    found = []
+    for el in at.get("html"):
+        for label, value in re.findall(
+            r'class="sl-label"><span>(.*?)</span>.*?class="sl-value">(.*?)</div>', el.proto.body
+        ):
+            found.append((html.unescape(label), html.unescape(re.sub(r"<[^>]+>", " ", value))))
+    return found or [(m.label, m.value) for m in at.metric]
 
 
 def click(at: AppTest, prefix: str, scope=None) -> AppTest:
@@ -129,8 +142,8 @@ def main() -> None:
     print("11. Panoramica")
     at = page("panoramica")
     report(at)
-    for m in at.metric:
-        print(f"   {m.label}: {m.value}")
+    for label, value in kpis(at):
+        print(f"   {label}: {value}")
     print("\nGiornata completa fatta solo dalla dashboard.")
 
 
