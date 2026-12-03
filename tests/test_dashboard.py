@@ -15,8 +15,17 @@ from app.dunning.engine import DunningError, discard, run_day
 from app.importers.report import resolve_issue
 from app.messaging.cli import generate
 from app.messaging.edit import EditError, edit_message
-from app.models import Contact, DunningAction, Event, ImportIssue, Message, Tenant
+from app.models import (
+    BankTransaction,
+    Contact,
+    DunningAction,
+    Event,
+    ImportIssue,
+    Message,
+    Tenant,
+)
 from app.models.enums import ActionKind, ActionStatus
+from app.reconciliation.engine import reconcile
 from app.reporting.overview import month_starts, overview
 from dashboard import common
 
@@ -277,3 +286,72 @@ def test_cose_da_fare_per_menu_e_panoramica(ui, cfg, tenant, customer, invoice):
 
 def test_tenant_del_db(ui, tenant):
     assert ui.scalar(select(Tenant.slug)) == "lorvani"
+
+
+def page_with_name(page: str) -> AppTest:
+    at = app_for(page)
+    at.run()
+    at.sidebar.text_input(key="user").set_value("mario").run()
+    return at
+
+
+def html_text(at: AppTest) -> str:
+    return " ".join(h.proto.body for h in at.get("html"))
+
+
+def test_giornata_prepara_i_solleciti(ui, cfg, tenant, customer, invoice):
+    """Un solo bottone fa il passo 2: motore del giorno e testi delle email."""
+    at = page_with_name("giornata")
+    next(b for b in at.button if b.label == "Prepara i solleciti di oggi").click().run()
+    assert not at.exception, at.exception
+    action = ui.scalars(select(DunningAction).where(DunningAction.kind == ActionKind.MESSAGE)
+                        ).one()  # fmt: skip
+    assert action.message_id is not None  # testo già scritto, pronto da approvare
+    assert not any(b.label.startswith("Genera i testi mancanti") for b in at.button)
+
+
+def test_modifica_del_testo_dalla_scheda(ui, cfg, tenant, customer, invoice):
+    action = pending_action(ui, cfg, tenant)
+    at = page_with_name("approvazioni")
+    assert customer.legal_name in html_text(at)  # scheda con l'anteprima dell'email
+    body = at.text_area(key=f"body{action.id}")
+    body.set_value(body.value + "\n\nVi contatteremo anche per telefono.")
+    at.button(key=f"save{action.id}").click().run()
+    assert not at.exception, at.exception
+    assert "anche per telefono" in ui.get(Message, action.message_id).body_text
+
+
+def test_riconciliazione_dalla_scheda(ui, cfg, tenant, customer, invoice):
+    at = app_for("riconciliazione").run()
+    assert "Tutto in ordine." in html_text(at)
+    tx = ui.get(BankTransaction, make_unknown_payment(ui, cfg, tenant))
+    at = page_with_name("riconciliazione")
+    assert "1 movimento da verificare." in html_text(at)
+    at.text_input(key=f"why{tx.id}").set_value("vendita rottami")
+    at.button(key=f"ignbtn{tx.id}").click().run()
+    assert not at.exception, at.exception
+    at = app_for("riconciliazione").run()
+    assert "Tutto in ordine." in html_text(at)
+
+
+def make_unknown_payment(session, cfg, tenant) -> int:
+    """Un incasso che nessuna regola sa abbinare: finisce nella coda manuale."""
+    tx = BankTransaction(tenant_id=tenant.id, account_iban="IT60X0542811101000000123456",
+                         booking_date=DAY, amount=D("123.45"), dedup_key="tx-ignoto",
+                         payer_name="SCONOSCIUTO SPA", description="pagamento")  # fmt: skip
+    session.add(tx)
+    session.flush()
+    no_llm = replace(cfg, reconciliation=replace(cfg.reconciliation,
+                     llm=replace(cfg.reconciliation.llm, enabled=False)))  # fmt: skip
+    reconcile(session, no_llm, tenant)
+    return tx.id
+
+
+def test_messaggio_dei_solleciti_preparati():
+    from dashboard.views.giornata import prepared
+
+    assert prepared(2, 4, []) == (
+        "Pronte: 2 azioni da approvare e 2 avvisi pronti da inviare senza approvazione"
+    )
+    assert prepared(1, 1, []) == "Pronte: 1 azione da approvare"
+    assert prepared(0, 0, ["x"]) == "Nessuna azione nuova per oggi. Testi non generati: x"

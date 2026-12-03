@@ -1,6 +1,7 @@
 """Coda riconciliazione: movimenti in coda manuale o con un abbinamento proposto."""
 
 from decimal import Decimal
+from html import escape
 
 import streamlit as st
 from sqlalchemy import select
@@ -10,7 +11,8 @@ from app.models.enums import BankAccountStatus
 from app.pipeline import reconciliation_queue
 from app.receivables.aging import installment_lines
 from app.reconciliation import manual
-from dashboard.common import act, ctx, eur, untrusted
+from dashboard import ui
+from dashboard.common import act, ctx, eur
 
 
 def mctx(c) -> manual.Context:
@@ -57,50 +59,76 @@ def manual_match(c, item) -> None:
             f"Movimento {item.tx.id} abbinato")  # fmt: skip
 
 
+MATCH_BY = {  # come è stato riconosciuto il cliente
+    "iban": "dall'IBAN",
+    "nome": "dal nome",
+    "nome_troncato": "dal nome",
+    "fattura": "dal numero di fattura",
+    "persona": "dalla persona",
+}
+
+
 def show_item(c, item) -> None:
     tx, res = item.tx, item.result
-    label = "PROPOSTA" if res.outcome == "proposed" else "IN CODA"
-    who = item.customer.legal_name if item.customer else "cliente non riconosciuto"
-    with st.expander(f"[{label}] {tx.booking_date:%d/%m/%Y} — {eur(tx.amount)} — {who}"):
-        st.markdown("**Ordinante** (testo della banca):")
-        untrusted(f"{tx.payer_name or '-'}\nCausale: {tx.description or '-'}")
-        st.caption(f"Movimento {tx.id} · regola {res.rule}"
-                   + (f" · motivo: {res.reason}" if res.reason else ""))  # fmt: skip
+    proposed = res.outcome == "proposed"
+    who = item.customer.legal_name if item.customer else "Cliente non riconosciuto"
+    pills = [("Da confermare", "warn") if proposed else ("Da abbinare a mano", "warn")]
+    if item.customer and res.customer_match:
+        pills.append((f"cliente riconosciuto {MATCH_BY.get(res.customer_match, '')}".strip(),
+                      "info"))  # fmt: skip
+    with st.container(key=f"card-tx{tx.id}"):
+        st.html(ui.item_head_html(f"Movimento del {tx.booking_date:%d/%m/%Y}", who, pills,
+                                  eur(tx.amount)))  # fmt: skip
+        # Testo scritto dalla banca e da chi paga: solo come testo (escape), mai markdown.
+        st.html(f'<div class="sl-bank"><span>Dalla banca</span>{escape(tx.payer_name or "-")}'
+                f" · {escape(tx.description or '-')}</div>")  # fmt: skip
+        why = res.reason or ("nessuna fattura corrisponde con sicurezza" if not proposed else "")
+        if why:
+            st.html(f'<div class="sl-why"><b>Perché chiede a te:</b> {escape(why)}</div>')
         if item.proposals:
-            st.dataframe([{"Fattura": n, "Rata": seq, "Importo": eur(a.amount),
-                           "Confidenza": a.confidence} for a, n, seq in item.proposals],
-                         hide_index=True, width="stretch")  # fmt: skip
-            a, b = st.columns(2)
-            if a.button("✅ Conferma la proposta", key=f"conf{tx.id}", disabled=not c.can_act):
+            st.html(ui.section_html("Proposta.", "Il pagamento andrebbe su:")
+                    + ui.table_html(["Fattura", "Rata", "Importo"],
+                                    [[n, str(seq), eur(a.amount)] for a, n, seq in item.proposals],
+                                    right=1))  # fmt: skip
+            ok, no, out = st.columns([1.2, 1, 1.4])
+            if ok.button("✅ Conferma", key=f"conf{tx.id}", disabled=not c.can_act,
+                         type="primary"):  # fmt: skip
                 act(c, lambda: manual.confirm(mctx(c), tx.id), f"Movimento {tx.id} confermato")
-            with b.form(f"rej{tx.id}"):
-                why = st.text_input("Motivo del rifiuto")
-                if st.form_submit_button("Rifiuta", disabled=not c.can_act):
+            with no.popover("Rifiuta"), st.form(f"rej{tx.id}"):
+                st.caption("Il movimento torna in coda e si abbina a mano.")
+                why = st.text_input("Motivo del rifiuto", key=f"rejwhy{tx.id}")
+                if st.form_submit_button("Rifiuta la proposta", disabled=not c.can_act):
                     act(c, lambda: manual.reject(mctx(c), tx.id, why),
                         f"Proposta rifiutata: movimento {tx.id} in coda")  # fmt: skip
-        tabs = st.tabs(["Abbina a mano", "Non pertinente"])
-        with tabs[0]:
-            if item.proposals:
-                st.caption("Per abbinare a mano rifiuta prima la proposta.")
-            else:
-                manual_match(c, item)
-        with tabs[1]:
-            with st.form(f"ign{tx.id}"):
-                why = st.text_input("Perché non paga fatture (es. vendita rottami)")
-                if st.form_submit_button("Segna come non pertinente", disabled=not c.can_act):
-                    act(c, lambda: manual.ignore(mctx(c), tx.id, why),
-                        f"Movimento {tx.id} escluso")  # fmt: skip
+        else:
+            st.html(ui.section_html("Abbina a mano.", "Scegli cliente e rate pagate."))
+            manual_match(c, item)
+            out = st.container()
+        with out.popover("Non paga fatture"), st.form(f"ign{tx.id}"):
+            why = st.text_input("Perché non paga fatture (es. vendita rottami)", key=f"why{tx.id}")
+            if st.form_submit_button(
+                "Segna come non pertinente", disabled=not c.can_act, key=f"ignbtn{tx.id}"
+            ):
+                act(c, lambda: manual.ignore(mctx(c), tx.id, why), f"Movimento {tx.id} escluso")
 
 
 def render() -> None:
     c = ctx()
-    st.title("Riconciliazione")
     queue = reconciliation_queue(c.session, c.tenant, until=c.day)
-    proposed = sum(1 for i in queue if i.result.outcome == "proposed")
-    st.caption(f"Movimenti fino al {c.day:%d/%m/%Y}: {proposed} con proposta, "
-               f"{len(queue) - proposed} in coda manuale.")  # fmt: skip
-    if not queue:
-        st.success("Niente da gestire.")
+    n = len(queue)
+    if n:
+        ui.header(
+            f"Riconciliazione · {ui.long_date(c.day)}",
+            f"{n} {'movimento' if n == 1 else 'movimenti'} da verificare.",
+            "Quando non è sicuro, il sistema non indovina: propone o chiede a te.",
+        )
+    else:
+        ui.header(
+            f"Riconciliazione · {ui.long_date(c.day)}",
+            "Tutto in ordine.",
+            "Nessun movimento da verificare: gli incassi sono abbinati.",
+        )
+    ui.need_name(c)
     for item in queue:
         show_item(c, item)
 
@@ -111,7 +139,7 @@ def render() -> None:
                CustomerBankAccount.status == BankAccountStatus.SUGGESTED)
     ).all()  # fmt: skip
     if suggested:
-        st.subheader("IBAN suggeriti da confermare")
+        ui.section("IBAN da confermare.", "Conti nuovi visti nei pagamenti dei clienti.")
         for row, name in suggested:
             cols = st.columns([4, 1, 1])
             cols[0].write(f"{row.iban} → {name}")
@@ -121,7 +149,7 @@ def render() -> None:
             if cols[2].button("Rifiuta", key=f"ib-{row.id}", disabled=not c.can_act):
                 act(c, lambda r=row: manual.decide_iban(mctx(c), r.id, False), "IBAN rifiutato")
 
-    with st.expander("Annulla un abbinamento confermato"):
+    with st.expander("Annulla un abbinamento già confermato"):
         with st.form("cancel"):
             tx_id = st.number_input("Numero del movimento", min_value=1, step=1)
             why = st.text_input("Motivo")
