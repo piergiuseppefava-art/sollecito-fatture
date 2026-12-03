@@ -355,3 +355,31 @@ def test_messaggio_dei_solleciti_preparati():
     )
     assert prepared(1, 1, []) == "Pronte: 1 azione da approvare"
     assert prepared(0, 0, ["x"]) == "Nessuna azione nuova per oggi. Testi non generati: x"
+
+
+def test_risposta_gestita_dalla_scheda(ui, cfg, tenant, customer, invoice):
+    msg = Message(tenant_id=tenant.id, customer_id=customer.id, direction="inbound",
+                  status="to_review", from_address="x@rossi.example", subject="Re: sollecito",
+                  body_text="Pagheremo il 30.", classification="promessa",
+                  classification_confidence=D("0.92"),
+                  classification_data={"riassunto": "<b>Promette</b> di pagare",
+                                       "da_fare": ["confermare la data"]})  # fmt: skip
+    ui.add(msg)
+    ui.flush()
+    at = page_with_name("risposte")
+    text = html_text(at)
+    assert "1 risposta da leggere." in text and "sicura al 92%" in text
+    assert "&lt;b&gt;Promette" in text and "<b>Promette" not in text  # dal modello: solo testo
+    at.text_input(key=f"note{msg.id}").set_value("sentito al telefono")
+    at.button(key=f"done{msg.id}").click().run()
+    assert not at.exception, at.exception
+    assert "Nessuna risposta da leggere." in html_text(app_for("risposte").run())
+
+
+def test_scheda_cliente_e_stima(ui, cfg, tenant, customer, invoice):
+    at = app_for("clienti").run()
+    assert not at.exception, at.exception
+    assert customer.legal_name in html_text(at) and "220,00" in html_text(at)
+    at = app_for("stima").run()
+    assert not at.exception, at.exception
+    assert "Scenario" in html_text(at)

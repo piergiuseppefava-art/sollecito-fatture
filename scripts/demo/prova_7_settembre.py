@@ -122,8 +122,8 @@ def main() -> None:
     print("7. Stima")
     at = page("stima")
     report(at)
-    for m in at.metric:
-        print(f"   {m.label}: {m.value}")
+    for label, value in kpis(at):
+        print(f"   {label}: {value}")
 
     print("\nControlli")
     with Session(engine) as s:

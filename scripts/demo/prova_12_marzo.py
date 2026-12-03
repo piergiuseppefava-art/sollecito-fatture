@@ -143,10 +143,9 @@ def main() -> None:
     if not next(b for b in at.button if b.label.startswith("Ricontrolla e invia")).disabled:
         click(at, "Ricontrolla e invia")
     print("9. Coda delle risposte")
-    while (at := page("risposte")).expander:
-        e = at.expander[0]
-        e.text_input[0].set_value("gestita dalla verifica della Fase 10")
-        click(at, "✅ Gestita", e)
+    while done := keyed(at := page("risposte"), "done"):
+        at.text_input(key=f"note{done[0].key[4:]}").set_value("gestita dalla verifica")
+        press(at, done[0])
     print("10. Coda di riconciliazione")
     while True:
         at = page("riconciliazione")

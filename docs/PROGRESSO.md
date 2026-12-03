@@ -1696,3 +1696,26 @@ Richiesta dell'utente: tutto più intuitivo e facile da usare.
 
 **Resta:** passi 5-6 (Risposte, Clienti, Stima; Anomalie, Simulatore). Le prove a vuoto intere
 chiamano Claude (2 e ~4 chiamate): da rifare con il via dell'utente.
+
+### Passo 5 — Risposte, Clienti, Stima (fatto, 2026-12-03)
+
+**Fatto.**
+- **Risposte a schede:** cliente (o «Cliente non riconosciuto» con il selettore «Di quale
+  cliente è?»), categoria, mittente e sicurezza del classificatore in %; «Cosa ha capito il
+  sistema» (riassunto, date in formato italiano, fatture, punti verdi per ciò che ha già fatto,
+  arancio per ciò che resta da fare); il testo del cliente resta in `common.untrusted`. Quello
+  che scrive il modello passa da `html.escape` (niente markdown né link). «✅ Gestita» in
+  evidenza con una nota facoltativa; «Classifica di nuovo» e «Aggiungi come referente» accanto.
+- **Clienti:** ricerca del cliente, scheda in testa (scaduto, pratica aperta, blocchi attivi,
+  esclusione), riquadri con a scadere, rate scadute e ritardo massimo, dettagli in una riga;
+  rate e pagamenti in tabelle nel nuovo stile (metodi e stati in parole), messaggi inviati
+  mostrati come email. La colonna «Da confermare» compare solo se serve.
+- **Stima:** numeri dell'azienda in un riquadro, i due scenari affiancati (l'ottimista in blu),
+  «Già fatto dal sistema» negli ultimi 90 giorni, ipotesi e fonti in tabella.
+- Prove a vuoto: risposte chiuse per chiave (`done12`, `note12`), Stima letta dai riquadri.
+- Test: 2 nuovi (risposta gestita dalla scheda con escape del riassunto; Clienti e Stima);
+  631 passati. Controllo a occhio in Chrome con due risposte finte inserite nella demo (poi
+  rifatta).
+
+**Resta:** passo 6 (Anomalie, Simulatore). L'importo della promessa in Clienti usa ancora un
+campo numerico del browser (convertito con `Decimal(str(...))`, com'era prima).
