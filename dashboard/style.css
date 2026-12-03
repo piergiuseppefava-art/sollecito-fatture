@@ -233,3 +233,7 @@ button { transition: transform .2s, background .2s, border-color .2s; }
 .sl-scen-row small { grid-column: 1 / -1; color: var(--sl-dim); font-size: 12px; }
 .sl-scen.best { border-color: rgba(91, 123, 255, .35); }
 .sl-scen.best .sl-scen-row b { color: #8FA6FF; }
+.sl-issue { font-size: 14px; color: var(--sl-muted); display: flex; flex-direction: column; gap: 6px; }
+.sl-issue-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sl-issue-head b { color: var(--sl-text); font-weight: 500; }
+[class*="st-key-card-issue"] { padding: 14px 18px !important; }

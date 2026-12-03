@@ -1,52 +1,82 @@
 """Anomalie di importazione: da segnare come risolte, e controlli sui dati attuali."""
 
+from html import escape
+
 import streamlit as st
 from sqlalchemy import select
 
 from app.importers.report import build_report, resolve_issue
 from app.models import Customer, ImportIssue
+from dashboard import ui
 from dashboard.common import act, ctx
+
+SEVERITY = {"error": ("errore", "warn"), "warning": ("da controllare", "info")}
+
+
+def code_label(code: str) -> str:
+    """«scadenza_non_plausibile» → «Scadenza non plausibile»."""
+    return code.replace("_", " ").capitalize()
+
+
+def issue_html(issue: ImportIssue, name: str | None) -> str:
+    label, tone = SEVERITY.get(issue.severity, (issue.severity, ""))
+    doc = issue.details.get("documento", "")
+    head = " · ".join(x for x in (name or "nessun cliente", f"documento {doc}" if doc else "") if x)
+    where = f"file {issue.details['file']}" if issue.details.get("file") else ""
+    return (f'<div class="sl-issue"><div class="sl-issue-head">{ui.pill_html(label, tone)}'
+            f"<b>{escape(head)}</b></div><div>{escape(issue.message)}</div>"
+            + (f'<div class="sl-item-meta">{escape(where)}</div>' if where else "")
+            + "</div>")  # fmt: skip
 
 
 def render() -> None:
     c = ctx()
-    st.title("Anomalie")
-    st.caption("Anomalie trovate nei file importati: si segnano risolte quando sono sistemate "
-               "(nel gestionale o qui). I controlli sui dati attuali spariscono da soli quando "
-               "il dato viene corretto.")  # fmt: skip
     issues = c.session.execute(
         select(ImportIssue, Customer.legal_name)
         .outerjoin(Customer, Customer.id == ImportIssue.customer_id)
         .where(ImportIssue.tenant_id == c.tenant.id, ImportIssue.resolved_at.is_(None))
         .order_by(ImportIssue.severity, ImportIssue.code, ImportIssue.id)
     ).all()
-    st.subheader(f"Dai file importati: {len(issues)} aperte")
-    codes = sorted({i.code for i, _ in issues})
-    chosen = st.multiselect("Filtra per tipo", codes)
-    for issue, name in issues:
-        if chosen and issue.code not in chosen:
-            continue
-        icon = {"error": "🔴", "warning": "🟠"}.get(issue.severity, "🔵")
-        with st.expander(f"{icon} {issue.code} — {name or 'nessun cliente'} — "
-                         f"{issue.details.get('documento', '')}"):  # fmt: skip
-            st.text(issue.message)
-            st.caption(f"Anomalia {issue.id} · {issue.source_ref or ''} "
-                       f"{issue.details.get('file', '')}")  # fmt: skip
-            with st.form(f"res{issue.id}"):
-                note = st.text_input("Cosa è stato fatto")
-                if st.form_submit_button("Segna come risolta", disabled=not c.can_act):
-                    act(
-                        c,
-                        lambda i=issue, n=note: resolve_issue(c.session, c.tenant, i.id, c.user, n),
-                        f"Anomalia {issue.id} risolta",
-                    )
+    n = len(issues)
+    eyebrow = f"Anomalie · {ui.long_date(c.day)}"
+    if n:
+        ui.header(
+            eyebrow,
+            f"{n} {'anomalia' if n == 1 else 'anomalie'} da controllare.",
+            "Il sistema ha scelto la strada prudente: controlla e segna risolta.",
+        )
+    else:
+        ui.header(eyebrow, "Nessuna anomalia aperta.", "I file importati sono in ordine.")
+    ui.need_name(c)
 
-    st.subheader("Controlli sui dati attuali")
+    groups: dict[str, list] = {}
+    for issue, name in issues:
+        groups.setdefault(issue.code, []).append((issue, name))
+    if groups:
+        st.html(ui.chips_html([(str(len(v)), code_label(k).lower(), "warn")
+                               for k, v in groups.items()]))  # fmt: skip
+    for code, rows in groups.items():
+        ui.section(f"{code_label(code)}.", f"{len(rows)} da controllare")
+        for issue, name in rows:
+            with st.container(key=f"card-issue{issue.id}"):
+                text, done = st.columns([5, 1.2], vertical_alignment="center")
+                text.html(issue_html(issue, name))
+                with done.popover("Risolta"), st.form(f"res{issue.id}"):
+                    note = st.text_input("Cosa è stato fatto", key=f"resnote{issue.id}")
+                    if st.form_submit_button("Segna come risolta", disabled=not c.can_act,
+                                             key=f"resbtn{issue.id}"):  # fmt: skip
+                        act(c, lambda i=issue, n=note: resolve_issue(c.session, c.tenant, i.id,
+                                                                     c.user, n),
+                            f"Anomalia {issue.id} risolta")  # fmt: skip
+
     stored = {i.code for i, _ in issues}
     live = [line for line in build_report(c.session, c.cfg, c.tenant) if line.code not in stored]
+    ui.section("Controlli sui dati di oggi.", "Spariscono da soli quando il dato viene corretto.")
     if not live:
-        st.success("Nessun problema.")
+        st.html(ui.chips_html([("✓", "nessun problema nei dati attuali", "ok")]))
     else:
-        st.dataframe([{"Gravità": x.severity, "Tipo": x.code, "Cliente": x.customer_name,
-                       "Documento": x.document, "Messaggio": x.message} for x in live],
-                     hide_index=True, width="stretch")  # fmt: skip
+        docs = any(x.document for x in live)  # colonna solo se serve
+        st.html(ui.table_html(
+            ["Tipo", "Cliente", *(["Documento"] if docs else []), "Cosa fare"],
+            [[code_label(x.code), x.customer_name, *([x.document] if docs else []), x.message]
+             for x in live]))  # fmt: skip
