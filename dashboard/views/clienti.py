@@ -1,6 +1,7 @@
 """Scheda cliente: saldo, rate, pagamenti, messaggi, blocchi, promesse, note, referenti."""
 
 from decimal import Decimal
+from html import escape
 
 import streamlit as st
 from sqlalchemy import select
@@ -27,6 +28,7 @@ from app.models.enums import (
     PromiseSource,
 )
 from app.receivables.aging import customer_balances, installment_lines
+from dashboard import ui
 from dashboard.common import CATEGORY_LABELS, HOLD_LABELS, act, ctx, eur, untrusted
 
 
@@ -39,9 +41,16 @@ def pick_customer(c) -> Customer | None:
     options = {cid: f"{name} ({code})" if code else name for cid, name, code in rows}
     wanted = st.session_state.get("cliente")
     index = list(options).index(wanted) if wanted in options else 0
-    cid = st.selectbox("Cliente", list(options), index=index, format_func=lambda k: options[k])
+    cid = st.selectbox("Cliente (scrivi per cercare)", list(options), index=index,
+                       format_func=lambda k: options[k])  # fmt: skip
     st.session_state["cliente"] = cid
     return c.session.get(Customer, cid) if cid else None
+
+
+STATUS = {"confirmed": "confermato", "proposed": "da confermare"}
+METHOD = {"exact": "automatico (fattura e importo)", "customer_amount": "automatico (importo)",
+          "fuzzy": "automatico (nome simile)", "llm": "proposto con l'AI", "manual": "a mano",
+          "credit_note": "nota di credito"}  # fmt: skip
 
 
 def payments(c, customer: Customer) -> list[dict]:
@@ -55,48 +64,81 @@ def payments(c, customer: Customer) -> list[dict]:
         .order_by(BankTransaction.booking_date.desc().nulls_last(), Allocation.id.desc())
     ).all()  # fmt: skip
     return [{"Data": d.strftime("%d/%m/%Y") if d else "nota di credito", "Fattura": n,
-             "Rata": seq, "Importo": eur(a.amount), "Stato": a.status, "Metodo": a.method}
+             "Rata": seq, "Stato": STATUS.get(a.status, a.status),
+             "Metodo": METHOD.get(a.method, a.method), "Importo": eur(a.amount)}
             for a, d, n, seq in rows]  # fmt: skip
 
 
 def render() -> None:
     c = ctx()
-    st.title("Clienti")
+    ui.header(f"Clienti · {ui.long_date(c.day)}", "Scheda cliente.",
+              "Tutto quello che sappiamo di un cliente, in un posto.")  # fmt: skip
+    ui.need_name(c)
     customer = pick_customer(c)
     if customer is None:
         return
-    excluded = c.cfg.dunning.excluded_customers
-    if customer.erp_code in excluded:
-        why = excluded[customer.erp_code]
-        st.warning("Escluso dal sollecito automatico (configurazione dell'azienda)"
-                   + (f": {why}" if why else "") + ". Il motore non propone azioni.")  # fmt: skip
     balance = next((b for b in customer_balances(c.session, c.cfg, c.tenant.id, c.day)
                     if b.customer_id == customer.id), None)  # fmt: skip
-    k = st.columns(4)
-    k[0].metric("Scaduto", eur(balance.overdue if balance else 0))
-    k[1].metric("A scadere", eur(balance.not_due if balance else 0))
-    k[2].metric("Ritardo massimo", f"{balance.max_days_overdue if balance else 0} gg")
     case = c.session.scalar(select(DunningCase).where(
         DunningCase.tenant_id == c.tenant.id, DunningCase.customer_id == customer.id,
         DunningCase.status == "open"))  # fmt: skip
-    k[3].metric("Pratica", f"{case.id} — {case.current_level or 'aperta'}" if case else "nessuna")
-    st.caption(f"{customer.legal_name} · P.IVA {customer.vat_number or '-'} · "
-               f"PEC {customer.pec or '-'} · pagamento {customer.erp_payment_code or '-'} · "
-               f"{customer.city or ''}")  # fmt: skip
+    active_holds = [h for h in c.session.scalars(select(Hold).where(
+        Hold.tenant_id == c.tenant.id, Hold.customer_id == customer.id,
+        Hold.released_at.is_(None))) if h.expires_on is None or h.expires_on >= c.day]  # fmt: skip
+    excluded = c.cfg.dunning.excluded_customers
+    pills = []
+    if case:
+        level = (case.current_level or "aperta").replace("_", " ")
+        pills.append((f"pratica: {level}", "warn"))
+    pills += [(f"bloccato: {HOLD_LABELS.get(h.reason, h.reason)}", "violet") for h in active_holds]
+    if customer.erp_code in excluded:
+        pills.append(("escluso dai solleciti", ""))
+    if not pills:
+        pills.append(("nessuna pratica aperta", "ok"))
+    overdue = balance.overdue if balance else Decimal(0)
+    with st.container(key="card-customer"):
+        st.html(ui.item_head_html(customer.erp_code or "Cliente", customer.legal_name, pills,
+                                  eur(overdue), "scaduto"))  # fmt: skip
+        if customer.erp_code in excluded:
+            why = excluded[customer.erp_code]
+            st.html('<div class="sl-why"><b>Escluso dal sollecito automatico</b> '
+                    f"(configurazione dell'azienda){escape(': ' + why) if why else ''}. "
+                    "Il sistema non propone azioni.</div>")  # fmt: skip
+        lines = installment_lines(c.session, c.cfg, c.tenant.id, c.day, customer_id=customer.id,
+                                  open_only=True)  # fmt: skip
+        late = [x for x in lines if x.days_overdue]
+        st.html(ui.kpis_html([
+            ui.Kpi("A scadere", *ui.money(balance.not_due if balance else 0)),
+            ui.Kpi("Rate scadute", str(len(late)), note=f"su {len(lines)} aperte"),
+            ui.Kpi("Ritardo massimo", str(balance.max_days_overdue if balance else 0), "giorni"),
+        ]))  # fmt: skip
+        details = [f"P.IVA {customer.vat_number}" if customer.vat_number else "",
+                   f"pagamento {customer.erp_payment_code}" if customer.erp_payment_code else "",
+                   customer.city or "", f"PEC {customer.pec}" if customer.pec else ""]  # fmt: skip
+        st.caption(" · ".join(d for d in details if d))
 
     t = st.tabs(["Rate aperte", "Pagamenti", "Messaggi", "Blocchi e promesse", "Note",
                  "Referenti"])  # fmt: skip
     with t[0]:
-        lines = installment_lines(c.session, c.cfg, c.tenant.id, c.day, customer_id=customer.id,
-                                  open_only=True)  # fmt: skip
-        st.dataframe([{"Fattura": x.number, "Rata": x.seq, "Emessa": x.issue_date.strftime(
-            "%d/%m/%Y"), "Scadenza": x.due_date.strftime("%d/%m/%Y") if x.due_date else "-",
-            "Importo": eur(x.amount), "Residuo": eur(x.residual),
-            "Ritardo (gg)": x.days_overdue or 0, "In attesa di conferma": eur(x.pending)
-            if x.pending else ""} for x in lines], hide_index=True,
-            width="stretch")  # fmt: skip
+        if not lines:
+            st.caption("Nessuna rata aperta.")
+        else:
+            pending = any(x.pending for x in lines)  # colonna solo se serve
+            heads = ["Fattura", "Rata", "Emessa", "Scadenza", "Residuo", "Ritardo"]
+            rows = [[x.number, str(x.seq), f"{x.issue_date:%d/%m/%Y}",
+                     f"{x.due_date:%d/%m/%Y}" if x.due_date else "-", eur(x.residual),
+                     f"{x.days_overdue} gg" if x.days_overdue else "-"]
+                    + ([eur(x.pending) if x.pending else ""] if pending else [])
+                    for x in lines]  # fmt: skip
+            st.html(ui.table_html(heads + (["Da confermare"] if pending else []), rows,
+                                  right=3 if pending else 2))  # fmt: skip
     with t[1]:
-        st.dataframe(payments(c, customer), hide_index=True, width="stretch")
+        rows = payments(c, customer)
+        if not rows:
+            st.caption("Nessun pagamento registrato.")
+        else:
+            st.html(ui.table_html(list(rows[0]), [[str(v) for v in r.values()] for r in rows],
+                                  right=1))  # fmt: skip
     with t[2]:
         msgs = c.session.scalars(select(Message).where(
             Message.tenant_id == c.tenant.id, Message.customer_id == customer.id
@@ -115,8 +157,14 @@ def render() -> None:
                 if m.direction == MessageDirection.INBOUND:
                     untrusted(f"{m.subject or ''}\n\n{m.body_text or ''}")
                 else:
-                    st.caption(f"A: {', '.join(m.to_addresses)}")
-                    st.code(m.body_text or "", language=None, wrap_lines=True)
+                    st.html(
+                        ui.mail_html(
+                            ", ".join(m.to_addresses),
+                            m.subject or "",
+                            m.body_text or "",
+                            ", ".join(m.cc_addresses or []),
+                        )
+                    )
     with t[3]:
         holds = c.session.scalars(select(Hold).where(
             Hold.tenant_id == c.tenant.id, Hold.customer_id == customer.id
