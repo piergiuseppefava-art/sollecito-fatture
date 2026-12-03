@@ -1735,3 +1735,30 @@ campo numerico del browser (convertito con `Decimal(str(...))`, com'era prima).
 **Restyle finito:** tutte le pagine hanno tema, carattere e pezzi nuovi. Restano: la prova a
 vuoto intera dei due copioni (chiamano Claude) e, per il video LinkedIn, la demo con i nomi
 coperti.
+
+
+## Video per LinkedIn (2026-12-03)
+
+**Fatto.**
+- Prova a vuoto intera del 7 settembre con la dashboard nuova (2 chiamate a Claude): passata.
+- `ffmpeg` installato con brew (per il montaggio del video), con il via dell'utente.
+- **Nomi coperti** (`synthetic.generate --nomi-coperti`, cartella `seed-42-coperto`): i clienti
+  diventano «Cliente Alfa S.r.l.»… (alfabeto NATO e stelle, con la forma giuridica originale),
+  i referenti «Referente Alfa», le email `…@cliente-alfa.example`, i fornitori e gli altri
+  ordinanti dei movimenti estranei «Fornitore Uno S.r.l.»… La sostituzione avviene subito dopo
+  la creazione dei clienti e non usa numeri casuali: stessi conteggi, stessi casi, stessi
+  importi (controllato sul manifest e da un test). Se la banca aveva troncato il nome, il nome
+  coperto perde la forma giuridica (resta un riconoscimento per nome parziale).
+- La demo si prepara dai dati coperti con `SOLLECITO_DEMO_DATI=seed-42-coperto`: stessa
+  giornata (1 proposta, 2 approvazioni, 3 email). Cercati i nomi originali nel database della
+  demo e in Mailpit: nessuno. Restano solo parole di settore nelle causali verso i fornitori
+  («Pagamento ft. … Siderurgica»).
+- `docs/LINKEDIN.md`: preparazione, sette scene di circa 75 secondi con le scritte, testo del
+  post con l'avviso sui dati sintetici.
+
+**Decisioni.** Officine Metalliche Lorvani (l'azienda della demo, inventata) resta con il suo
+nome. I PDF allegati nella demo coperta si fanno dai dati del database (l'archivio XML in
+configurazione è quello del dataset originale, con impronte diverse): lo dicono loro stessi.
+
+**Resta:** registrazione delle clip (utente), script di montaggio con `ffmpeg` sulle durate
+vere, pubblicazione (utente).

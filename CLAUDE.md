@@ -108,3 +108,6 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · dashboard: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py`
   · prova a vuoto del copione (2 chiamate a Claude): `uv run python -m scripts.demo.prova_7_settembre`
   · ipotesi della pagina Stima: `config/stima.yaml` · test sull'anno intero: `uv run pytest -m lento`
+  · video LinkedIn (nomi coperti, copione e post): `docs/LINKEDIN.md`; dati con i nomi coperti:
+  `uv run python -m synthetic.generate --nomi-coperti` (in `data/synthetic/seed-42-coperto`),
+  demo da quei dati: `SOLLECITO_DEMO_DATI=seed-42-coperto uv run python -m scripts.demo.giornata_7_settembre`

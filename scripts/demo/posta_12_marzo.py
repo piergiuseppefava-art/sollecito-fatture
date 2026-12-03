@@ -15,6 +15,7 @@ Poi i comandi funzionano anche sulla demo: SOLLECITO_DB=demo uv run python -m ap
 
 import argparse
 import json
+import os
 import sys
 import urllib.request
 from datetime import date, timedelta
@@ -38,7 +39,9 @@ from app.sending.dispatcher import Outbox
 from app.sending.transport import SendError, mailpit_sender
 
 ROOT = Path(__file__).resolve().parents[2]
-DATASET = ROOT / "data" / "synthetic" / "seed-42"
+# Dati della demo: di norma il dataset sintetico seed-42; per il video quello con i nomi coperti
+# (`synthetic.generate --nomi-coperti`): SOLLECITO_DEMO_DATI=seed-42-coperto.
+DATASET = ROOT / "data" / "synthetic" / os.environ.get("SOLLECITO_DEMO_DATI", "seed-42")
 
 REPLIES = [
     ("Buongiorno, il bonifico è partito ieri, dovreste vederlo a breve. Cordiali saluti", True),
