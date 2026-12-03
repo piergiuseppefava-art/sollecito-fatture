@@ -74,6 +74,32 @@ def expander(at: AppTest, start: str):
     return next(e for e in at.expander if e.label.startswith(start))
 
 
+def keyed(at: AppTest, prefix: str) -> list:
+    """Bottoni delle schede (Approvazioni, Riconciliazione): chiave «ok12», «conf7»…"""
+    return [b for b in at.button if (b.key or "").startswith(prefix)
+            and (b.key or "")[len(prefix):].isdigit()]  # fmt: skip
+
+
+def press(at: AppTest, button) -> AppTest:
+    button.click().run()
+    report(at)
+    return at
+
+
+def approve_all() -> None:
+    while ok := keyed(at := page("approvazioni"), "ok"):
+        print(f"   approvo l'azione {ok[0].key[2:]}")
+        press(at, ok[0])
+
+
+def missing_texts() -> None:
+    """«Genera i testi mancanti» c'è solo se qualche azione è ancora senza testo."""
+    at = page("giornata")
+    b = next((b for b in at.button if b.label.startswith("Genera i testi mancanti")), None)
+    if b is not None and not b.disabled:
+        press(at, b)
+
+
 def main() -> None:
     day = os.environ["SOLLECITO_OGGI"]
     print(f"1. Estratto conto del {day}")
@@ -84,24 +110,21 @@ def main() -> None:
     for f in files:
         at.file_uploader[0].upload(f.name, f.read_bytes(), "text/csv")
     click(at, "Importa e riconcilia")
-    print("2. Motore")
-    click(page("giornata"), "Esegui il motore")
-    print("3. Testi")
-    click(page("giornata"), "Genera i testi")
+    print("2-3. Motore e testi")
+    click(page("giornata"), "Prepara i solleciti di oggi")
+    missing_texts()
     print("4. Approvazioni")
     at = page("approvazioni")
-    if not at.expander:
+    if not keyed(at, "ok"):
         sys.exit("Nessuna azione da approvare")
-    first = next(e for e in at.expander if e.text_area)  # un sollecito con il testo
-    body = first.text_area[0].value
+    area = next(t for t in at.text_area if (t.key or "").startswith("body"))  # un sollecito
     extra = "Gentili signori,\n\nVi contatteremo anche per telefono."
-    first.text_area[0].set_value(body.replace("Gentili signori,", extra, 1))
-    click(at, "Salva il testo", first)
+    area.set_value(area.value.replace("Gentili signori,", extra, 1))
+    press(at, at.button(key=f"save{area.key[4:]}"))
     at = page("approvazioni")
-    if len(at.expander) > 1:
-        click(at, "Rimanda", at.expander[-1])
-    while (at := page("approvazioni")).expander:
-        click(at, "✅ Approva", at.expander[0])
+    if len(later := keyed(at, "laterbtn")) > 1:
+        press(at, later[-1])
+    approve_all()
     print("5. Invio")
     click(page("giornata"), "Ricontrolla e invia")
     print("6. Risposte dei clienti (Simulatore)")
@@ -114,11 +137,8 @@ def main() -> None:
     print("7. Ricevi e classifica")
     click(page("giornata"), "Ricevi e classifica")
     print("8. Avvisi nati dalle risposte (documenti, conferma della promessa)")
-    while (at := page("approvazioni")).expander:
-        click(at, "✅ Approva", at.expander[0])
-    at = page("giornata")
-    if not next(b for b in at.button if b.label.startswith("Genera i testi")).disabled:
-        click(at, "Genera i testi")
+    approve_all()
+    missing_texts()
     at = page("giornata")
     if not next(b for b in at.button if b.label.startswith("Ricontrolla e invia")).disabled:
         click(at, "Ricontrolla e invia")
@@ -130,15 +150,16 @@ def main() -> None:
     print("10. Coda di riconciliazione")
     while True:
         at = page("riconciliazione")
-        items = [e for e in at.expander if e.label.startswith("[")]
+        items = keyed(at, "ignbtn")
         if not items:
             break
-        e = items[0]
-        if e.label.startswith("[PROPOSTA]"):
-            click(at, "✅ Conferma", e)
+        tx = items[0].key[6:]
+        conf = keyed(at, f"conf{tx}")
+        if conf:
+            press(at, conf[0])
         else:
-            e.text_input[-1].set_value("non paga fatture")
-            click(at, "Segna come non pertinente", e)
+            at.text_input(key=f"why{tx}").set_value("non paga fatture")
+            press(at, items[0])
     print("11. Panoramica")
     at = page("panoramica")
     report(at)

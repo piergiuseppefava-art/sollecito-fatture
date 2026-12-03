@@ -1665,3 +1665,34 @@ controlla che `style.css` non contenga «<».
 
 **Resta:** passi 4-6. Il saluto segue l'ora vera («Buon pomeriggio» se si registra dopo le 13).
 Le altre pagine hanno già tema e carattere, non ancora i pezzi nuovi.
+
+### Passo 4 — Giornata, Approvazioni, Riconciliazione (fatto, 2026-12-03)
+
+Richiesta dell'utente: tutto più intuitivo e facile da usare.
+
+**Fatto.**
+- **Giornata in cinque passi numerati** (estratto, solleciti, approvazioni, invio, risposte), ognuno
+  con una riga che spiega cosa fa e uno stato («Fatto», «Da fare», «Dopo il passo prima», «Quando
+  vuoi»); il primo passo da fare è evidenziato. Estratto: tabella dei conti, contatori dei
+  movimenti di oggi, caricamento chiuso in «Carica un altro estratto» quando è tutto aggiornato.
+- **Un solo bottone «Prepara i solleciti di oggi»** al posto di «Esegui il motore» + «Genera i
+  testi»: motore del giorno e testi insieme (un errore nei testi non ferma il motore).
+  «Genera i testi mancanti» compare solo se serve. Il messaggio separa le azioni da approvare
+  dagli avvisi che partono senza approvazione (prima diceva «4 da approvare» quando erano 2).
+- **Approvazioni a schede:** cliente, livello, importo e ritardo in testa, fatture in tabella,
+  anteprima dell'email (A, Cc, oggetto, testo, allegati); «✅ Approva» in evidenza, Modifica,
+  Rimanda, Scarta e Blocca in menu a comparsa; per le telefonate la scheda completa in un
+  riquadro apribile.
+- **Riconciliazione a schede:** chi ha pagato e come è stato riconosciuto, il testo della banca,
+  «Perché chiede a te», la proposta in tabella con «✅ Conferma»; «Tutto in ordine.» quando la
+  coda è vuota.
+- Avviso arancione quando manca il nome dell'utente (spiega perché i bottoni sono spenti); bottoni
+  spenti visibili come tali.
+- Prove a vuoto (`prova_7_settembre`, `prova_12_marzo`): bottoni trovati per chiave (`ok12`,
+  `conf7`, `ignbtn7`, `save12`…), non più per riquadro apribile. Passi 1-4 del 7 settembre
+  provati sulla demo senza API: proposta confermata, 2 azioni approvate, 3 email in Mailpit.
+- Test: 4 nuovi (preparazione dei solleciti, modifica del testo dalla scheda, movimento escluso
+  dalla scheda, messaggio); 629 passati.
+
+**Resta:** passi 5-6 (Risposte, Clienti, Stima; Anomalie, Simulatore). Le prove a vuoto intere
+chiamano Claude (2 e ~4 chiamate): da rifare con il via dell'utente.

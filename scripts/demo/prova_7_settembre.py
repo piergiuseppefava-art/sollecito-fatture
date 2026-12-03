@@ -37,7 +37,16 @@ from app.models import (  # noqa: E402
 from app.models.enums import ActionKind, MessageStatus  # noqa: E402
 from dashboard.views.simulatore import promise_day  # noqa: E402
 from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
-from scripts.demo.prova_12_marzo import click, kpis, page, report  # noqa: E402
+from scripts.demo.prova_12_marzo import (  # noqa: E402
+    approve_all,
+    click,
+    keyed,
+    kpis,
+    missing_texts,
+    page,
+    press,
+    report,
+)
 
 MAILPIT = "http://127.0.0.1:8025/api/v1/messages?limit=200"
 
@@ -75,20 +84,16 @@ def main() -> None:
 
     print("3. Coda di riconciliazione")
     at = page("riconciliazione")
-    items = [e for e in at.expander if e.label.startswith("[")]
-    for e in items:
-        print(f"   {e.label[:110]}")
-    proposals = [e for e in items if e.label.startswith("[PROPOSTA]")]
+    items, proposals = keyed(at, "ignbtn"), keyed(at, "conf")
+    print(f"   {len(items)} movimenti da verificare, {len(proposals)} proposte")
     if len(proposals) != 1 or len(items) != 1:
         fail(f"attesa una sola proposta da confermare, trovati {len(items)} elementi")
-    click(at, "✅ Conferma", proposals[0])
+    press(at, proposals[0])
 
     print("4. Motore, testi, approvazioni, invio")
-    click(page("giornata"), "Esegui il motore")
-    click(page("giornata"), "Genera i testi")
-    while (at := page("approvazioni")).expander:
-        print(f"   approvo: {at.expander[0].label[:100]}")
-        click(at, "✅ Approva", at.expander[0])
+    click(page("giornata"), "Prepara i solleciti di oggi")
+    missing_texts()
+    approve_all()
     click(page("giornata"), "Ricontrolla e invia")
 
     with Session(engine) as s:
@@ -108,11 +113,8 @@ def main() -> None:
     reply(notice.id, "Contestazione")
     print("   Ricevi e classifica (2 chiamate a Claude)")
     click(page("giornata"), "Ricevi e classifica")
-    while (at := page("approvazioni")).expander:  # conferma della promessa, se da approvare
-        click(at, "✅ Approva", at.expander[0])
-    at = page("giornata")
-    if not next(b for b in at.button if b.label.startswith("Genera i testi")).disabled:
-        click(at, "Genera i testi")
+    approve_all()  # conferma della promessa, se da approvare
+    missing_texts()
     at = page("giornata")
     if not next(b for b in at.button if b.label.startswith("Ricontrolla e invia")).disabled:
         click(at, "Ricontrolla e invia")
