@@ -4,7 +4,55 @@
 address = "127.0.0.1"
 port = 8501
 headless = true
+# Serve dashboard/static (il carattere Onest): niente richieste a Google Fonts dal browser.
+enableStaticServing = true
 
 # Niente statistiche d'uso inviate a Streamlit dal browser.
 [browser]
 gatherUsageStats = false
+
+# Niente pulsante «Deploy» né menu degli sviluppatori in alto a destra.
+[client]
+toolbarMode = "minimal"
+
+# Stile del sito personale dell'utente (2026-12-03): Onest, blu notte, blu e arancio.
+[theme]
+base = "dark"
+primaryColor = "#5B7BFF"
+backgroundColor = "#080C12"
+secondaryBackgroundColor = "#0E131D"
+textColor = "#FFFFFF"
+linkColor = "#8FA6FF"
+linkUnderline = false
+blueColor = "#5B7BFF"
+orangeColor = "#F0894A"
+greenColor = "#4CC38A"
+redColor = "#F06A6A"
+yellowColor = "#E8C15A"
+violetColor = "#8A7FE0"
+grayColor = "#99A0B0"
+font = "Onest, sans-serif"
+headingFont = "Onest, sans-serif"
+codeFont = "Onest, sans-serif"
+headingFontWeights = [400, 400, 500, 500, 500, 500]
+headingFontSizes = ["3rem", "1.75rem", "1.375rem"]
+metricValueFontWeight = 400
+codeBackgroundColor = "#0E131D"
+baseRadius = "10px"
+buttonRadius = "10px"
+borderColor = "#FFFFFF17"
+showWidgetBorder = true
+showSidebarBorder = true
+dataframeBorderColor = "#FFFFFF12"
+dataframeHeaderBackgroundColor = "#0E131D"
+dataframeHeaderTextColor = "#99A0B0"
+chartCategoricalColors = ["#5B7BFF", "#F0894A", "#4CC38A", "#C783A6", "#8A7FE0", "#99A0B0"]
+
+[[theme.fontFaces]]
+family = "Onest"
+url = "app/static/fonts/Onest-wght.ttf"
+weight = "100 900"
+
+[theme.sidebar]
+backgroundColor = "#080C12"
+secondaryBackgroundColor = "#0E131D"
