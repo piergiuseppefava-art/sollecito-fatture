@@ -1,21 +1,23 @@
-"""Giornata: i passi del lavoro quotidiano, in ordine, ognuno con il suo esito."""
+"""Giornata: i passi del lavoro quotidiano, in ordine, ognuno con il suo stato ed esito."""
+
+from datetime import date
 
 import streamlit as st
 from sqlalchemy import func, select
 
 from app import pipeline
 from app.dunning.engine import EFFECTIVE
-from app.models import DunningAction, Event, Message
-from app.models.enums import ActionStatus, MessageDirection, MessageStatus
+from app.models import BankTransaction, DunningAction, Event, Message, ReconciliationResult
+from app.models.enums import ActionStatus, MessageStatus
 from app.reconciliation.bank_data import (
     RELEASE_REASONS,
     bank_data_status,
+    coverage,
     open_blocks,
     queued_payments,
     release_block,
     riba_awaiting_outcome,
 )
-from app.replies.inbound import mailpit_api
 from app.sending.delivery import delivery_warnings
 from app.sending.dispatcher import (
     Outbox,
@@ -26,7 +28,8 @@ from app.sending.dispatcher import (
     unverified_sends,
 )
 from app.sending.transport import real_sending_problem, sender_from_env
-from dashboard.common import act, ctx
+from dashboard import ui
+from dashboard.common import CATEGORY_LABELS, act, ctx, eur, pending
 
 OUTCOMES = {"matched": "abbinati", "proposed": "proposti", "queued": "in coda",
             "ignored": "non pertinenti", "reversed": "stornati", "refunded": "restituiti",
@@ -94,23 +97,214 @@ def delivery_box(c) -> None:
             st.caption(f"messaggio {m.id} a {', '.join(m.to_addresses or [])}: {m.subject}")
 
 
+RULES = {  # come è stato abbinato un movimento, in parole
+    "numero_importo": "numero di fattura e importo",
+    "numero_acconto": "acconto su una fattura",
+    "cliente_rata": "cliente riconosciuto e importo di una rata",
+    "riba_insoluta": "Ri.Ba. tornata insoluta",
+    "uscita": "pagamento in uscita",
+    "tipo_operazione": "spesa o commissione della banca",
+    "importo_in_tolleranza": "importo quasi uguale a una rata",
+}
+CHIPS = [  # esito, etichetta, tono
+    ("matched", "abbinati da soli", "ok"),
+    ("linked", "collegati (insoluti, storni)", "info"),
+    ("ignored", "non pertinenti (uscite, spese)", ""),
+    ("proposed", "da confermare", "warn"),
+    ("queued", "da abbinare a mano", "warn"),
+    ("reversed", "stornati", "info"),
+    ("refunded", "restituiti", "info"),
+]
+
+
+def today_movements(c) -> list:
+    return c.session.execute(
+        select(BankTransaction, ReconciliationResult)
+        .join(ReconciliationResult,
+              (ReconciliationResult.tenant_id == BankTransaction.tenant_id)
+              & (ReconciliationResult.bank_transaction_id == BankTransaction.id))
+        .where(BankTransaction.tenant_id == c.tenant.id, BankTransaction.booking_date == c.day)
+        .order_by(BankTransaction.id)
+    ).all()  # fmt: skip
+
+
+def step(n: int, key: str, title: str, text: str, status: str):
+    """Scheda di un passo; `key` dice se è il prossimo da fare (evidenziato)."""
+    box = st.container(key=f"card-step{n}-{key}")
+    box.html(ui.step_html(n, title, text, status))
+    return box
+
+
+def link(name: str, label: str, key: str) -> None:
+    page = st.session_state.get("_pages", {}).get(name)
+    if page is not None:
+        with st.container(key=f"cta-{key}"):
+            st.page_link(page, label=label)
+
+
 def render() -> None:
     c = ctx()
-    st.title("Giornata")
-    st.caption(f"Data di lavoro: {c.day:%d/%m/%Y}. Ordine consigliato: dall'alto in basso.")
-    bank_warnings(c)
+    p = pending(c)
+    last = last_engine_day(c)
+    engine_done = last == c.day.isoformat()
+    missing = c.session.scalar(
+        select(func.count(DunningAction.id)).where(
+            DunningAction.tenant_id == c.tenant.id,
+            DunningAction.kind != "task",
+            DunningAction.message_id.is_(None),
+            DunningAction.status.in_([ActionStatus.PENDING_APPROVAL, ActionStatus.APPROVED]),
+        )
+    )
+    ready = c.session.scalar(
+        select(func.count(DunningAction.id))
+        .join(Message, Message.id == DunningAction.message_id)
+        .where(
+            DunningAction.tenant_id == c.tenant.id,
+            DunningAction.status.in_(EFFECTIVE),
+            Message.status == MessageStatus.DRAFT,
+            Message.channel == "email",
+        )
+    )
+    status = {
+        1: "done" if not p.statements else "todo",
+        2: "done" if engine_done else ("todo" if not p.statements else "wait"),
+        3: "todo" if p.approvals else ("done" if engine_done else "wait"),
+        4: "todo" if ready else ("done" if engine_done and not p.approvals else "wait"),
+        5: "todo" if p.replies else "any",
+    }
+    first = next((n for n, s in status.items() if s == "todo"), None)
+    keys = {n: ("todo" if n == first else "later" if s == "todo" else s)
+            for n, s in status.items()}  # fmt: skip
 
-    st.subheader("1. Estratto conto del giorno")
-    accounts = {a.key: f"{a.key} — {a.bank_name} ({a.iban[-4:]})" for a in c.cfg.bank_accounts}
-    with st.form("estratto", clear_on_submit=True):
-        files = st.file_uploader("Estratti della banca (CSV o camt.053 XML)", type=["csv", "xml"],
+    ui.header(f"Giornata · {ui.long_date(c.day)}", "Il lavoro di oggi.",
+              "Cinque passi, dall'alto in basso.")  # fmt: skip
+    ui.need_name(c)
+
+    with step(
+        1,
+        keys[1],
+        "Carica l'estratto conto",
+        "Il file della banca di oggi: il sistema abbina da solo i pagamenti alle fatture, "
+        "anche acconti e Ri.Ba. insolute. Quando non è sicuro, chiede.",
+        status[1],
+    ):
+        statement_step(c)
+
+    with step(2, keys[2], "Prepara i solleciti di oggi",
+              "Il sistema guarda chi è in ritardo e prepara il passo giusto: promemoria, "
+              "sollecito, telefonata. Scrive anche le email. Non parte niente senza di te.",
+              status[2]):  # fmt: skip
+        st.caption(f"Ultima volta: {last_label(last, c.day)}")
+        if st.button("Prepara i solleciti di oggi", disabled=not c.can_act, type="primary"):
+            act(c, lambda: prepare(c), lambda msg: msg)
+        if missing:
+            if st.button(f"Genera i testi mancanti ({missing})", disabled=not c.can_act):
+
+                def compose():
+                    done, errors = pipeline.compose_messages(c.session, c.cfg, c.tenant)
+                    if errors:
+                        raise ValueError("; ".join(errors))
+                    return sum(done.values())
+
+                act(c, compose, lambda n: f"Testi generati: {n}")
+
+    with step(3, keys[3], "Controlla e approva",
+              "Leggi le email preparate, correggile se serve e approvale una per una.",
+              status[3]):  # fmt: skip
+        if p.approvals:
+            st.html(ui.chips_html([(str(p.approvals), "da approvare", "warn")]))
+            link("approvazioni", "Apri le approvazioni →", "approvals")
+        else:
+            st.caption("Niente da approvare." if engine_done else "Prima il passo 2.")
+
+    with step(4, keys[4], "Invia le email approvate",
+              "Prima di inviare il sistema ricontrolla che nessuno abbia pagato nel frattempo.",
+              status[4]):  # fmt: skip
+        send_step(c, ready)
+
+    with step(5, keys[5], "Leggi le risposte dei clienti",
+              "Le risposte arrivate vengono lette e classificate con l'AI: promesse, "
+              "contestazioni, «ho già pagato». Le decisioni importanti restano a te.",
+              status[5]):  # fmt: skip
+        replies_step(c, p.replies)
+
+
+def last_label(last: str | None, day) -> str:
+    if last is None:
+        return "mai"
+    d = date.fromisoformat(last)
+    return "oggi" if d == day else f"{d:%d/%m/%Y}"
+
+
+def prepare(c):
+    """Motore del giorno e testi delle azioni nuove (gli errori dei testi non fermano il motore).
+
+    Restituisce il messaggio per l'utente: quante azioni aspettano lui e quante partono da sole
+    (i livelli senza approvazione, come preavvisi e ringraziamenti)."""
+    r = pipeline.run_engine(c.session, c.cfg, c.tenant, c.day)
+    if r.blocked:
+        return f"Oggi non si sollecita: {r.blocked}"
+    _, errors = pipeline.compose_messages(c.session, c.cfg, c.tenant)
+    statuses = c.session.scalars(
+        select(DunningAction.status).where(DunningAction.id.in_(r.created))
+    ).all() if r.created else []  # fmt: skip
+    return prepared(sum(s == ActionStatus.PENDING_APPROVAL for s in statuses),
+                    len(statuses), errors)  # fmt: skip
+
+
+def prepared(to_approve: int, total: int, errors: list[str]) -> str:
+    if not total:
+        text = "Nessuna azione nuova per oggi"
+    else:
+        parts = []
+        if to_approve:
+            parts.append(f"{to_approve} {'azione' if to_approve == 1 else 'azioni'} da approvare")
+        if auto := total - to_approve:
+            parts.append(f"{auto} {'avviso pronto' if auto == 1 else 'avvisi pronti'} da inviare "
+                         "senza approvazione")  # fmt: skip
+        text = "Pronte: " + " e ".join(parts)
+    return text + (f". Testi non generati: {'; '.join(errors)}" if errors else "")
+
+
+def statement_step(c) -> None:
+    bank_warnings(c)
+    cov = coverage(c.session, c.cfg, c.tenant)
+    rows = []
+    for a in c.cfg.bank_accounts:
+        until = cov.get(a.key)
+        state = "da caricare" if until is None or until < c.day else "aggiornato ✓"
+        rows.append([f"{a.bank_name} · …{a.iban[-4:]}",
+                     f"{until:%d/%m/%Y}" if until else "mai", state])  # fmt: skip
+    st.html(ui.table_html(["Conto", "Aggiornato al", ""], rows, right=2))
+    moves = today_movements(c)
+    if moves:
+        counts = {}
+        for _, res in moves:
+            counts[res.outcome] = counts.get(res.outcome, 0) + 1
+        chips = [(str(len(moves)), "movimenti di oggi", "")]
+        chips += [(str(counts[o]), label, tone) for o, label, tone in CHIPS if counts.get(o)]
+        st.html(ui.chips_html(chips))
+        if counts.get("proposed") or counts.get("queued"):
+            link("riconciliazione", "Verifica i movimenti incerti →", "reconciliation")
+        with st.expander("Vedi i movimenti di oggi"):
+            st.dataframe([{"Ordinante": tx.payer_name or "-", "Importo": eur(tx.amount),
+                           "Esito": OUTCOMES.get(res.outcome, res.outcome),
+                           "Come": RULES.get(res.rule, res.rule.replace("_", " "))}
+                          for tx, res in moves], hide_index=True, width="stretch")  # fmt: skip
+    accounts = {a.key: f"{a.bank_name} (…{a.iban[-4:]})" for a in c.cfg.bank_accounts}
+    done = all(r[2] != "da caricare" for r in rows)
+    box = st.expander("Carica un altro estratto") if done else st.container()
+    with box, st.form("estratto", clear_on_submit=True):
+        files = st.file_uploader("File della banca (CSV o camt.053 XML)", type=["csv", "xml"],
                                  accept_multiple_files=True)  # fmt: skip
-        account = st.selectbox("Conto", [None, *accounts],
-                               format_func=lambda k: "riconosci dal nome del file" if k is None
-                               else accounts[k])  # fmt: skip
-        until = st.date_input("Estratto aggiornato al (se il file non lo dice)", value=None,
-                              format="DD/MM/YYYY")  # fmt: skip
-        go = st.form_submit_button("Importa e riconcilia", disabled=not c.can_act)
+        left, right = st.columns(2)
+        account = left.selectbox("Conto", [None, *accounts],
+                                 format_func=lambda k: "riconosci dal nome del file" if k is None
+                                 else accounts[k])  # fmt: skip
+        until = right.date_input("Aggiornato al (se il file non lo dice)", value=None,
+                                 format="DD/MM/YYYY")  # fmt: skip
+        go = st.form_submit_button("Importa e riconcilia", disabled=not c.can_act,
+                                   type="primary")  # fmt: skip
     if go and files:
 
         def run():
@@ -136,56 +330,13 @@ def render() -> None:
 
         act(c, run, summary)
 
-    st.subheader("2. Motore dei solleciti")
-    last = last_engine_day(c)
-    st.write(f"Ultimo giorno lavorato dal motore: **{last or 'mai'}**")
-    if st.button("Esegui il motore per oggi", disabled=not c.can_act):
-        act(c, lambda: pipeline.run_engine(c.session, c.cfg, c.tenant, c.day),
-            lambda r: f"Motore del {c.day:%d/%m}: non ha lavorato — {r.blocked}" if r.blocked
-            else f"Motore del {c.day:%d/%m}: azioni {dict(r.actions)}, pratiche aperte "
-                 f"{r.opened}, chiuse {dict(r.closed)}, superate {r.superseded}")  # fmt: skip
-    pending = c.session.scalar(
-        select(func.count(DunningAction.id)).where(
-            DunningAction.tenant_id == c.tenant.id,
-            DunningAction.status == ActionStatus.PENDING_APPROVAL,
-        )
-    )
-    st.write(f"Azioni in attesa di approvazione: **{pending}** (pagina Approvazioni)")
 
-    st.subheader("3. Testi")
-    missing = c.session.scalar(
-        select(func.count(DunningAction.id)).where(
-            DunningAction.tenant_id == c.tenant.id,
-            DunningAction.kind != "task",
-            DunningAction.message_id.is_(None),
-            DunningAction.status.in_([ActionStatus.PENDING_APPROVAL, ActionStatus.APPROVED]),
-        )
-    )
-    st.write(f"Azioni senza testo: **{missing}**")
-    if st.button("Genera i testi", disabled=not c.can_act or not missing):
-
-        def compose():
-            done, errors = pipeline.compose_messages(c.session, c.cfg, c.tenant)
-            if errors:
-                raise ValueError("; ".join(errors))
-            return sum(done.values())
-
-        act(c, compose, lambda n: f"Testi generati: {n}")
-
-    st.subheader("4. Invio")
-    ready = c.session.scalar(
-        select(func.count(DunningAction.id))
-        .join(Message, Message.id == DunningAction.message_id)
-        .where(
-            DunningAction.tenant_id == c.tenant.id,
-            DunningAction.status.in_(EFFECTIVE),
-            Message.status == MessageStatus.DRAFT,
-            Message.channel == "email",
-        )
-    )
+def send_step(c, ready: int) -> None:
     problem = real_sending_problem(c.cfg)
-    where = f"Mailpit ({mailpit_api()})" if problem else "Brevo: email vere ai clienti"
-    st.write(f"Messaggi approvati pronti: **{ready}** — vanno in {where}")
+    where = ("casella di prova (Mailpit): nessuna email vera" if problem
+             else "i clienti: email vere")  # fmt: skip
+    st.html(ui.chips_html([(str(ready), "email pronte", "info" if ready else ""),
+                           ("→", where, "")]))  # fmt: skip
     delivery_box(c)
     for m in unverified_sends(c.session, c.tenant):
         st.warning(f"Messaggio {m.id} a {', '.join(m.to_addresses or [])}: l'invio si è "
@@ -203,47 +354,45 @@ def render() -> None:
         if st.button("Riprendi gli invii", disabled=not c.can_act):
             act(c, lambda: resume_sending(c.session, c.tenant, c.user, c.day),
                 lambda _: "Invii ripresi")  # fmt: skip
-    else:
-        with st.expander("Sospendi gli invii (interruttore)"):
-            why = st.text_input("Motivo", key="motivo-sospensione")
-            if st.button("Sospendi gli invii", disabled=not c.can_act or not why.strip()):
-                act(c, lambda: pause_sending(c.session, c.tenant, c.user, why.strip(), c.day),
-                    lambda _: "Invii sospesi: non parte nulla fino alla ripresa")  # fmt: skip
     volume = Outbox(c.session, c.cfg, c.tenant, None).volume_problem(c.day, ready)
     confirmed = False
     if volume:
         st.warning(f"Limite di sicurezza: {volume}.")
         confirmed = st.checkbox(f"Ho controllato: confermo l'invio di {ready} messaggi")
-    if st.button("Ricontrolla e invia", disabled=not c.can_act or not ready or bool(paused)):
+    send, stop = st.columns([1, 1])
+    if send.button("Ricontrolla e invia", disabled=not c.can_act or not ready or bool(paused),
+                   type="primary"):  # fmt: skip
 
-        def send():
+        def run():
             r = pipeline.send_messages(c.session, c.cfg, c.tenant, c.day, sender_from_env(),
                                        confirmed_by=c.user if confirmed else None)  # fmt: skip
             if r.error:
                 raise ValueError(f"invio interrotto: {r.error}")
             return r
 
-        act(c, send, lambda r: f"Inviati {sum(r.sent.values())} {dict(r.sent)}"
-            + (f"; superati {dict(r.superseded)}" if r.superseded else "")
-            + (f"; tornati in approvazione {r.returned}" if r.returned else "")
+        act(c, run, lambda r: f"Inviate {sum(r.sent.values())} email"
+            + (f"; superate {sum(r.superseded.values())}" if r.superseded else "")
+            + (f"; tornate in approvazione {r.returned}" if r.returned else "")
             + (f"; oggi non si invia: {r.not_allowed}" if r.not_allowed else ""))  # fmt: skip
+    if not paused:
+        with stop.popover("Sospendi tutti gli invii"):
+            why = st.text_input("Motivo", key="motivo-sospensione")
+            if st.button("Sospendi gli invii", disabled=not c.can_act or not why.strip()):
+                act(c, lambda: pause_sending(c.session, c.tenant, c.user, why.strip(), c.day),
+                    lambda _: "Invii sospesi: non parte nulla fino alla ripresa")  # fmt: skip
 
-    st.subheader("5. Risposte dei clienti")
-    waiting = c.session.scalar(
-        select(func.count(Message.id)).where(
-            Message.tenant_id == c.tenant.id,
-            Message.direction == MessageDirection.INBOUND,
-            Message.status == MessageStatus.TO_REVIEW,
-        )
-    )
-    st.write(f"Risposte in coda manuale: **{waiting}** (pagina Risposte)")
+
+def replies_step(c, waiting: int) -> None:
+    if waiting:
+        st.html(ui.chips_html([(str(waiting), "risposte da leggere", "warn")]))
     cost = (
         ""
         if not c.cfg.replies.enabled
         else (f" Classificazione con {c.cfg.replies.model}: circa 0,2–0,5 centesimi a risposta.")
     )
-    tip = "Legge le risposte da Mailpit e le classifica con Claude." + cost
-    if st.button("Ricevi e classifica", disabled=not c.can_act, help=tip):
+    tip = "Legge le risposte arrivate e le classifica con Claude." + cost
+    go, more = st.columns([1, 1])
+    if go.button("Ricevi e classifica", disabled=not c.can_act, help=tip, type="primary"):
 
         def receive():
             try:
@@ -252,6 +401,10 @@ def render() -> None:
             except OSError as exc:
                 raise ValueError(f"Mailpit non raggiungibile: {exc}") from exc
 
-        act(c, receive, lambda r: f"Lette da Mailpit: {r[0] or 'nessuna nuova'}; classificate "
-            f"{len(r[1])}: " + ", ".join(sorted({x.category or 'non classificata'
+        act(c, receive, lambda r: f"Nuove risposte: {r[0] or 'nessuna'}; classificate "
+            f"{len(r[1])}: " + ", ".join(sorted({CATEGORY_LABELS.get(x.category or "",
+                                                 x.category or "non classificata")
                                                  for x in r[1]})))  # fmt: skip
+    with more:
+        if waiting:
+            link("risposte", "Apri le risposte →", "replies")

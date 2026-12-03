@@ -102,8 +102,21 @@ def header(eyebrow: str, title: str, rest: str = "") -> None:
     st.html(header_html(eyebrow, title, rest))
 
 
+def need_name(c) -> None:
+    """Sulle pagine con azioni: perché i bottoni sono spenti, finché manca il nome."""
+    if not c.can_act:
+        st.html(
+            '<div class="sl-hint">Per fare le azioni scrivi il tuo nome nella barra a '
+            "sinistra, in basso: ogni azione resta registrata con il tuo nome.</div>"
+        )
+
+
+def section_html(title: str, rest: str = "") -> str:
+    return f'<h2 class="sl-h2">{_two_tone(title, rest)}</h2>'
+
+
 def section(title: str, rest: str = "") -> None:
-    st.html(f'<h2 class="sl-h2">{_two_tone(title, rest)}</h2>')
+    st.html(section_html(title, rest))
 
 
 def kpis_html(items: Sequence[Kpi]) -> str:
@@ -175,3 +188,74 @@ def brand_html(demo: bool) -> str:
 
 def company_html(name: str) -> str:
     return f'<div class="sl-company"><small>Azienda</small><b>{escape(name)}</b></div>'
+
+
+# --- passi, contatori, email, tabelle ---------------------------------------------------------
+
+STEP_STATUS = {  # stato di un passo della Giornata: etichetta e tono
+    "done": ("Fatto", "ok"),
+    "todo": ("Da fare", "warn"),
+    "wait": ("Dopo il passo prima", ""),
+    "any": ("Quando vuoi", "info"),
+}
+
+
+def pill_html(text: str, tone: str = "") -> str:
+    return f'<span class="sl-pill {escape(tone)}">{escape(text)}</span>'
+
+
+def step_html(n: int, title: str, text: str, status: str) -> str:
+    """Intestazione di un passo: numero (o spunta), titolo, stato e una riga di spiegazione."""
+    label, tone = STEP_STATUS[status]
+    mark = "✓" if status == "done" else str(n)
+    return (f'<div class="sl-step {escape(status)}"><span class="sl-num">{mark}</span>'
+            f'<div class="sl-step-body"><div class="sl-step-title"><span>{escape(title)}</span>'
+            f'{pill_html(label, tone)}</div><div class="sl-step-text">{escape(text)}</div>'
+            "</div></div>")  # fmt: skip
+
+
+def chips_html(items: Sequence[tuple[str, str, str]]) -> str:
+    """Contatori compatti: (numero, etichetta, tono)."""
+    return (
+        '<div class="sl-chips">'
+        + "".join(
+            f'<div class="sl-chip {escape(t)}"><b>{escape(v)}</b><span>{escape(label)}</span></div>'
+            for v, label, t in items
+        )
+        + "</div>"
+    )
+
+
+def table_html(headers: Sequence[str], rows: Sequence[Sequence[str]], right: int = 0) -> str:
+    """Tabella semplice; le ultime `right` colonne allineate a destra (importi, giorni)."""
+    n = len(headers)
+
+    def cell(tag: str, i: int, v: str) -> str:
+        cls = ' class="r"' if i >= n - right else ""
+        return f"<{tag}{cls}>{escape(v)}</{tag}>"
+
+    head = "".join(cell("th", i, h) for i, h in enumerate(headers))
+    body = "".join("<tr>" + "".join(cell("td", i, v) for i, v in enumerate(r)) + "</tr>"
+                   for r in rows)  # fmt: skip
+    return f'<table class="sl-table"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+
+
+def mail_html(to: str, subject: str, body: str, cc: str = "",
+              attachments: Sequence[str] = ()) -> str:  # fmt: skip
+    """Anteprima di un'email: destinatari, oggetto, allegati e testo (tutto come testo)."""
+    cc_row = f"<div><span>Cc</span>{escape(cc)}</div>" if cc else ""
+    files = "".join(f'<span class="sl-file">PDF · {escape(a)}</span>' for a in attachments)
+    files_row = f'<div class="sl-files">{files}</div>' if files else ""
+    return (f'<div class="sl-mail"><div class="sl-mail-head"><div><span>A</span>{escape(to)}</div>'
+            f'{cc_row}<div><span>Oggetto</span><b>{escape(subject)}</b></div></div>'
+            f'<div class="sl-mail-body">{escape(body)}</div>{files_row}</div>')  # fmt: skip
+
+
+def item_head_html(eyebrow: str, title: str, pills: Sequence[tuple[str, str]], amount: str,
+                   meta: str = "") -> str:  # fmt: skip
+    """Testa di una scheda (azione da approvare, movimento): chi, stato, importo."""
+    tags = "".join(pill_html(t, tone) for t, tone in pills)
+    sub = f'<div class="sl-item-meta">{escape(meta)}</div>' if meta else ""
+    return (f'<div class="sl-item"><div><div class="sl-eyebrow">{escape(eyebrow)}</div>'
+            f'<div class="sl-item-title">{escape(title)}</div><div class="sl-tags">{tags}</div>'
+            f'</div><div class="sl-item-amount">{escape(amount)}{sub}</div></div>')  # fmt: skip
