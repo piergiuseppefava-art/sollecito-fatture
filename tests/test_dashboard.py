@@ -383,3 +383,20 @@ def test_scheda_cliente_e_stima(ui, cfg, tenant, customer, invoice):
     at = app_for("stima").run()
     assert not at.exception, at.exception
     assert "Scenario" in html_text(at)
+
+
+def test_anomalia_risolta_dalla_pagina(ui, tenant, customer):
+    issue = ImportIssue(tenant_id=tenant.id, severity="warning", code="rate_non_quadrano",
+                        message="<i>Le rate</i> non quadrano", fingerprint="b" * 64,
+                        customer_id=customer.id)  # fmt: skip
+    ui.add(issue)
+    ui.flush()
+    at = page_with_name("anomalie")
+    text = html_text(at)
+    assert "1 anomalia da controllare." in text and "Rate non quadrano." in text
+    assert "&lt;i&gt;Le rate" in text  # messaggio dal file importato: solo testo
+    at.text_input(key=f"resnote{issue.id}").set_value("corretto nel gestionale")
+    at.button(key=f"resbtn{issue.id}").click().run()
+    assert not at.exception, at.exception
+    assert issue.resolved_by == "mario"
+    assert "Nessuna anomalia aperta." in html_text(app_for("anomalie").run())

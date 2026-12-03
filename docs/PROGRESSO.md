@@ -1719,3 +1719,19 @@ chiamano Claude (2 e ~4 chiamate): da rifare con il via dell'utente.
 
 **Resta:** passo 6 (Anomalie, Simulatore). L'importo della promessa in Clienti usa ancora un
 campo numerico del browser (convertito con `Decimal(str(...))`, com'era prima).
+
+### Passo 6 — Anomalie e Simulatore (fatto, 2026-12-03): restyle completo
+
+**Fatto.**
+- **Anomalie** raggruppate per tipo (titolo in parole: «Rate non quadrano», «Scadenza non
+  plausibile»…), contatori in testa, una scheda compatta per anomalia (cliente, documento,
+  messaggio) con «Risolta» in un menu a comparsa (nota obbligatoria, come prima). I controlli
+  sui dati di oggi in tabella; la colonna «Documento» solo se serve. Tolto il riferimento
+  tecnico «body 1». Il messaggio viene dai file importati: passa da `html.escape`.
+- **Simulatore** in due passi numerati (a quale email risponde, cosa risponde), bottone di invio
+  in evidenza e «Vai alla Giornata →»; se non c'è nulla di inviato, spiega quale passo fare prima.
+- Test: 1 nuovo (anomalia risolta dalla pagina, con escape); 632 passati.
+
+**Restyle finito:** tutte le pagine hanno tema, carattere e pezzi nuovi. Restano: la prova a
+vuoto intera dei due copioni (chiamano Claude) e, per il video LinkedIn, la demo con i nomi
+coperti.
