@@ -26,6 +26,7 @@ from app.models.enums import (
     HoldReason,
     MessageDirection,
     PromiseSource,
+    PromiseStatus,
 )
 from app.receivables.aging import customer_balances, installment_lines
 from dashboard import ui
@@ -48,6 +49,9 @@ def pick_customer(c) -> Customer | None:
 
 
 STATUS = {"confirmed": "confermato", "proposed": "da confermare"}
+PROMISE_STATUS = {"open": "in attesa (sollecito sospeso)", "kept": "mantenuta",
+                  "broken": "non mantenuta", "cancelled": "annullata"}  # fmt: skip
+PROMISE_SOURCE = {"email": "per email", "phone": "al telefono", "manual": "a mano"}
 METHOD = {"exact": "automatico (fattura e importo)", "customer_amount": "automatico (importo)",
           "fuzzy": "automatico (nome simile)", "llm": "proposto con l'AI", "manual": "a mano",
           "credit_note": "nota di credito"}  # fmt: skip
@@ -91,6 +95,11 @@ def render() -> None:
         level = (case.current_level or "aperta").replace("_", " ")
         pills.append((f"pratica: {level}", "warn"))
     pills += [(f"bloccato: {HOLD_LABELS.get(h.reason, h.reason)}", "violet") for h in active_holds]
+    promised = c.session.scalars(select(Promise).where(
+        Promise.tenant_id == c.tenant.id, Promise.customer_id == customer.id,
+        Promise.status == PromiseStatus.OPEN).order_by(Promise.promised_date)).first()  # fmt: skip
+    if promised:
+        pills.append((f"promette di pagare il {promised.promised_date:%d/%m}", "info"))
     if customer.erp_code in excluded:
         pills.append(("escluso dai solleciti", ""))
     if not pills:
@@ -189,9 +198,10 @@ def render() -> None:
             Promise.tenant_id == c.tenant.id, Promise.customer_id == customer.id
         ).order_by(Promise.id.desc())).all()  # fmt: skip
         for p in proms:
-            st.write(f"🤝 promessa al {p.promised_date:%d/%m/%Y}"
+            st.write(f"🤝 Promessa di pagamento al {p.promised_date:%d/%m/%Y}"
                      + (f" di {eur(p.amount)}" if p.amount else "")
-                     + f" — {p.status} — {p.source}, {p.created_by}")  # fmt: skip
+                     + f" — {PROMISE_STATUS.get(p.status, p.status)} — "
+                     f"{PROMISE_SOURCE.get(p.source, p.source)}, da {p.created_by}")  # fmt: skip
         a, b = st.columns(2)
         with a.form("newhold"):
             st.markdown("**Nuovo blocco**")

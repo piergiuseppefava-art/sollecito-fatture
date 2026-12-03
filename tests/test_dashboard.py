@@ -1,7 +1,7 @@
 """Fase 10: logica della dashboard (panoramica, modifiche, referenti, giornata) e pagine."""
 
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -361,6 +361,7 @@ def test_risposta_gestita_dalla_scheda(ui, cfg, tenant, customer, invoice):
     msg = Message(tenant_id=tenant.id, customer_id=customer.id, direction="inbound",
                   status="to_review", from_address="x@rossi.example", subject="Re: sollecito",
                   body_text="Pagheremo il 30.", classification="promessa",
+                  received_at=datetime(2030, 1, 7, 9, 0, tzinfo=UTC),
                   classification_confidence=D("0.92"),
                   classification_data={"riassunto": "<b>Promette</b> di pagare",
                                        "da_fare": ["confermare la data"]})  # fmt: skip
@@ -369,6 +370,7 @@ def test_risposta_gestita_dalla_scheda(ui, cfg, tenant, customer, invoice):
     at = page_with_name("risposte")
     text = html_text(at)
     assert "1 risposta da leggere." in text and "sicura al 92%" in text
+    assert "Ricevuta il" not in text  # ricevuta «dopo» la data di lavoro (demo): niente data
     assert "&lt;b&gt;Promette" in text and "<b>Promette" not in text  # dal modello: solo testo
     at.text_input(key=f"note{msg.id}").set_value("sentito al telefono")
     at.button(key=f"done{msg.id}").click().run()

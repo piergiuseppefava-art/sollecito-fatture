@@ -1,5 +1,6 @@
 """Panoramica per il titolare: quanto denaro è fermo, da quanto, presso chi, cosa c'è da fare."""
 
+from datetime import date
 from decimal import Decimal
 
 import altair as alt
@@ -70,7 +71,9 @@ def render() -> None:
             if o.overdue else "Nessuna fattura scaduta da incassare.")  # fmt: skip
     head, cta = st.columns([2.8, 1], vertical_alignment="bottom")
     with head:
-        ui.header(f"Panoramica · {ui.long_date(c.day)}", ui.greeting(), rest)
+        # Con una data di lavoro diversa da oggi (demo, prove) l'ora vera non c'entra.
+        hello = ui.greeting() if c.day == date.today() else "Buongiorno."
+        ui.header(f"Panoramica · {ui.long_date(c.day)}", hello, rest)
     giornata = st.session_state.get("_pages", {}).get("giornata")
     if giornata is not None:
         with cta, st.container(key="cta"):

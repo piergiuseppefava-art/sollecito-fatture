@@ -62,7 +62,9 @@ def show_reply(c, msg: Message) -> None:
     if customer is None:
         pills.append(("da collegare a un cliente", "warn"))
     conf = msg.classification_confidence
-    received = f"{msg.received_at:%d/%m/%Y %H:%M}" if msg.received_at else ""
+    when = msg.received_at.astimezone() if msg.received_at else None
+    # Con una data di lavoro nel passato (demo, prove) l'orologio vero darebbe date future.
+    received = f"{when:%d/%m/%Y %H:%M}" if when and when.date() <= c.day else ""
     with st.container(key=f"card-reply{msg.id}"):
         meta = f"da {msg.from_address or '-'}"
         if conf is not None:  # sicurezza del classificatore, da 0 a 1
