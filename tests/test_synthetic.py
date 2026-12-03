@@ -284,3 +284,30 @@ def test_estratti_camt053_stessi_movimenti_del_csv(dataset, tmp_path):
         assert (e.payer_name or "") == row["Ordinante/Beneficiario"]
         assert (e.payer_iban or "") == row["IBAN controparte"]
         assert e.operation.startswith(row["Descrizione operazione"])
+
+
+def test_nomi_coperti_stessi_dati(small_dataset, tmp_path):
+    """Con i nomi coperti cambiano solo i nomi: stessi conteggi, stessi casi, stessi importi."""
+    out = tmp_path / "coperto"
+    manifest = gen.generate(11, Params.small(), out, masked=True)
+    plain = json.loads((small_dataset / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["counts"] == plain["counts"] and manifest["casi"] == plain["casi"]
+    assert manifest["nomi_coperti"] is True
+    assert validate_dataset(out) == []
+
+    def registry(folder: Path) -> list[dict]:
+        with open(folder / "anagrafica_clienti.csv", encoding="utf-8") as f:
+            return list(csv.DictReader(f, delimiter=";"))
+
+    before, after = registry(small_dataset), registry(out)
+    assert [r["partita_iva"] for r in before] == [r["partita_iva"] for r in after]
+    names = [r["ragione_sociale"] for r in after]
+    assert all(n.startswith("Cliente ") for n in names) and len(set(names)) == len(names)
+    assert all(r["referente_amministrativo"] in ("", f"Referente {r['ragione_sociale'].split()[1]}")
+               for r in after)  # fmt: skip
+    statements = " ".join(p.read_text(encoding="utf-8") for p in out.glob("estratto_conto_*.csv"))
+    for r in before:  # nessun cognome dei nomi originali negli estratti conto
+        surname = r["ragione_sociale"].split()[0].upper()
+        if len(surname) > 4 and surname not in {"CONSTRUCTIONS", "STAHLBAU"}:
+            assert surname not in statements, surname
+    assert "SANGALLI" not in statements and "FORNITORE " in statements

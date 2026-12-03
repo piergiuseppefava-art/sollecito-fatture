@@ -24,7 +24,7 @@ from random import Random
 import yaml
 
 from synthetic import customers as customers_mod
-from synthetic import formats, hard_cases, invoices, noise
+from synthetic import formats, hard_cases, invoices, names, noise
 from synthetic.params import HARD_CASES, Params
 from synthetic.payments import Ledger, PaymentSimulator
 from synthetic.writers import camt053, csv_files, fatturapa_xml, truth
@@ -46,10 +46,13 @@ def _rng(seed: int, stage: str) -> Random:
     return Random(f"{seed}:{stage}")
 
 
-def generate(seed: int, params: Params, out_dir: Path, statements: str = "csv") -> dict:
+def generate(seed: int, params: Params, out_dir: Path, statements: str = "csv",
+             masked: bool = False) -> dict:  # fmt: skip
     tenant = load_tenant(params.tenant)
 
     customers = customers_mod.build_customers(_rng(seed, "customers"), params, tenant)
+    if masked:  # nomi coperti: stessi numeri casuali, quindi stessi dati e stessi casi
+        customers_mod.mask_names(customers)
     docs = invoices.build_invoices(_rng(seed, "invoices"), params, customers)
     forced_notes, scenarios = hard_cases.assign_cases(
         _rng(seed, "hard_cases"), params, customers, docs
@@ -61,6 +64,8 @@ def generate(seed: int, params: Params, out_dir: Path, statements: str = "csv") 
 
     led = PaymentSimulator(_rng(seed, "payments"), params, tenant).run(docs, credit_notes)
     noise.add_noise(_rng(seed, "noise"), params, led)
+    if masked:
+        _mask_counterparties(led)
     led.scenarios.extend(scenarios)
     _assign_refs(led)
 
@@ -68,11 +73,31 @@ def generate(seed: int, params: Params, out_dir: Path, statements: str = "csv") 
     manifest = _manifest(seed, params, out_dir, customers, docs, credit_notes, led)
     if statements != "csv":  # il dataset CSV resta identico a prima, manifest compreso
         manifest["estratti"] = statements
+    if masked:
+        manifest["nomi_coperti"] = True
     (out_dir / MANIFEST).write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return manifest
+
+
+# Nomi coperti: anche i fornitori e gli altri ordinanti inventati dei movimenti estranei.
+OTHER_PARTIES = {
+    "ENERGIA OROBICA SPA": "FORNITORE ENERGIA SPA",
+    "RECUPERI METALLI BASSA SRL": "ACQUIRENTE ROTTAMI SRL",
+    "ASSICURAZIONI PADANE SPA": "COMPAGNIA ASSICURAZIONI SPA",
+}
+SUPPLIER_WORDS = "Uno Due Tre Quattro Cinque Sei Sette Otto Nove Dieci".split()
+
+
+def _mask_counterparties(led: Ledger) -> None:
+    mapping = dict(OTHER_PARTIES)
+    for supplier, word in zip(names.SUPPLIERS, SUPPLIER_WORDS[: len(names.SUPPLIERS)], strict=True):
+        form = supplier.rsplit(" ", 1)[-1].upper().replace(".", "")
+        mapping[supplier.upper().replace(".", "")] = f"FORNITORE {word.upper()} {form}"
+    for tx in led.txs:
+        tx.counterparty = mapping.get(tx.counterparty, tx.counterparty)
 
 
 def _assign_refs(led: Ledger) -> None:
@@ -152,14 +177,21 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--force", action="store_true", help="rigenera una cartella esistente")
     parser.add_argument("--estratti", choices=["csv", "camt053"], default="csv",
                         help="formato degli estratti conto")  # fmt: skip
+    parser.add_argument(
+        "--nomi-coperti",
+        action="store_true",
+        help="nomi dei clienti e dei referenti coperti (video, presentazioni)",
+    )
     args = parser.parse_args(argv)
     params = Params.for_tenant(args.tenant, load_tenant(args.tenant), small=args.small)
     name = f"seed-{args.seed}" if args.tenant == "lorvani" else f"{args.tenant}-seed-{args.seed}"
     if args.estratti != "csv":
         name += f"-{args.estratti}"
+    if args.nomi_coperti:
+        name += "-coperto"
     out_dir = args.out or ROOT / "data" / "synthetic" / name
     _prepare_out_dir(out_dir, args.force)
-    manifest = generate(args.seed, params, out_dir, args.estratti)
+    manifest = generate(args.seed, params, out_dir, args.estratti, masked=args.nomi_coperti)
     print(f"Dataset in {out_dir}")
     for k, v in manifest["counts"].items():
         print(f"  {k}: {v}")

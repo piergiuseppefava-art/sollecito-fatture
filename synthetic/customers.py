@@ -208,6 +208,44 @@ def _terms_description(code: str) -> str:
     return f"{days} gg d.f." + (" f.m." if kind == "FM" else "")
 
 
+# Nomi coperti (video e presentazioni): alfabeto NATO e poi stelle. Parole ben diverse tra loro,
+# così l'abbinamento per nome non confonde un cliente con un altro.
+MASK_WORDS = (
+    "Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November "
+    "Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu Orione Vega "
+    "Sirio Altair Rigel Antares Polaris Deneb Castore Polluce Spica Mira Lyra Atlante Elettra "
+    "Cassiopea Andromeda Perseo Pegaso Aldebaran Betelgeuse Canopo Arturo Fomalhaut"
+).split()
+
+
+def mask_names(customers: list[Customer]) -> None:
+    """Sostituisce nomi, referenti e indirizzi email con segnaposto evidenti («Cliente Alfa
+    S.r.l.», «Referente Alfa»): stessi dati, stessi casi, nessun nome che somigli a un'azienda
+    vera. Gira subito dopo `build_customers`, prima che i nomi finiscano altrove (pagamenti,
+    causali, società del gruppo); non usa numeri casuali, quindi il resto del dataset non cambia."""
+    if len(customers) > len(MASK_WORDS):
+        raise ValueError(f"nomi coperti: al massimo {len(MASK_WORDS)} clienti")
+    for c, word in zip(customers, MASK_WORDS, strict=False):
+        form = c.legal_name.rsplit(" ", 1)[-1]  # S.r.l., S.p.A., GmbH, SAS...
+        truncated = c.bank_name != c.legal_name.upper().replace(".", "").replace("  ", " ")
+        c.legal_name = f"Cliente {word} {form}"
+        # Come la banca: maiuscolo senza punti; se l'originale era troncato, senza la forma.
+        full = c.legal_name.upper().replace(".", "")
+        c.bank_name = full.rsplit(" ", 1)[0] if truncated else full
+        slug = slugify(word)
+        domain = f"cliente-{slug}.example"
+        if c.pec:
+            c.pec = f"cliente-{slug}@{c.pec.split('@', 1)[1]}"
+        for ct in c.contacts:
+            if ct.name:
+                ct.name = f"Referente {word}"
+            if ct.email:
+                local = ct.email.split("@", 1)[0]
+                if "." in local:  # nome.cognome@... diventa referente.alfa@...
+                    local = f"referente.{slug}"
+                ct.email = f"{local}@{domain}"
+
+
 def make_third_party(rng: Random, customer: Customer) -> ThirdPartyPayer:
     """Società del gruppo del cliente, con P.IVA e IBAN propri."""
     root = customer.legal_name.rsplit(" ", 1)[0]
