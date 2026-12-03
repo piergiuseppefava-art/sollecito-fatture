@@ -187,6 +187,9 @@ def test_contestazione_blocca_la_fattura_e_la_inoltra(session, cfg, tenant, cust
     assert "acquisti@rossi.example" in email["To"] and "qualita@lorvani.example" in email["To"]
     assert "prezzo sbagliato" in email.get_content()
     assert r.status == MessageStatus.TO_REVIEW and "gestire la contestazione" in r.todo
+    # Riepilogo in parole (si legge nella pagina Risposte), con il numero del blocco per `sblocca`.
+    done = f"sollecito bloccato sulla fattura 77/2026 (contestazione, blocco {hold.id})"
+    assert done in r.actions
 
 
 def test_contestazione_senza_fattura_riconosciuta_blocca_il_cliente(session, cfg, tenant,

@@ -138,6 +138,14 @@ def classify_pending(
     return results
 
 
+HOLD_WORDS = {  # motivo del blocco in parole, nel riepilogo di cosa ha fatto il sistema
+    "dispute": "contestazione",
+    "payment_claimed": "dichiara di aver pagato",
+    "under_review": "risposta da leggere",
+    "agreement": "accordo",
+}
+
+
 class ReplyHandler:
     def __init__(self, session: Session, cfg: TenantConfig, tenant: Tenant,
                  sender: Sender | None = None):  # fmt: skip
@@ -411,9 +419,10 @@ class ReplyHandler:
             on=on, reason=reason, invoice_id=invoice.id if invoice else None, until=until,
             actor_type=ActorType.SYSTEM,
         )  # fmt: skip
-        what = f"fattura {invoice.number}" if invoice else "cliente"
-        r.actions.append(f"blocco {hold.id} {reason} su {what}"
-                         + (f" fino al {until.isoformat()}" if until else ""))  # fmt: skip
+        what = f"sulla fattura {invoice.number}" if invoice else "su tutto il cliente"
+        why = HOLD_WORDS.get(reason, reason)
+        until_text = f" fino al {until:%d/%m/%Y}" if until else ""
+        r.actions.append(f"sollecito bloccato {what}{until_text} ({why}, blocco {hold.id})")
         return hold
 
     def _suspend_once(self, msg: Message, on: date, r: ReplyResult, note: str) -> None:
