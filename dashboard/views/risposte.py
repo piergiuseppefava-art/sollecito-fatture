@@ -1,5 +1,9 @@
 """Risposte da gestire: la coda manuale delle risposte dei clienti (Fase 9)."""
 
+from datetime import date
+from decimal import Decimal
+from html import escape
+
 import streamlit as st
 from sqlalchemy import select
 
@@ -13,36 +17,63 @@ from app.replies.manual import (
     reset_reply,
     review_queue,
 )
+from dashboard import ui
 from dashboard.common import CATEGORY_LABELS, act, ctx, untrusted
+
+CATEGORY_TONES = {"contestazione": "warn", "dilazione": "warn", "promessa": "info",
+                  "gia_pagato": "ok", "contatto_errato": "violet"}  # fmt: skip
+ORDER = {"contestazione": 0, "dilazione": 1, "promessa": 2, "contatto_errato": 3}
+
+
+def italian_date(value) -> str:
+    """«2026-09-11» → «11/09/2026»; il resto com'è."""
+    try:
+        return f"{date.fromisoformat(str(value)):%d/%m/%Y}"
+    except ValueError:
+        return str(value)
+
+
+def facts_html(data: dict) -> str:
+    """Cosa ha capito il sistema e cosa ha già fatto. Viene dal modello (che legge testo non
+    fidato) e dal codice: tutto passa da `escape`, niente markdown né link."""
+    rows = []
+    for key, label in (("data_promessa", "Data promessa"), ("importo_promesso", "Importo"),
+                       ("nuovo_contatto", "Nuovo contatto")):  # fmt: skip
+        if data.get(key):
+            rows.append(("", f"{label}: {italian_date(data[key])}"))
+    if data.get("fatture"):
+        rows.append(("", "Fatture citate: " + ", ".join(map(str, data["fatture"]))))
+    rows += [("ok", f"Già fatto dal sistema: {a}") for a in data.get("azioni") or []]
+    rows += [("warn", f"Da fare: {t}") for t in data.get("da_fare") or []]
+    rows += [("muted", f"Nota del sistema: {m}") for m in data.get("motivi") or []]
+    summary = (f'<div class="sl-summary">{escape(str(data["riassunto"]))}</div>'
+               if data.get("riassunto") else "")  # fmt: skip
+    items = "".join(f'<li class="{t}">{escape(str(text))}</li>' for t, text in rows)
+    return summary + (f'<ul class="sl-facts">{items}</ul>' if items else "")
 
 
 def show_reply(c, msg: Message) -> None:
     data = msg.classification_data or {}
     customer = c.session.get(Customer, msg.customer_id) if msg.customer_id else None
-    category = CATEGORY_LABELS.get(msg.classification or "", "non classificata")
-    who = customer.legal_name if customer else "NON collegata"
-    received = msg.received_at.strftime("%d/%m/%Y %H:%M") if msg.received_at else ""
-    with st.expander(f"{category.upper()} — {who} — {msg.from_address} — {received}"):
-        # Riassunto e frammenti vengono dal modello o dal testo del cliente: solo testo semplice.
-        if data.get("riassunto"):
-            st.text(f"Riassunto: {data['riassunto']}")
-        conf = msg.classification_confidence
-        st.caption(f"Risposta {msg.id} · confidenza {conf if conf is not None else '-'}"
-                   + (f" · altre categorie: {', '.join(data.get('altre_categorie') or [])}"
-                      if data.get("altre_categorie") else ""))  # fmt: skip
-        for key, label in (("data_promessa", "Data promessa"), ("importo_promesso", "Importo"),
-                           ("nuovo_contatto", "Nuovo contatto")):  # fmt: skip
-            if data.get(key):
-                st.text(f"{label}: {data[key]}")
-        if data.get("fatture"):
-            st.text("Fatture citate: " + ", ".join(data["fatture"]))
-        for a in data.get("azioni") or []:
-            st.text(f"✔ fatto in automatico: {a}")
-        for t in data.get("da_fare") or []:
-            st.text(f"➜ da fare: {t}")
-        for m in data.get("motivi") or []:
-            st.text(f"  nota del sistema: {m}")
-        st.markdown("**Oggetto e testo del cliente** (dato non fidato, riportato com'è):")
+    kind = msg.classification or ""
+    pills = [(CATEGORY_LABELS.get(kind, "non classificata").capitalize(),
+              CATEGORY_TONES.get(kind, ""))]  # fmt: skip
+    pills += [(CATEGORY_LABELS.get(k, k), "") for k in data.get("altre_categorie") or []]
+    if customer is None:
+        pills.append(("da collegare a un cliente", "warn"))
+    conf = msg.classification_confidence
+    received = f"{msg.received_at:%d/%m/%Y %H:%M}" if msg.received_at else ""
+    with st.container(key=f"card-reply{msg.id}"):
+        meta = f"da {msg.from_address or '-'}"
+        if conf is not None:  # sicurezza del classificatore, da 0 a 1
+            meta += f" · sicura al {ui.num(Decimal(str(conf)) * 100)}%"
+        st.html(ui.item_head_html(f"Ricevuta il {received}" if received else "Risposta",
+                                  customer.legal_name if customer else "Cliente non riconosciuto",
+                                  pills, "", meta))  # fmt: skip
+        facts = facts_html(data)
+        if facts:
+            st.html(ui.section_html("Cosa ha capito il sistema.") + facts)
+        st.html(ui.section_html("Testo del cliente.", "Riportato com'è: è un dato non fidato."))
         untrusted(f"{msg.subject or ''}\n\n{msg.body_text or ''}")
 
         if msg.customer_id is None:
@@ -51,7 +82,7 @@ def show_reply(c, msg: Message) -> None:
                 .where(Customer.tenant_id == c.tenant.id).order_by(Customer.legal_name)
             ).all())  # fmt: skip
             with st.form(f"link{msg.id}"):
-                cid = st.selectbox("Collega al cliente", list(customers),
+                cid = st.selectbox("Di quale cliente è?", list(customers),
                                    format_func=lambda k: customers[k])  # fmt: skip
                 if st.form_submit_button("Collega e classifica di nuovo", disabled=not c.can_act):
                     act(c, lambda: link_reply(c.session, c.tenant, msg.id,
@@ -59,6 +90,8 @@ def show_reply(c, msg: Message) -> None:
                         "Risposta collegata: sarà classificata al prossimo «Ricevi e "
                         "classifica» (pagina Giornata)")  # fmt: skip
         if data.get("nuovo_contatto") and msg.classification == "contatto_errato":
+            st.html(f'<div class="sl-why"><b>Nuovo referente proposto:</b> '
+                    f"{escape(str(data['nuovo_contatto']))}</div>")  # fmt: skip
             a, b = st.columns(2)
             keep = a.checkbox("Lascia attivo chi ha risposto", key=f"keep{msg.id}")
             if a.button("Conferma il nuovo contatto", key=f"cc{msg.id}", disabled=not c.can_act):
@@ -67,37 +100,46 @@ def show_reply(c, msg: Message) -> None:
             if b.button("Rifiuta la proposta", key=f"cr{msg.id}", disabled=not c.can_act):
                 act(c, lambda: reject_contact(c.session, c.tenant, msg.id, c.user),
                     "Proposta rifiutata")  # fmt: skip
+
+        note = st.text_input("Cosa hai fatto (facoltativo, resta nella storia del cliente)",
+                             key=f"note{msg.id}")  # fmt: skip
+        done, redo, ref = st.columns([1.3, 1.3, 1.6])
+        if done.button("✅ Gestita", key=f"done{msg.id}", type="primary",
+                       disabled=not c.can_act):  # fmt: skip
+            act(c, lambda: close_reply(c.session, c.tenant, msg.id, c.user, note),
+                "Risposta gestita: tolta dalla coda")  # fmt: skip
+        if redo.button("Classifica di nuovo", key=f"redo{msg.id}", disabled=not c.can_act):
+            act(c, lambda: reset_reply(c.session, c.tenant, msg.id, c.user),
+                "Sarà classificata al prossimo «Ricevi e classifica»")  # fmt: skip
         if msg.customer_id and msg.contact_id is None and msg.from_address:
-            role = st.radio("Ruolo", ["other", "administration"], horizontal=True,
-                            key=f"role{msg.id}",
-                            format_func=lambda r: "solo riconosciuto" if r == "other"
-                            else "amministrazione (riceve anche i solleciti)")  # fmt: skip
-            if st.button(f"Aggiungi {msg.from_address} come referente", key=f"ref{msg.id}",
-                         disabled=not c.can_act):  # fmt: skip
-                act(c, lambda: add_sender_as_contact(c.session, c.tenant, msg.id, c.user, role),
-                    "Referente aggiunto: «Classifica di nuovo» per farla agire")  # fmt: skip
-        with st.form(f"close{msg.id}"):
-            note = st.text_input("Cosa è stato fatto (facoltativo)")
-            a, b = st.columns(2)
-            if a.form_submit_button("✅ Gestita: togli dalla coda", disabled=not c.can_act):
-                act(c, lambda: close_reply(c.session, c.tenant, msg.id, c.user, note),
-                    f"Risposta {msg.id} gestita")  # fmt: skip
-            if b.form_submit_button("Classifica di nuovo", disabled=not c.can_act):
-                act(c, lambda: reset_reply(c.session, c.tenant, msg.id, c.user),
-                    "Sarà classificata al prossimo «Ricevi e classifica»")  # fmt: skip
-        if customer:
-            st.caption("Blocchi, promesse e referenti del cliente: pagina Clienti.")
+            with ref.popover("Aggiungi come referente"):
+                st.caption(f"{msg.from_address} diventa un referente del cliente.")
+                role = st.radio("Ruolo", ["other", "administration"], key=f"role{msg.id}",
+                                format_func=lambda r: "solo riconosciuto" if r == "other"
+                                else "amministrazione (riceve anche i solleciti)")  # fmt: skip
+                if st.button("Aggiungi", key=f"ref{msg.id}", disabled=not c.can_act):
+                    act(c, lambda: add_sender_as_contact(c.session, c.tenant, msg.id, c.user,
+                                                         role),
+                        "Referente aggiunto: «Classifica di nuovo» per farla agire")  # fmt: skip
 
 
 def render() -> None:
     c = ctx()
-    st.title("Risposte da gestire")
     queue = review_queue(c.session, c.tenant)
     if not queue:
-        st.success("Nessuna risposta in coda.")
+        ui.header(f"Risposte · {ui.long_date(c.day)}", "Nessuna risposta da leggere.",
+                  "Le risposte nuove arrivano dal passo 5 della Giornata.")  # fmt: skip
         return
-    order = {"contestazione": 0, "dilazione": 1, "promessa": 2, "contatto_errato": 3}
-    queue.sort(key=lambda m: (order.get(m.classification or "", 9), m.id))
-    st.caption(f"{len(queue)} risposte aspettano una persona (prima contestazioni e dilazioni).")
+    n = len(queue)
+    ui.header(f"Risposte · {ui.long_date(c.day)}",
+              f"{n} {'risposta' if n == 1 else 'risposte'} da leggere.",
+              "Il sistema ha già fatto quello che poteva: qui decidi tu.")  # fmt: skip
+    ui.need_name(c)
+    queue.sort(key=lambda m: (ORDER.get(m.classification or "", 9), m.id))
+    counts = {}
+    for m in queue:
+        counts[m.classification or ""] = counts.get(m.classification or "", 0) + 1
+    st.html(ui.chips_html([(str(v), CATEGORY_LABELS.get(k, "non classificata"),
+                            CATEGORY_TONES.get(k, "")) for k, v in counts.items()]))  # fmt: skip
     for msg in queue:
         show_reply(c, msg)
