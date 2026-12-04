@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -216,3 +217,57 @@ def untrusted(text: str | None) -> None:
 
 def ctx() -> Ctx:
     return st.session_state["_ctx"]
+
+
+# --- schede una alla volta (Approvazioni, Riconciliazione, Risposte, Anomalie) ---------------
+
+
+def back_to_today() -> None:
+    """«← Oggi» in cima alle pagine di lavoro, che non sono nel menu."""
+    page = st.session_state.get("_pages", {}).get("oggi")
+    if page is not None:
+        with st.container(key="back"):
+            st.page_link(page, label="← Oggi")
+
+
+def all_done() -> None:
+    page = st.session_state.get("_pages", {}).get("oggi")
+    if page is not None:
+        with st.container(key="cta-done"):
+            st.page_link(page, label="Torna a Oggi →")
+
+
+def pager(slug: str, n: int, label: str) -> int | None:
+    """Barra sopra la scheda: «Da approvare · 1 di 3» e i trattini, «Vedi tutte» a destra.
+
+    Restituisce la posizione della scheda da mostrare, o None se si vedono tutte. Dopo
+    un'azione la scheda esce dalla coda e al suo posto arriva la successiva."""
+    pos_key = f"pos-{slug}"
+    pos = max(0, min(st.session_state.get(pos_key, 0), n - 1))
+    st.session_state[pos_key] = pos
+    with st.container(key=f"pager-{slug}"):
+        left, right = st.columns([3, 1], vertical_alignment="center")
+        every = right.toggle("Vedi tutte", key=f"all-{slug}") if n > 1 else False
+        if every:
+            left.html(f'<div class="sl-pager"><span>{escape(label)} · tutte e {n}</span></div>')
+            return None
+        dots = "".join(f'<i class="{"on" if i == pos else ""}"></i>' for i in range(min(n, 12)))
+        left.html(f'<div class="sl-pager"><span>{escape(label)} · <b>{pos + 1} di {n}</b>'
+                  f'</span><span class="sl-dots">{dots}</span></div>')  # fmt: skip
+    return pos
+
+
+def pager_nav(slug: str, n: int, pos: int | None) -> None:
+    """Sotto la scheda: torna alla precedente o salta alla successiva senza decidere."""
+    if pos is None or n < 2:
+        return
+
+    def move(step: int) -> None:
+        st.session_state[f"pos-{slug}"] = pos + step
+
+    with st.container(key=f"nav-{slug}"):
+        back, _, skip = st.columns([1, 2.5, 1])
+        back.button("← Precedente", key=f"prev-{slug}", disabled=pos == 0, on_click=move,
+                    args=(-1,), width="stretch")  # fmt: skip
+        skip.button("Salta →", key=f"next-{slug}", disabled=pos >= n - 1, on_click=move,
+                    args=(1,), width="stretch")  # fmt: skip

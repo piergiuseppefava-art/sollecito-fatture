@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.importers.report import build_report, resolve_issue
 from app.models import Customer, ImportIssue
 from dashboard import ui
-from dashboard.common import act, ctx
+from dashboard.common import act, back_to_today, ctx, pager, pager_nav
 
 SEVERITY = {"error": ("errore", "warn"), "warning": ("da controllare", "info")}
 
@@ -39,36 +39,40 @@ def render() -> None:
     ).all()
     n = len(issues)
     eyebrow = f"Anomalie · {ui.long_date(c.day)}"
-    if n:
-        ui.header(
-            eyebrow,
-            f"{n} {'anomalia' if n == 1 else 'anomalie'} da controllare.",
-            "Il sistema ha scelto la strada prudente: controlla e segna risolta.",
-        )
-    else:
-        ui.header(eyebrow, "Nessuna anomalia aperta.", "I file importati sono in ordine.")
-    ui.need_name(c)
+    with st.container(key="column"):
+        back_to_today()
+        if n:
+            ui.header(
+                eyebrow,
+                f"{n} {'anomalia' if n == 1 else 'anomalie'} da controllare.",
+                "Controlla e segna risolta.",
+            )
+        else:
+            ui.header(eyebrow, "Nessuna anomalia aperta.", "I file importati sono in ordine.")
+        ui.need_name(c)
+        if n:
+            pos = pager("anomalie", n, "Da controllare")
+            for issue, name in issues if pos is None else [issues[pos]]:
+                show_issue(c, issue, name, more=n > 1)
+            pager_nav("anomalie", n, pos)
+        live_checks(c, issues)
 
-    groups: dict[str, list] = {}
-    for issue, name in issues:
-        groups.setdefault(issue.code, []).append((issue, name))
-    if groups:
-        st.html(ui.chips_html([(str(len(v)), code_label(k).lower(), "warn")
-                               for k, v in groups.items()]))  # fmt: skip
-    for code, rows in groups.items():
-        ui.section(f"{code_label(code)}.", f"{len(rows)} da controllare")
-        for issue, name in rows:
-            with st.container(key=f"card-issue{issue.id}"):
-                text, done = st.columns([5, 1.2], vertical_alignment="center")
-                text.html(issue_html(issue, name))
-                with done.popover("Risolta"), st.form(f"res{issue.id}"):
-                    note = st.text_input("Cosa è stato fatto", key=f"resnote{issue.id}")
-                    if st.form_submit_button("Segna come risolta", disabled=not c.can_act,
-                                             key=f"resbtn{issue.id}"):  # fmt: skip
-                        act(c, lambda i=issue, n=note: resolve_issue(c.session, c.tenant, i.id,
-                                                                     c.user, n),
-                            f"Anomalia {issue.id} risolta")  # fmt: skip
 
+def show_issue(c, issue: ImportIssue, name: str | None, more: bool) -> None:
+    with st.container(key=f"card-issue{issue.id}"):
+        ui.section(f"{code_label(issue.code)}.")
+        st.html(issue_html(issue, name))
+        with st.form(f"res{issue.id}"):
+            note = st.text_input("Cosa è stato fatto", key=f"resnote{issue.id}")
+            label = "✅ Risolta, passa alla prossima" if more else "✅ Risolta"
+            if st.form_submit_button(label, disabled=not c.can_act, key=f"resbtn{issue.id}",
+                                     type="primary"):  # fmt: skip
+                act(c, lambda: resolve_issue(c.session, c.tenant, issue.id, c.user, note),
+                    f"Anomalia {issue.id} risolta")  # fmt: skip
+
+
+def live_checks(c, issues) -> None:
+    """Controlli sui dati attuali: spariscono da soli quando il dato viene corretto."""
     stored = {i.code for i, _ in issues}
     live = [line for line in build_report(c.session, c.cfg, c.tenant) if line.code not in stored]
     ui.section("Controlli sui dati di oggi.", "Spariscono da soli quando il dato viene corretto.")

@@ -12,7 +12,7 @@ from app.pipeline import reconciliation_queue
 from app.receivables.aging import installment_lines
 from app.reconciliation import manual
 from dashboard import ui
-from dashboard.common import act, ctx, eur
+from dashboard.common import act, back_to_today, ctx, eur, pager, pager_nav
 
 
 def mctx(c) -> manual.Context:
@@ -68,7 +68,7 @@ MATCH_BY = {  # come è stato riconosciuto il cliente
 }
 
 
-def show_item(c, item) -> None:
+def show_item(c, item, more: bool = False) -> None:
     tx, res = item.tx, item.result
     proposed = res.outcome == "proposed"
     who = item.customer.legal_name if item.customer else "Cliente non riconosciuto"
@@ -90,11 +90,14 @@ def show_item(c, item) -> None:
                     + ui.table_html(["Fattura", "Rata", "Importo"],
                                     [[n, str(seq), eur(a.amount)] for a, n, seq in item.proposals],
                                     right=1))  # fmt: skip
-            ok, no, out = st.columns([1.2, 1, 1.4])
-            if ok.button("✅ Conferma", key=f"conf{tx.id}", disabled=not c.can_act,
-                         type="primary"):  # fmt: skip
+            ok, _, out = st.columns([1.9, 1.6, 1.9])
+            label = "✅ Conferma e passa al prossimo" if more else "✅ Conferma"
+            if ok.button(label, key=f"conf{tx.id}", disabled=not c.can_act, type="primary",
+                         width="stretch"):  # fmt: skip
                 act(c, lambda: manual.confirm(mctx(c), tx.id), f"Movimento {tx.id} confermato")
-            with no.popover("Rifiuta"), st.form(f"rej{tx.id}"):
+            with out.popover("Rifiuta o escludi", width="stretch"):
+                no, ignore = st.tabs(["Rifiuta la proposta", "Non paga fatture"])
+            with no, st.form(f"rej{tx.id}"):
                 st.caption("Il movimento torna in coda e si abbina a mano.")
                 why = st.text_input("Motivo del rifiuto", key=f"rejwhy{tx.id}")
                 if st.form_submit_button("Rifiuta la proposta", disabled=not c.can_act):
@@ -103,8 +106,9 @@ def show_item(c, item) -> None:
         else:
             st.html(ui.section_html("Abbina a mano.", "Scegli cliente e rate pagate."))
             manual_match(c, item)
-            out = st.container()
-        with out.popover("Non paga fatture"), st.form(f"ign{tx.id}"):
+            _, out = st.columns([3.5, 1.9])
+            ignore = out.popover("Non paga fatture", width="stretch")
+        with ignore, st.form(f"ign{tx.id}"):
             why = st.text_input("Perché non paga fatture (es. vendita rottami)", key=f"why{tx.id}")
             if st.form_submit_button(
                 "Segna come non pertinente", disabled=not c.can_act, key=f"ignbtn{tx.id}"
@@ -116,22 +120,31 @@ def render() -> None:
     c = ctx()
     queue = reconciliation_queue(c.session, c.tenant, until=c.day)
     n = len(queue)
-    if n:
-        ui.header(
-            f"Riconciliazione · {ui.long_date(c.day)}",
-            f"{n} {'movimento' if n == 1 else 'movimenti'} da verificare.",
-            "Quando non è sicuro, il sistema non indovina: propone o chiede a te.",
-        )
-    else:
-        ui.header(
-            f"Riconciliazione · {ui.long_date(c.day)}",
-            "Tutto in ordine.",
-            "Nessun movimento da verificare: gli incassi sono abbinati.",
-        )
-    ui.need_name(c)
-    for item in queue:
-        show_item(c, item)
+    with st.container(key="column"):
+        back_to_today()
+        if n:
+            ui.header(
+                f"Riconciliazione · {ui.long_date(c.day)}",
+                f"{n} {'movimento' if n == 1 else 'movimenti'} da verificare.",
+                "Quando non è sicuro, il sistema chiede a te.",
+            )
+            ui.need_name(c)
+            pos = pager("riconciliazione", n, "Da verificare")
+            for item in queue if pos is None else [queue[pos]]:
+                show_item(c, item, more=n > 1)
+            pager_nav("riconciliazione", n, pos)
+        else:
+            ui.header(
+                f"Riconciliazione · {ui.long_date(c.day)}",
+                "Tutto in ordine.",
+                "Nessun movimento da verificare: gli incassi sono abbinati.",
+            )
+            ui.need_name(c)
+        others(c)
 
+
+def others(c) -> None:
+    """IBAN nuovi da confermare e annullamento di un abbinamento: sotto la coda."""
     suggested = c.session.execute(
         select(CustomerBankAccount, Customer.legal_name)
         .join(Customer, Customer.id == CustomerBankAccount.customer_id)

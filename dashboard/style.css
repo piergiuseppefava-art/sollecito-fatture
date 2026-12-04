@@ -280,3 +280,24 @@ button { transition: transform .2s, background .2s, border-color .2s; }
 .sl-issue-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sl-issue-head b { color: var(--sl-text); font-weight: 500; }
 [class*="st-key-card-issue"] { padding: 14px 18px !important; }
+
+/* --- schede una alla volta: avanzamento, «← Oggi», precedente / salta --------------------- */
+.st-key-back [data-testid="stPageLink-NavLink"] { padding: 0 !important; margin: 0; background: transparent; }
+.st-key-back [data-testid="stPageLink"] { margin-left: 0; padding: 0; }
+.st-key-back [data-testid="stPageLink-NavLink"] span { color: var(--sl-muted); font-size: 14px; }
+.st-key-back [data-testid="stPageLink-NavLink"]:hover span { color: var(--sl-text); }
+.st-key-back [data-testid="stIconMaterial"] { display: none; }
+[class*="st-key-pager"] { padding: 12px 18px; border-radius: 14px; border: 1px solid var(--sl-line);
+  background: var(--sl-card); margin-top: 6px; }
+.sl-pager { display: flex; align-items: center; gap: 18px; color: var(--sl-muted); font-size: 14px; }
+.sl-pager b { color: var(--sl-text); font-weight: 500; }
+.sl-dots { display: flex; gap: 6px; }
+.sl-dots i { width: 26px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .1); }
+.sl-dots i.on { background: var(--sl-blue); }
+[class*="st-key-pager"] [data-testid="stCheckbox"] { justify-content: flex-end; display: flex; }
+[class*="st-key-nav"] { margin-top: 4px; }
+[class*="st-key-nav"] [data-testid="stBaseButton-secondary"] { background: transparent; border-color: transparent; color: var(--sl-muted); }
+[class*="st-key-nav"] [data-testid="stBaseButton-secondary"]:hover { color: var(--sl-text); border-color: var(--sl-line); }
+.st-key-column [class*="st-key-card"] { margin-top: 4px; }
+.st-key-column [class*="st-key-card-issue"] { padding: 22px !important; }
+.st-key-column [class*="st-key-card"] .sl-h2 { margin-top: 6px; }

@@ -130,8 +130,10 @@ def main() -> None:
     area.set_value(area.value.replace("Gentili signori,", extra, 1))
     press(at, at.button(key=f"save{area.key[4:]}"))
     at = page("approvazioni")
-    if len(later := keyed(at, "laterbtn")) > 1:
-        press(at, later[-1])
+    every = [t for t in at.toggle if t.key == "all-approvazioni"]  # una scheda alla volta
+    if every:
+        every[0].set_value(True).run()
+        press(at, keyed(at, "laterbtn")[-1])  # rimanda l'ultima: le altre si approvano
     approve_all()
     print("5. Invio")
     do("send")

@@ -18,7 +18,16 @@ from app.replies.manual import (
     review_queue,
 )
 from dashboard import ui
-from dashboard.common import CATEGORY_LABELS, act, ctx, untrusted
+from dashboard.common import (
+    CATEGORY_LABELS,
+    act,
+    all_done,
+    back_to_today,
+    ctx,
+    pager,
+    pager_nav,
+    untrusted,
+)
 
 CATEGORY_TONES = {"contestazione": "warn", "dilazione": "warn", "promessa": "info",
                   "gia_pagato": "ok", "contatto_errato": "violet"}  # fmt: skip
@@ -52,7 +61,7 @@ def facts_html(data: dict) -> str:
     return summary + (f'<ul class="sl-facts">{items}</ul>' if items else "")
 
 
-def show_reply(c, msg: Message) -> None:
+def show_reply(c, msg: Message, more: bool = False) -> None:
     data = msg.classification_data or {}
     customer = c.session.get(Customer, msg.customer_id) if msg.customer_id else None
     kind = msg.classification or ""
@@ -89,8 +98,8 @@ def show_reply(c, msg: Message) -> None:
                 if st.form_submit_button("Collega e classifica di nuovo", disabled=not c.can_act):
                     act(c, lambda: link_reply(c.session, c.tenant, msg.id,
                                               c.session.get(Customer, cid), c.user),
-                        "Risposta collegata: sarà classificata al prossimo «Ricevi e "
-                        "classifica» (pagina Giornata)")  # fmt: skip
+                        "Risposta collegata: sarà classificata al prossimo «Ricevi» "
+                        "(pagina Oggi)")  # fmt: skip
         if data.get("nuovo_contatto") and msg.classification == "contatto_errato":
             st.html(f'<div class="sl-why"><b>Nuovo referente proposto:</b> '
                     f"{escape(str(data['nuovo_contatto']))}</div>")  # fmt: skip
@@ -105,16 +114,18 @@ def show_reply(c, msg: Message) -> None:
 
         note = st.text_input("Cosa hai fatto (facoltativo, resta nella storia del cliente)",
                              key=f"note{msg.id}")  # fmt: skip
-        done, redo, ref = st.columns([1.3, 1.3, 1.6])
-        if done.button("✅ Gestita", key=f"done{msg.id}", type="primary",
-                       disabled=not c.can_act):  # fmt: skip
+        done, redo, ref = st.columns([1.9, 1.5, 1.9])
+        label = "✅ Gestita, passa alla prossima" if more else "✅ Gestita"
+        if done.button(label, key=f"done{msg.id}", type="primary", disabled=not c.can_act,
+                       width="stretch"):  # fmt: skip
             act(c, lambda: close_reply(c.session, c.tenant, msg.id, c.user, note),
                 "Risposta gestita: tolta dalla coda")  # fmt: skip
-        if redo.button("Classifica di nuovo", key=f"redo{msg.id}", disabled=not c.can_act):
+        if redo.button("Classifica di nuovo", key=f"redo{msg.id}", disabled=not c.can_act,
+                       width="stretch"):  # fmt: skip
             act(c, lambda: reset_reply(c.session, c.tenant, msg.id, c.user),
-                "Sarà classificata al prossimo «Ricevi e classifica»")  # fmt: skip
+                "Sarà classificata al prossimo «Ricevi» (pagina Oggi)")  # fmt: skip
         if msg.customer_id and msg.contact_id is None and msg.from_address:
-            with ref.popover("Aggiungi come referente"):
+            with ref.popover("Aggiungi come referente", width="stretch"):
                 st.caption(f"{msg.from_address} diventa un referente del cliente.")
                 role = st.radio("Ruolo", ["other", "administration"], key=f"role{msg.id}",
                                 format_func=lambda r: "solo riconosciuto" if r == "other"
@@ -128,20 +139,20 @@ def show_reply(c, msg: Message) -> None:
 def render() -> None:
     c = ctx()
     queue = review_queue(c.session, c.tenant)
-    if not queue:
-        ui.header(f"Risposte · {ui.long_date(c.day)}", "Nessuna risposta da leggere.",
-                  "Le risposte nuove arrivano dal passo 5 della Giornata.")  # fmt: skip
-        return
-    n = len(queue)
-    ui.header(f"Risposte · {ui.long_date(c.day)}",
-              f"{n} {'risposta' if n == 1 else 'risposte'} da leggere.",
-              "Il sistema ha già fatto quello che poteva: qui decidi tu.")  # fmt: skip
-    ui.need_name(c)
-    queue.sort(key=lambda m: (ORDER.get(m.classification or "", 9), m.id))
-    counts = {}
-    for m in queue:
-        counts[m.classification or ""] = counts.get(m.classification or "", 0) + 1
-    st.html(ui.chips_html([(str(v), CATEGORY_LABELS.get(k, "non classificata"),
-                            CATEGORY_TONES.get(k, "")) for k, v in counts.items()]))  # fmt: skip
-    for msg in queue:
-        show_reply(c, msg)
+    with st.container(key="column"):
+        back_to_today()
+        if not queue:
+            ui.header(f"Risposte · {ui.long_date(c.day)}", "Nessuna risposta da leggere.",
+                      "Le risposte nuove arrivano con «Ricevi» nella pagina Oggi.")  # fmt: skip
+            all_done()
+            return
+        n = len(queue)
+        ui.header(f"Risposte · {ui.long_date(c.day)}",
+                  f"{n} {'risposta' if n == 1 else 'risposte'} da leggere.",
+                  "Il sistema ha già fatto quello che poteva: qui decidi tu.")  # fmt: skip
+        ui.need_name(c)
+        queue.sort(key=lambda m: (ORDER.get(m.classification or "", 9), m.id))
+        pos = pager("risposte", n, "Da leggere")
+        for msg in queue if pos is None else [queue[pos]]:
+            show_reply(c, msg, more=n > 1)
+        pager_nav("risposte", n, pos)

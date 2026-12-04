@@ -20,7 +20,17 @@ from app.models import (
 )
 from app.models.enums import ActionKind, ActionStatus, HoldReason
 from dashboard import ui
-from dashboard.common import HOLD_LABELS, act, ctx, eur, untrusted
+from dashboard.common import (
+    HOLD_LABELS,
+    act,
+    all_done,
+    back_to_today,
+    ctx,
+    eur,
+    pager,
+    pager_nav,
+    untrusted,
+)
 
 KIND_LABELS = {"message": "sollecito", "task": "attività", "notice": "avviso", "reminder":
                "preavviso"}  # fmt: skip
@@ -90,7 +100,7 @@ def level_name(level: str) -> str:
     return level.replace("_", " ").capitalize()
 
 
-def show_action(c, action: DunningAction) -> None:
+def show_action(c, action: DunningAction, more: bool = False) -> None:
     customer = c.session.get(Customer, action.customer_id)
     items = items_table(c, action)
     late = max((r["Ritardo (gg)"] for r in items), default=0)
@@ -125,14 +135,15 @@ def show_action(c, action: DunningAction) -> None:
                                  msg.subject, msg.body_text, ", ".join(msg.cc_addresses or []),
                                  [a["fattura"] for a in msg.attachments or []]))  # fmt: skip
 
-        ok, edit, later, no, stop = st.columns([1.3, 1, 1, 1, 1.2])
-        if ok.button("✅ Approva", key=f"ok{action.id}", disabled=not c.can_act,
-                     type="primary"):  # fmt: skip
+        ok, edit, _, other = st.columns([1.9, 1.3, 0.3, 1.9])
+        label = "✅ Approva e passa al prossimo" if more else "✅ Approva"
+        if ok.button(label, key=f"ok{action.id}", disabled=not c.can_act, type="primary",
+                     width="stretch"):  # fmt: skip
             act(c, lambda: approve(c.session, c.tenant, action, c.user, c.day),
                 f"Approvata: {KIND_LABELS.get(action.kind, action.kind)} a "
                 f"{customer.legal_name}")  # fmt: skip
         if msg is not None and action.kind != ActionKind.TASK:
-            with edit.popover("Modifica"), st.form(f"edit{action.id}"):
+            with edit.popover("Modifica il testo", width="stretch"), st.form(f"edit{action.id}"):
                 subject = st.text_input("Oggetto", value=msg.subject, key=f"subj{action.id}")
                 body = st.text_area("Testo", value=msg.body_text, height=380,
                                     key=f"body{action.id}")  # fmt: skip
@@ -143,7 +154,9 @@ def show_action(c, action: DunningAction) -> None:
                     act(c, lambda: edit_message(c.session, c.cfg, c.tenant, action, subject,
                                                 body, c.user),
                         "Testo modificato")  # fmt: skip
-        with later.popover("Rimanda"), st.form(f"later{action.id}"):
+        with other.popover("Rimanda, scarta o blocca", width="stretch"):
+            later, no, stop = st.tabs(["Rimanda", "Scarta", "Blocca il cliente"])
+        with later, st.form(f"later{action.id}"):
             days = st.number_input("Rimanda di giorni", min_value=1, max_value=60, value=7,
                                    key=f"days{action.id}")  # fmt: skip
             why = st.text_input("Motivo", value="rimandato", key=f"laterwhy{action.id}")
@@ -153,12 +166,12 @@ def show_action(c, action: DunningAction) -> None:
                 act(c, lambda: discard(c.session, c.tenant, c.cfg, action, c.user, why,
                                        c.day, retry_days=int(days)),
                     f"Rimandata di {int(days)} giorni")  # fmt: skip
-        with no.popover("Scarta"), st.form(f"no{action.id}"):
+        with no, st.form(f"no{action.id}"):
             why = st.text_input("Motivo dello scarto", key=f"nowhy{action.id}")
             if st.form_submit_button("Scarta", disabled=not c.can_act, key=f"nobtn{action.id}"):
                 act(c, lambda: discard(c.session, c.tenant, c.cfg, action, c.user, why, c.day),
                     "Azione scartata")  # fmt: skip
-        with stop.popover("Blocca"), st.form(f"block{action.id}"):
+        with stop, st.form(f"block{action.id}"):
             reasons = [r.value for r in HoldReason]
             reason = st.selectbox("Motivo", reasons, format_func=lambda r: HOLD_LABELS[r],
                                   key=f"reason{action.id}")  # fmt: skip
@@ -183,25 +196,19 @@ def show_action(c, action: DunningAction) -> None:
 def render() -> None:
     c = ctx()
     actions = pending(c)
-    if not actions:
-        ui.header(f"Approvazioni · {ui.long_date(c.day)}", "Niente da approvare.",
-                  "Le azioni nuove arrivano dal passo 2 della Giornata.")  # fmt: skip
-        return
-    n = len(actions)
-    ui.header(
-        f"Approvazioni · {ui.long_date(c.day)}",
-        f"{n} {'azione' if n == 1 else 'azioni'} da approvare.",
-        "Leggi, correggi se serve, approva: senza approvazione non parte niente.",
-    )
-    ui.need_name(c)
-    total = sum(a.total for a in actions if a.kind == ActionKind.MESSAGE)
-    kinds = {}
-    for a in actions:
-        kinds[a.kind] = kinds.get(a.kind, 0) + 1
-    chips = [(str(v), KIND_PLURALS.get(k, k) if v != 1 else KIND_LABELS.get(k, k),
-              KIND_TONES.get(k, "")) for k, v in kinds.items()]  # fmt: skip
-    if total:
-        chips.append((ui.short_eur(total), "sollecitati", ""))
-    st.html(ui.chips_html(chips))
-    for action in actions:
-        show_action(c, action)
+    with st.container(key="column"):
+        back_to_today()
+        if not actions:
+            ui.header(f"Approvazioni · {ui.long_date(c.day)}", "Niente da approvare.",
+                      "Le azioni nuove arrivano da «Prepara i solleciti di oggi».")  # fmt: skip
+            all_done()
+            return
+        n = len(actions)
+        ui.header(f"Approvazioni · {ui.long_date(c.day)}",
+                  f"{n} {'azione' if n == 1 else 'azioni'} da approvare.",
+                  "Leggi, correggi se serve, approva.")  # fmt: skip
+        ui.need_name(c)
+        pos = pager("approvazioni", n, "Da approvare")
+        for action in actions if pos is None else [actions[pos]]:
+            show_action(c, action, more=n > 1)
+        pager_nav("approvazioni", n, pos)

@@ -406,6 +406,23 @@ def test_scheda_cliente_e_stima(ui, cfg, tenant, customer, invoice):
     assert "Scenario" in html_text(at)
 
 
+def test_una_scheda_alla_volta(ui, tenant, customer):
+    """Anomalie (come approvazioni, incassi, risposte): una scheda, «Salta», «Vedi tutte»."""
+    issues = [ImportIssue(tenant_id=tenant.id, severity="warning", code="rate_non_quadrano",
+                          message=f"anomalia {n}", fingerprint=str(n) * 64,
+                          customer_id=customer.id) for n in (1, 2)]  # fmt: skip
+    ui.add_all(issues)
+    ui.flush()
+    at = page_with_name("anomalie")
+    keys = lambda: {t.key for t in at.text_input}  # noqa: E731
+    assert f"resnote{issues[0].id}" in keys() and f"resnote{issues[1].id}" not in keys()
+    assert "1 di 2" in html_text(at)
+    at.button(key="next-anomalie").click().run()
+    assert f"resnote{issues[1].id}" in keys() and "2 di 2" in html_text(at)
+    at.toggle(key="all-anomalie").set_value(True).run()
+    assert {f"resnote{i.id}" for i in issues} <= keys()
+
+
 def test_anomalia_risolta_dalla_pagina(ui, tenant, customer):
     issue = ImportIssue(tenant_id=tenant.id, severity="warning", code="rate_non_quadrano",
                         message="<i>Le rate</i> non quadrano", fingerprint="b" * 64,

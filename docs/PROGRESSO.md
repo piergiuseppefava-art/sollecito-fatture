@@ -1805,7 +1805,18 @@ Tre bozze statiche (A una cosa alla volta, B cruscotto chiaro, C una sola coda):
 - Pulsanti principali blu (come la bozza A), non più bianchi.
 - Prove della demo (`prova_12_marzo`, `prova_7_settembre`) con `do(...)` sulla pagina Oggi.
 
-**Aperto per i passi 2-3:** schede una alla volta (Approvazioni, Riconciliazione, Risposte,
-Anomalie); Clienti, Stima e Simulatore nella colonna centrale; `docs/DEMO.md`, `VIDEO.md`,
+**Passo 2 — Schede una alla volta (fatto).**
+- Approvazioni, Riconciliazione, Risposte e Anomalie mostrano una scheda per volta, nella
+  colonna centrale: in alto «Da approvare · 1 di 2» con i trattini e l'interruttore «Vedi
+  tutte»; sotto la scheda «← Precedente» e «Salta →»; in cima «← Oggi». Dopo un'azione la scheda
+  esce dalla coda e arriva la successiva (`common.pager`, `common.pager_nav`).
+- Un pulsante principale per scheda («✅ Approva e passa al prossimo», «✅ Conferma e passa al
+  prossimo», «✅ Gestita, passa alla prossima», «✅ Risolta, passa alla prossima»); il resto in un
+  solo menu: «Rimanda, scarta o blocca» (tre schede interne), «Rifiuta o escludi». Le chiavi dei
+  campi e dei pulsanti sono quelle di prima: test e prove della demo funzionano uguali
+  (`prova_12_marzo` accende «Vedi tutte» per rimandare l'ultima azione).
+- Tolti i contatori sopra le code (li dice già «1 di N») e accorciati i titoli.
+
+**Aperto per il passo 3:** Clienti, Stima e Simulatore nella colonna centrale; `docs/DEMO.md`, `VIDEO.md`,
 `LINKEDIN.md` e `scripts/video/registra.py` parlano ancora di Giornata e Panoramica: si
 aggiornano con il nuovo video.
