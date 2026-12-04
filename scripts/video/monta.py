@@ -21,10 +21,10 @@ WHITE, MUTED, DIM, AMBER = (255, 255, 255), (153, 160, 176), (94, 101, 118), (24
 
 TITLE = ("Sollecito", "Il recupero crediti che lavora da solo.")
 CAPTIONS = {
-    1: "743 mila € di fatture scadute. Ogni giorno qualcuno deve rincorrerle.",
+    1: "Ogni mattina la lista di cosa fare, in ordine. E 743 mila € da incassare.",
     2: "Si carica l'estratto conto: i pagamenti si abbinano da soli alle fatture.",
     3: "Quando non è sicuro, non indovina: chiede.",
-    4: "Il sollecito giusto per ogni cliente. Importi e date li calcola il programma, non l'AI.",
+    4: "Il sollecito giusto per ogni cliente, uno alla volta. Importi e date: il programma.",
     5: "Le risposte le legge l'AI: chi promette viene sospeso, chi contesta viene bloccato.",
     6: "Fino a 225 ore all'anno restituite all'amministrazione.",
 }

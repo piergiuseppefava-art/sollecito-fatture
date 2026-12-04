@@ -182,21 +182,18 @@ def main() -> None:
 
         parte = os.environ.get("PARTE", "tutto")  # 1: scene 1-4 · 2: scene 5-6
         if parte != "2":
-            # 1. Panoramica
+            # 1. Oggi al mattino: una cosa da fare, e la situazione
             r.start(1)
-            r.move(W * 0.62, H * 0.45, steps=20)
-            r.pause(2.2)
-            r.glide(text(page, "Scaduto per anzianità"), top=120, speed=9)
+            r.move(W * 0.62, H * 0.4, steps=20)
+            r.pause(2.4)
+            r.glide(text(page, "La situazione."), top=120, speed=9)
             r.pause(2.5)
             r.stop()
 
-            # 2. Giornata: estratti del giorno
+            # 2. Oggi, riga 1: gli estratti del giorno; poi la lista si aggiorna
             r.to_top()
-            r.menu("Giornata")
             r.start(2)
-            r.pause(1.2)
-            r.glide(text(page, "File della banca (CSV"), top=260, speed=10)
-            r.pause(0.6)
+            r.pause(0.8)
             upload = page.locator('[data-testid="stFileUploaderDropzone"]').first
             r.move(*(lambda b: (b["x"] + 80, b["y"] + b["height"] / 2))(upload.bounding_box()))
             r.pause(0.4)
@@ -208,59 +205,65 @@ def main() -> None:
             r.to_top()
             r.start(2)
             r.pause(1.0)
-            r.glide(text(page, "movimenti di oggi"), top=260, speed=10)
+            r.glide(page.locator(".sl-done").first, top=430, speed=8)
             r.pause(3.0)
             r.stop()
 
-            # 3. Riconciliazione: la proposta da confermare
+            # 3. «Conferma un incasso»: la proposta da confermare
+            r.to_top()
             r.start(3)
-            r.click(page.get_by_role("link", name=re.compile("Verifica i movimenti incerti")))
+            r.click(page.get_by_role("link", name="Controlla →"))
             r.stop()
             r.idle()
             r.start(3)
             r.pause(1.2)
             r.glide(text(page, "Perché chiede a te"), top=330, speed=8)
             r.pause(2.2)
-            r.click(page.get_by_role("button", name=re.compile("Conferma$")).first)
+            r.click(page.get_by_role("button", name=re.compile("✅ Conferma")).first)
             r.stop()
             r.idle()
             r.to_top()
             r.start(3)
-            r.pause(2.2)
+            r.pause(2.0)
             r.stop()
 
-            # 4. Solleciti: prepara, approva, invia
-            r.menu("Giornata")
+            # 4. Solleciti: prepara, approva una scheda alla volta, invia
+            r.menu("Oggi")
             r.start(4)
-            r.glide(page.get_by_text("Prepara i solleciti di oggi").first, top=200, speed=12)
             r.pause(0.8)
-            r.click(button(page, "Prepara i solleciti di oggi"))
+            r.click(page.get_by_role("button", name="Prepara", exact=True))
             r.stop()
             r.idle()
-            r.menu("Approvazioni")
+            r.to_top()
+            r.start(4)
+            r.pause(1.8)
+            r.click(page.get_by_role("link", name="Apri →"))
+            r.stop()
+            r.idle()
+            r.start(4)
+            r.pause(1.2)
+            r.click(button(page, "Salta →"))  # la telefonata a Cliente Zulu, poi Cliente Orione
+            r.stop()
+            r.idle()
+            r.start(4)
+            r.pause(0.8)
+            r.glide(page.locator(".sl-mail-body").first, top=150, speed=6)
+            r.pause(2.2)
+            r.click(page.get_by_role("button", name=re.compile("✅ Approva")).first)
+            r.stop()
+            r.idle()
+            while page.get_by_role("button", name=re.compile("✅ Approva")).count():  # fuori scena
+                page.get_by_role("button", name=re.compile("✅ Approva")).first.click()
+                r.idle()
+            r.menu("Oggi")
             r.start(4)
             r.pause(1.0)
-            orione = page.locator(".sl-item-title", has_text="Cliente Orione").first
-            r.glide(orione, top=90, speed=12)
-            r.pause(1.2)
-            r.glide(page.locator(".sl-mail-body").first, top=150, speed=6)
-            r.pause(2.0)
-            card = page.locator('[class*="st-key-card-action"]', has=orione)
-            r.click(card.get_by_role("button", name=re.compile("Approva")))
+            r.click(page.get_by_role("button", name="Invia", exact=True))
             r.stop()
             r.idle()
-            while page.get_by_role("button", name=re.compile("Approva")).count():  # fuori scena
-                page.get_by_role("button", name=re.compile("Approva")).first.click()
-                r.idle()
-            r.menu("Giornata")
+            r.to_top()
             r.start(4)
-            r.glide(page.get_by_text("Invia le email approvate").first, top=180, speed=12)
-            r.pause(0.8)
-            r.click(button(page, "Ricontrolla e invia"))
-            r.stop()
-            r.idle()
-            r.start(4)
-            r.pause(2.0)
+            r.pause(2.4)
             r.stop()
 
             # Fuori scena: le risposte dei clienti (Simulatore) e la classificazione con Claude.
@@ -272,16 +275,21 @@ def main() -> None:
                 reminder, notice = sent_today(date.fromisoformat(day))
                 reply(reminder, "Promessa")
                 reply(notice, "Contestazione")
-                print("   Ricevi e classifica (2 chiamate a Claude)")
+                print("   Ricevi (2 chiamate a Claude)")
                 do("receive")
 
         if parte != "1":
             skip = skip if parte == "tutto" else False
-            # 5. Risposte e scheda cliente
+            # 5. Risposte (dalla riga di Oggi) e scheda cliente
             if not skip and to_review():  # risposte rimaste da decidere a una persona
-                r.menu("Risposte")
+                r.menu("Oggi")
                 r.start(5)
-                r.pause(1.2)
+                r.pause(1.6)
+                r.click(page.get_by_role("link", name="Leggi →"))
+                r.stop()
+                r.idle()
+                r.start(5)
+                r.pause(1.0)
                 r.glide(text(page, "Cosa ha capito il sistema"), top=200, speed=8)
                 r.pause(3.0)
                 r.stop()

@@ -1817,6 +1817,16 @@ Tre bozze statiche (A una cosa alla volta, B cruscotto chiaro, C una sola coda):
   (`prova_12_marzo` accende «Vedi tutte» per rimandare l'ultima azione).
 - Tolti i contatori sopra le code (li dice già «1 di N») e accorciati i titoli.
 
-**Aperto per il passo 3:** Clienti, Stima e Simulatore nella colonna centrale; `docs/DEMO.md`, `VIDEO.md`,
-`LINKEDIN.md` e `scripts/video/registra.py` parlano ancora di Giornata e Panoramica: si
-aggiornano con il nuovo video.
+**Passo 3 — Rifinitura e video nuovo (fatto, 2026-12-04).**
+- Clienti, Stima e Simulatore nella stessa colonna centrale di Oggi.
+- Il motivo «importo in tolleranza» della riconciliazione scrive l'importo all'italiana
+  («inferiore di 13,63 € a una rata»), non più «13.63».
+- `docs/DEMO.md`, `VIDEO.md`, `LINKEDIN.md` e `ONBOARDING.md` parlano di Oggi, delle sue righe
+  e dei pulsanti nuovi (Controlla, Prepara, Apri, Invia, Ricevi, Leggi).
+- `scripts/video/registra.py` registra lo stesso racconto partendo da Oggi: estratti dalla
+  prima riga, «Controlla →», «Prepara», le schede di approvazione con «Salta →», «Invia»,
+  «Leggi →». Due didascalie nuove in `monta.py` (scene 1 e 4). Video rifatto:
+  `data/video/sollecito_linkedin.mp4`, 85 secondi, 2 chiamate a Claude.
+
+**Aperto:** il riordino della dashboard è chiuso; restano i 7 punti di sicurezza
+(dopo la demo, come deciso il 22/11).

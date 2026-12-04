@@ -36,11 +36,11 @@ SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.p
 | # | Tempo | Cosa si registra | Scritta in basso |
 |---|---|---|---|
 | 0 | 0:00-0:04 | Cartello iniziale (nessuna registrazione) | «Incassi e solleciti di un'azienda manifatturiera. Dati sintetici.» |
-| 1 | 0:04-0:14 | **Panoramica**: scorrere piano dal titolo ai riquadri e alle barre dell'anzianità | «743 mila € di fatture scadute. Ogni giorno qualcuno deve rincorrerle.» |
-| 2 | 0:14-0:27 | **Giornata**, passo 1: caricare i due estratti del giorno (`data/demo/estratti/`), «Importa e riconcilia», poi i contatori | «Si carica l'estratto conto: i pagamenti si abbinano da soli alle fatture.» |
-| 3 | 0:27-0:36 | **Riconciliazione**: la scheda di Cliente Atlante, «Perché chiede a te», clic su «✅ Conferma» | «Quando non è sicuro, non indovina: chiede.» |
-| 4 | 0:36-0:52 | **Giornata**, passo 2 «Prepara i solleciti di oggi»; poi **Approvazioni**: l'email a Cliente Orione, clic su «✅ Approva»; poi Giornata, passo 4 «Ricontrolla e invia» | «Il sollecito giusto per ogni cliente. Importi e date li calcola il programma, non l'AI.» |
-| 5 | 0:52-1:06 | (Fuori registrazione: Simulatore, una «Promessa» a Cliente Orione e una «Contestazione» a Cliente Uniform; poi Giornata, passo 5 «Ricevi e classifica».) Si registra **Risposte**: le due schede, «Cosa ha capito il sistema» | «Le risposte le legge l'AI: chi promette viene sospeso, chi contesta viene bloccato.» |
+| 1 | 0:04-0:14 | **Oggi** al mattino: la lista con una sola cosa da fare, poi scorrere piano fino a «La situazione» | «Ogni mattina la lista di cosa fare, in ordine. E 743 mila € da incassare.» |
+| 2 | 0:14-0:27 | **Oggi**, riga «Carica l'estratto conto di oggi»: i due estratti del giorno (`data/demo/estratti/`), «Importa e riconcilia», poi la lista che si aggiorna | «Si carica l'estratto conto: i pagamenti si abbinano da soli alle fatture.» |
+| 3 | 0:27-0:36 | **Oggi → Controlla**: la scheda di Cliente Atlante, «Perché chiede a te», clic su «✅ Conferma» | «Quando non è sicuro, non indovina: chiede.» |
+| 4 | 0:36-0:52 | **Oggi → Prepara**; poi **Apri**: le schede una alla volta, «Salta →» fino all'email a Cliente Orione, «✅ Approva»; poi **Oggi → Invia** | «Il sollecito giusto per ogni cliente, uno alla volta. Importi e date: il programma.» |
+| 5 | 0:52-1:06 | (Fuori registrazione: Simulatore, una «Promessa» a Cliente Orione e una «Contestazione» a Cliente Uniform; poi Oggi «Ricevi».) Si registra **Oggi → Leggi**: la scheda, «Cosa ha capito il sistema»; poi Clienti | «Le risposte le legge l'AI: chi promette viene sospeso, chi contesta viene bloccato.» |
 | 6 | 1:06-1:14 | **Stima**: i due scenari | «Fino a 225 ore all'anno restituite all'amministrazione.» |
 | 7 | 1:14-1:18 | Cartello finale (nessuna registrazione) | «Cerco 2-3 aziende per un pilota. Scrivimi.» |
 

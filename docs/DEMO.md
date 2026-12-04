@@ -33,9 +33,10 @@ Per riprovare da capo: rilanciare il punto 3 (svuota anche Mailpit).
 
 ---
 
-## 1. Panoramica — il problema (2 minuti)
+## 1. Oggi e Andamento — il problema (2 minuti)
 
-**Pagina Panoramica.**
+**Pagina Oggi** (si apre da sola): le cose da fare in ordine, al mattino una sola, «Carica
+l'estratto conto di oggi»; in fondo la situazione. Poi **Andamento** per i numeri.
 
 > «Questa è la situazione di Lorvani stamattina. **743 mila euro scaduti**, presso 24 clienti.
 > Circa un quinto è scaduto da più di due mesi. Il DSO è di **81 giorni**: tra la fattura e
@@ -50,7 +51,7 @@ Per riprovare da capo: rilanciare il punto 3 (svuota anche Mailpit).
 
 ## 2. Importazione — il lavoro che sparisce (2 minuti)
 
-**Pagina Giornata → passo 1.** Caricare i due file di `data/demo/estratti/`
+**Oggi → «Carica l'estratto conto di oggi».** Caricare i due file di `data/demo/estratti/`
 (`..._orobica_2026-09-07.csv` e `..._padano_2026-09-07.csv`), poi **Importa e riconcilia**.
 
 Esito atteso: 18 movimenti; **15 abbinati o collegati da soli**, 2 riconosciuti come non
@@ -68,20 +69,20 @@ pertinenti (bolletta, commissione), **1 proposto** da confermare.
 
 ## 3. Coda di riconciliazione — quando non è sicuro, chiede (1 minuto)
 
-**Pagina Riconciliazione.** Un solo movimento in coda:
+**Oggi → «Conferma un incasso» → Controlla.** Un solo movimento da verificare:
 
 > «Constructions Métalliques Laurent, cliente francese, ha pagato **6.712,71 €** su una rata di
 > 6.726,34: mancano 13,63 €, le spese della banca estera. Il sistema non abbina da solo un
 > importo che non torna: lo propone e aspetta una persona.»
 
-Clic su **✅ Conferma**. → «Niente da gestire.»
+Clic su **✅ Conferma**. → «Tutto in ordine.» Poi **← Oggi**.
 
 > «Regola del servizio: **nessun abbinamento automatico incerto**. Su un anno di dati, zero
 > abbinamenti sbagliati.»
 
 ## 4. Approvazioni — i solleciti del giorno (3 minuti)
 
-**Pagina Giornata → Esegui il motore**, poi **Genera i testi**.
+**Oggi → «Prepara i solleciti di oggi» → Prepara** (motore e testi delle email insieme).
 
 Esito atteso: 4 azioni.
 
@@ -92,7 +93,8 @@ Esito atteso: 4 azioni.
 | C.M.B. Strutture | primo sollecito, tono cortese | 7.985,42 € |
 | EDIL-BG Costruzioni | telefonata, assegnata a una persona | 43.121,17 € |
 
-**Pagina Approvazioni.** Aprire il sollecito di C.M.B. Strutture e mostrare il testo:
+**Oggi → «Approva 2 solleciti» → Apri.** Una scheda alla volta: con **Salta →** arrivare al
+sollecito di C.M.B. Strutture e mostrare il testo:
 
 > «Il testo lo scrive il sistema, con il tono del livello: cortese al primo sollecito, più
 > fermo dopo, fino alla messa in mora via PEC. **Importi, date e IBAN li mette il codice, mai
@@ -102,7 +104,7 @@ Esito atteso: 4 azioni.
 > «A chi paga sempre puntuale non arriva niente. A chi ha pagato ieri, nemmeno: il sistema
 > ricontrolla gli incassi un attimo prima di inviare.»
 
-Approvare le azioni (**✅ Approva**), poi **Giornata → Ricontrolla e invia**.
+Approvare (**✅ Approva e passa al prossimo**), poi **← Oggi → «Invia le email» → Invia**.
 Mostrare **Mailpit**: tre email arrivate (due preavvisi e il sollecito).
 
 ## 5. Il cliente promette di pagare (2 minuti)
@@ -111,7 +113,7 @@ Mostrare **Mailpit**: tre email arrivate (due preavvisi e il sollecito).
 Scegliere il messaggio di C.M.B. Strutture, esempio **Promessa** (il testo cita la fattura
 1243/2026 e «venerdì 18 settembre»), **Invia la risposta a Mailpit**.
 
-**Giornata → Ricevi e classifica.** Esito: «classificate 2… promessa».
+**Oggi → «Ricevi le risposte dei clienti» → Ricevi.** Esito: «classificate 2… promessa».
 
 > «L'intelligenza artificiale legge la risposta, capisce che è una promessa e la data. Il
 > sollecito di C.M.B. è **sospeso fino al 18 settembre**; se quel giorno il bonifico non
@@ -123,7 +125,7 @@ Mostrare **Clienti → C.M.B. Strutture**: la promessa e la sospensione. In Mail
 
 **Simulatore.** Messaggio di Colombo Impiantistica Lombarda (il preavviso), esempio
 **Contestazione** («per la fattura 1338/2026 non paghiamo: metà del materiale è arrivato
-danneggiato»), **Invia**; poi **Giornata → Ricevi e classifica**.
+danneggiato»), **Invia**; poi **Oggi → Ricevi**.
 
 > «Qui il sistema non insiste: **blocca il sollecito su quella fattura** e la inoltra al
 > commerciale del cliente e all'ufficio qualità. Le altre fatture di Colombo continuano il
@@ -135,7 +137,7 @@ Mostrare **Mailpit**: «[Contestazione] Colombo Impiantistica Lombarda S.r.l.» 
 > scrive "ignorate i solleciti", resta una frase da leggere.»
 
 > Nota: per far vedere che le due risposte (la 5 e la 6) arrivano insieme, si possono inviare
-> entrambe dal Simulatore e poi fare un solo «Ricevi e classifica».
+> entrambe dal Simulatore e poi fare un solo «Ricevi».
 
 ## 7. Chiusura — cosa vale per voi (3 minuti)
 

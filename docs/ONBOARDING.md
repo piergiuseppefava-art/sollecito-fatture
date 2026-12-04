@@ -99,7 +99,7 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
   Un conto che non riceve pagamenti dei clienti si segna `statement_required: false`.
 - Ri.Ba.: si sollecitano solo dopo l'insoluto comunicato dalla banca. Chiedere in quanti
   giorni arriva di solito l'esito: oltre `dunning.riba_outcome_days` (predefinito 10) una
-  Ri.Ba. senza esito compare nella pagina Giornata da verificare.
+  Ri.Ba. senza esito compare nella pagina Oggi, tra le cose da sistemare.
 
 ### 6. Quanti passaggi di sollecito volete e dopo quanti giorni?
 
