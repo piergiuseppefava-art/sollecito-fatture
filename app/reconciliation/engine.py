@@ -90,6 +90,11 @@ SEPA_REMITTANCE_MAX = 140  # caratteri della causale di un bonifico SEPA
 IGNORED_CATEGORIES = {Cat.INTERNAL_TRANSFER, Cat.BANK_FEE, Cat.OTHER_INCOME}
 
 
+def _eur(value: Decimal) -> str:
+    """Importo all'italiana per i motivi letti da una persona: 13,63 €."""
+    return f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".") + " €"
+
+
 @dataclass
 class Decision:
     """Esito calcolato per un movimento, prima di scriverlo."""
@@ -627,7 +632,7 @@ class Reconciler:
             if len(near) == 1:
                 d = proposal(
                     "importo_in_tolleranza",
-                    f"importo inferiore di {near[0].residual - amount} a una rata "
+                    f"importo inferiore di {_eur(near[0].residual - amount)} a una rata "
                     "(probabili spese bancarie)",
                     candidates[0],
                     [(near[0], amount)],
