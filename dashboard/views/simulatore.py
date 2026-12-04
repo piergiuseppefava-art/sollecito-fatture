@@ -70,6 +70,11 @@ def example_text(template: str, numbers: list[str], today: date) -> str:
 
 
 def render() -> None:
+    with st.container(key="column"):
+        page()
+
+
+def page() -> None:
     c = ctx()
     ui.header("Simulatore · solo demo", "Fai rispondere un cliente.",
               "La risposta arriva nella casella di prova come una vera; poi la legge «Ricevi» "

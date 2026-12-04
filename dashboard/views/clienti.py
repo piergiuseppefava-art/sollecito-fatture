@@ -74,6 +74,11 @@ def payments(c, customer: Customer) -> list[dict]:
 
 
 def render() -> None:
+    with st.container(key="column"):
+        page()
+
+
+def page() -> None:
     c = ctx()
     ui.header(f"Clienti · {ui.long_date(c.day)}", "Scheda cliente.",
               "Tutto quello che sappiamo di un cliente, in un posto.")  # fmt: skip

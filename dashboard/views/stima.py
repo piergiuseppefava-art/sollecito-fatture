@@ -53,6 +53,11 @@ def scenarios_html(rows) -> str:
 
 
 def render() -> None:
+    with st.container(key="column"):
+        page()
+
+
+def page() -> None:
     c = ctx()
     ui.header(
         "Stima",
