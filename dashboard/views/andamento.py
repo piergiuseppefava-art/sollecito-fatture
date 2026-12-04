@@ -1,6 +1,5 @@
-"""Panoramica per il titolare: quanto denaro è fermo, da quanto, presso chi, cosa c'è da fare."""
+"""Andamento, per il titolare: quanto denaro è fermo, da quanto, presso chi, mese per mese."""
 
-from datetime import date
 from decimal import Decimal
 
 import altair as alt
@@ -11,7 +10,7 @@ from sqlalchemy import func, select
 from app.models import Customer
 from app.reporting.overview import UNDATED, Overview, overview
 from dashboard import ui
-from dashboard.common import Pending, ctx, eur, pending
+from dashboard.common import ctx, eur
 
 BLUE, AMBER, GREY = "#5B7BFF", "#F0894A", "rgba(255,255,255,0.18)"
 SHORT_MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
@@ -42,44 +41,17 @@ def days(value: Decimal | None) -> tuple[str, str]:
     return (ui.num(value, 1), "giorni") if value is not None else ("-", "")
 
 
-def todo_items(p: Pending) -> list[ui.Todo]:
-    def item(n: int, one: str, many: str, what: str, done: str) -> ui.Todo:
-        if not n:
-            return ui.Todo(done, "", "ok")
-        return ui.Todo(f"{n} {one if n == 1 else many}", what, "warn")
-
-    return [
-        item(p.statements, "estratto conto", "estratti conto", "da aggiornare a oggi",
-             "Estratti conto aggiornati"),
-        item(p.reconciliation, "movimento", "movimenti", "da verificare",
-             "Coda di riconciliazione vuota"),
-        item(p.approvals, "azione", "azioni", "da approvare", "Niente da approvare"),
-        item(p.replies, "risposta", "risposte", "da leggere", "Nessuna risposta in attesa"),
-    ]  # fmt: skip
-
-
 def render() -> None:
     c = ctx()
     with st.spinner("Calcolo…"):
         o = overview(c.session, c.cfg, c.tenant.id, c.day)
-        p = pending(c)
         customers = c.session.scalar(
             select(func.count(Customer.id)).where(Customer.tenant_id == c.tenant.id)
         )
 
     rest = (f"{ui.short_eur(o.overdue, word=True)} aspettano di essere incassati."
             if o.overdue else "Nessuna fattura scaduta da incassare.")  # fmt: skip
-    head, cta = st.columns([2.8, 1], vertical_alignment="bottom")
-    with head:
-        # Con una data di lavoro diversa da oggi (demo, prove) l'ora vera non c'entra.
-        hello = ui.greeting() if c.day == date.today() else "Buongiorno."
-        ui.header(f"Panoramica · {ui.long_date(c.day)}", hello, rest)
-    giornata = st.session_state.get("_pages", {}).get("giornata")
-    if giornata is not None:
-        with cta, st.container(key="cta"):
-            st.page_link(giornata, label="Inizia la giornata →")
-
-    ui.todo(todo_items(p))
+    ui.header(f"Andamento · {ui.long_date(c.day)}", "I numeri.", rest)
 
     share = o.overdue / o.open_total * 100 if o.open_total else Decimal(0)
     old = old_share(o)

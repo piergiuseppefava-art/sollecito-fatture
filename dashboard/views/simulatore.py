@@ -1,6 +1,6 @@
 """Simulatore (solo database della demo): una risposta "del cliente" a un sollecito inviato.
 
-La risposta passa da Mailpit come una vera: poi «Ricevi e classifica» nella pagina Giornata.
+La risposta passa da Mailpit come una vera: poi «Ricevi» nella pagina Oggi.
 """
 
 from datetime import date, timedelta
@@ -72,8 +72,8 @@ def example_text(template: str, numbers: list[str], today: date) -> str:
 def render() -> None:
     c = ctx()
     ui.header("Simulatore · solo demo", "Fai rispondere un cliente.",
-              "La risposta arriva nella casella di prova come una vera; poi la legge il passo 5 "
-              "della Giornata.")  # fmt: skip
+              "La risposta arriva nella casella di prova come una vera; poi la legge «Ricevi» "
+              "nella pagina Oggi.")  # fmt: skip
     if not c.demo:
         st.error("Solo sul database della demo (SOLLECITO_DB=demo).")
         return
@@ -85,8 +85,8 @@ def render() -> None:
         .order_by(Message.id.desc())
     ).all()  # fmt: skip
     if not sent:
-        st.html('<div class="sl-hint">Nessuna email inviata a cui rispondere: prima il passo 4 '
-                "della Giornata («Ricontrolla e invia»).</div>")  # fmt: skip
+        st.html('<div class="sl-hint">Nessuna email inviata a cui rispondere: prima «Invia le '
+                "email» nella pagina Oggi.</div>")  # fmt: skip
         return
     options = {m.id: f"{name} — {m.subject}" for m, name in sent}
     with st.container(key="card-sim"):
@@ -108,9 +108,8 @@ def render() -> None:
                 except SendError as exc:
                     st.error(f"Mailpit non raggiungibile: {exc}")
                 else:
-                    st.success("Risposta nella casella di prova: ora il passo 5 della Giornata, "
-                               "«Ricevi e classifica».")  # fmt: skip
-    giornata = st.session_state.get("_pages", {}).get("giornata")
-    if giornata is not None:
+                    st.success("Risposta nella casella di prova: ora «Ricevi» in Oggi.")
+    oggi = st.session_state.get("_pages", {}).get("oggi")
+    if oggi is not None:
         with st.container(key="cta-sim"):
-            st.page_link(giornata, label="Vai alla Giornata →")
+            st.page_link(oggi, label="Vai a Oggi →")

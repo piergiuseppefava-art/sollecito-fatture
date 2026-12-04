@@ -6,8 +6,8 @@ from decimal import Decimal
 import pytest
 
 from dashboard import ui
-from dashboard.common import Pending
-from dashboard.views.panoramica import bucket_start, old_share, todo_items
+from dashboard.views.andamento import bucket_start, old_share
+from dashboard.views.oggi import headline, words
 
 D = Decimal
 
@@ -77,10 +77,8 @@ def test_quota_oltre_60_giorni():
     assert old_share(Stub) is None
 
 
-def test_cose_da_fare():
-    items = todo_items(Pending(statements=2, approvals=1, reconciliation=0, replies=3,
-                               anomalies=9))  # fmt: skip
-    assert [(t.strong, t.tone) for t in items] == [
-        ("2 estratti conto", "warn"), ("Coda di riconciliazione vuota", "ok"),
-        ("1 azione", "warn"), ("3 risposte", "warn"),
-    ]  # fmt: skip
+def test_titolo_e_parole_di_oggi():
+    assert headline(0) == "Per ora non c'è niente da fare."
+    assert headline(1) == "Oggi c'è una cosa da fare."
+    assert headline(4) == "Oggi ci sono quattro cose da fare, in quest'ordine."
+    assert words(["a"]) == "a" and words(["a", "b", "c"]) == "a, b e c"

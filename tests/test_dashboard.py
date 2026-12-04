@@ -1,4 +1,4 @@
-"""Fase 10: logica della dashboard (panoramica, modifiche, referenti, giornata) e pagine."""
+"""Fase 10: logica della dashboard (oggi, andamento, modifiche, referenti) e pagine."""
 
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -199,7 +199,7 @@ def test_estratto_del_giorno_importato_e_riconciliato(session, cfg, tenant, cust
 
 # --- pagine ------------------------------------------------------------------------------
 
-PAGES = ["panoramica", "giornata", "approvazioni", "riconciliazione", "risposte", "clienti",
+PAGES = ["oggi", "andamento", "approvazioni", "riconciliazione", "risposte", "clienti",
          "anomalie", "simulatore", "stima"]  # fmt: skip
 
 
@@ -299,15 +299,34 @@ def html_text(at: AppTest) -> str:
     return " ".join(h.proto.body for h in at.get("html"))
 
 
-def test_giornata_prepara_i_solleciti(ui, cfg, tenant, customer, invoice):
-    """Un solo bottone fa il passo 2: motore del giorno e testi delle email."""
-    at = page_with_name("giornata")
-    next(b for b in at.button if b.label == "Prepara i solleciti di oggi").click().run()
+def test_oggi_prepara_i_solleciti(ui, cfg, tenant, customer, invoice):
+    """La riga «Prepara i solleciti di oggi»: motore del giorno e testi delle email."""
+    at = page_with_name("oggi")
+    at.button(key="do-prepare").click().run()
     assert not at.exception, at.exception
     action = ui.scalars(select(DunningAction).where(DunningAction.kind == ActionKind.MESSAGE)
                         ).one()  # fmt: skip
     assert action.message_id is not None  # testo già scritto, pronto da approvare
-    assert not any(b.label.startswith("Genera i testi mancanti") for b in at.button)
+    assert not any(b.key == "do-texts" for b in at.button)
+    assert "Approva un sollecito" in html_text(at)  # la riga dopo, con il collegamento
+
+
+def test_oggi_le_cose_in_ordine(ui, cfg, tenant, customer, invoice):
+    """Prima l'estratto conto; i solleciti aspettano i dati della banca; poi le approvazioni."""
+    from dashboard.views.oggi import plan
+
+    late = common.Ctx(ui, cfg, tenant, date(2100, 1, 4), "mario", False, "test")
+    tasks = {t.key: t for t in plan(late).todo}
+    assert next(iter(tasks)) == "statement"
+    assert tasks["prepare"].state == "wait"
+    ctx = common.Ctx(ui, cfg, tenant, DAY, "mario", False, "test")
+    assert [t.key for t in plan(ctx).todo] == ["prepare"]
+    pending_action(ui, cfg, tenant)
+    today = plan(ctx)
+    keys = [t.key for t in today.todo]
+    assert keys == ["approvals"]  # niente avvisi senza approvazione: nessuna email pronta
+    assert "Solleciti di oggi preparati" in today.done
+    assert today.count == len(keys)
 
 
 def test_modifica_del_testo_dalla_scheda(ui, cfg, tenant, customer, invoice):
@@ -348,7 +367,7 @@ def make_unknown_payment(session, cfg, tenant) -> int:
 
 
 def test_messaggio_dei_solleciti_preparati():
-    from dashboard.views.giornata import prepared
+    from dashboard.views.oggi import prepared
 
     assert prepared(2, 4, []) == (
         "Pronte: 2 azioni da approvare e 2 avvisi pronti da inviare senza approvazione"

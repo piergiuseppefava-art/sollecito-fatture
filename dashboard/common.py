@@ -100,8 +100,8 @@ def _company_name(slug: str) -> str:
         return slug
 
 
-def sidebar(header=None) -> Ctx:
-    """Barra laterale: marchio e azienda (in `header`, se dato), data di lavoro, utente.
+def sidebar(header=None, footer=None) -> Ctx:
+    """Barra laterale: marchio (in `header`), azienda (in `footer`), data di lavoro, utente.
 
     Apre la sessione del database. Il menu delle pagine lo mette `app.py` tra le due parti.
     """
@@ -127,7 +127,7 @@ def sidebar(header=None) -> Ctx:
         st.error(f"Configurazione di {slug}: {exc}")
         st.stop()
     if len(slugs) == 1:
-        top.html(ui.company_html(cfg.legal_name))
+        (footer if footer is not None else top).html(ui.company_html(cfg.legal_name))
     day = st.sidebar.date_input("Data di lavoro", value=default_day(), key="day",
                                 format="DD/MM/YYYY")  # fmt: skip
     user = st.sidebar.text_input("Il tuo nome", key="user",
@@ -144,7 +144,7 @@ def sidebar(header=None) -> Ctx:
 
 @dataclass
 class Pending:
-    """Le cose che aspettano una persona: numeri del menu e della panoramica."""
+    """Le cose che aspettano una persona: le righe della pagina Oggi."""
 
     statements: int  # conti con l'estratto obbligatorio non aggiornato alla data di lavoro
     approvals: int  # azioni del motore da approvare
@@ -182,8 +182,12 @@ def pending(c: Ctx) -> Pending:
 
 def flash() -> None:
     """Mostra l'esito dell'ultima azione (sopravvive al ricaricamento della pagina)."""
-    for kind, text in st.session_state.pop("_flash", []):
-        (st.success if kind == "ok" else st.error)(text)
+    messages = st.session_state.pop("_flash", [])
+    if not messages:
+        return
+    with st.container(key="flash"):
+        for kind, text in messages:
+            (st.success if kind == "ok" else st.error)(text)
 
 
 def act(ctx: Ctx, fn: Callable[[], object], ok: str | Callable[[object], str]) -> bool:

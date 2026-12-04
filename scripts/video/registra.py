@@ -266,15 +266,14 @@ def main() -> None:
             # Fuori scena: le risposte dei clienti (Simulatore) e la classificazione con Claude.
             skip = os.environ.get("SALTA_RISPOSTE") == "1"  # prove senza chiamate a Claude
             from scripts.demo.prova_7_settembre import reply  # AppTest, stesso database
-            from scripts.demo.prova_12_marzo import click
-            from scripts.demo.prova_12_marzo import page as app_page
+            from scripts.demo.prova_12_marzo import do
 
             if not skip:
                 reminder, notice = sent_today(date.fromisoformat(day))
                 reply(reminder, "Promessa")
                 reply(notice, "Contestazione")
                 print("   Ricevi e classifica (2 chiamate a Claude)")
-                click(app_page("giornata"), "Ricevi e classifica")
+                do("receive")
 
         if parte != "1":
             skip = skip if parte == "tutto" else False

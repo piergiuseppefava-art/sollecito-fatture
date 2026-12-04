@@ -5,7 +5,7 @@
     uv run python -m scripts.demo.prova_7_settembre  # 2 chiamate a Claude (classificazione)
 
 Apre le pagine della dashboard come un utente (`streamlit.testing`, senza browser), fa i
-clic del copione e controlla che succeda quello che il copione dice: panoramica; estratto del
+clic del copione e controlla che succeda quello che il copione dice: andamento; estratto del
 giorno abbinato quasi tutto da solo (acconti, RiBa insoluta, insoluto recuperato); la sola
 proposta incerta confermata con un clic; solleciti approvati e inviati; una promessa che
 sospende il sollecito fino alla data detta dal cliente; una contestazione che blocca la
@@ -40,6 +40,7 @@ from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
 from scripts.demo.prova_12_marzo import (  # noqa: E402
     approve_all,
     click,
+    do,
     keyed,
     kpis,
     missing_texts,
@@ -67,14 +68,14 @@ def main() -> None:
     day = date.fromisoformat(os.environ["SOLLECITO_OGGI"])
     engine = create_engine(demo_url())
 
-    print("1. Panoramica")
-    at = page("panoramica")
+    print("1. Andamento")
+    at = page("andamento")
     report(at)
     for label, value in kpis(at)[:5]:
         print(f"   {label}: {value}")
 
     print(f"2. Estratto conto del {day:%d/%m/%Y}")
-    at = page("giornata")
+    at = page("oggi")
     files = sorted((ROOT / "data" / "demo" / "estratti").glob(f"*_{day}.csv"))
     if not files:
         fail("nessun estratto del giorno: lanciare prima scripts.demo.giornata_7_settembre")
@@ -91,10 +92,10 @@ def main() -> None:
     press(at, proposals[0])
 
     print("4. Motore, testi, approvazioni, invio")
-    click(page("giornata"), "Prepara i solleciti di oggi")
+    do("prepare")
     missing_texts()
     approve_all()
-    click(page("giornata"), "Ricontrolla e invia")
+    do("send")
 
     with Session(engine) as s:
         sent = s.execute(
@@ -112,12 +113,10 @@ def main() -> None:
     reply(reminder.id, "Promessa")
     reply(notice.id, "Contestazione")
     print("   Ricevi e classifica (2 chiamate a Claude)")
-    click(page("giornata"), "Ricevi e classifica")
+    do("receive")
     approve_all()  # conferma della promessa, se da approvare
     missing_texts()
-    at = page("giornata")
-    if not next(b for b in at.button if b.label.startswith("Ricontrolla e invia")).disabled:
-        click(at, "Ricontrolla e invia")
+    do("send", optional=True)
 
     print("7. Stima")
     at = page("stima")

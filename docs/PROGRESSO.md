@@ -1780,3 +1780,32 @@ configurazione è quello del dataset originale, con impronte diverse): lo dicono
     italiano, e la testa della scheda mostra «promette di pagare il 18/09».
 
 **Resta:** l'utente guarda il video e lo pubblica con il testo del post.
+## Dashboard in ordine: la pagina Oggi (2026-12-03)
+
+L'utente, rivisto il video: «proprio non mi piace l'interfaccia grafica», perché **disordinata**.
+Tre bozze statiche (A una cosa alla volta, B cruscotto chiaro, C una sola coda): scelta la **A**,
+«vorrei che ci fosse quel tipo di ordine». Piano in tre passi, approvato.
+
+**Passo 1 — Oggi e il nuovo menu (fatto).**
+- `dashboard/views/oggi.py` (era `giornata.py`): la pagina iniziale è una lista numerata delle
+  cose da fare, in ordine, con un pulsante per riga e la prima evidenziata. Prima ciò che blocca
+  (estratto non coerente, invii sospesi o interrotti, email non consegnate, Ri.Ba. senza esito:
+  prima erano avvisi sparsi), poi estratto conto, incassi incerti, solleciti del giorno, testi
+  mancanti, approvazioni, invio, risposte. Le righe dicono il caso concreto («Cliente Atlante SAS
+  ha pagato 6.712,71 €: importo inferiore di 13,63…»). Le cose fatte diventano una riga di spunte.
+  «Quando vuoi»: ricevi le risposte, IBAN nuovi, anomalie, movimenti di oggi, sospensione degli
+  invii. Sotto, la situazione in tre numeri e una barra dell'anzianità.
+- La logica è quella della Giornata (stesse funzioni, stessi `act`): cambia la pagina. I
+  pulsanti hanno una chiave `do-<riga>` (`do-prepare`, `do-send`, `do-receive`, `do-texts`).
+- `dashboard/views/andamento.py` (era `panoramica.py`): i numeri e i grafici, senza le cose da
+  fare.
+- Menu: Oggi (con il numero delle cose da fare), Clienti, Andamento, Stima (+ Simulatore nella
+  demo). Approvazioni, Riconciliazione, Risposte e Anomalie fuori dal menu: si aprono dalle righe.
+  Barra laterale: marchio, menu, azienda, data di lavoro, nome.
+- Pulsanti principali blu (come la bozza A), non più bianchi.
+- Prove della demo (`prova_12_marzo`, `prova_7_settembre`) con `do(...)` sulla pagina Oggi.
+
+**Aperto per i passi 2-3:** schede una alla volta (Approvazioni, Riconciliazione, Risposte,
+Anomalie); Clienti, Stima e Simulatore nella colonna centrale; `docs/DEMO.md`, `VIDEO.md`,
+`LINKEDIN.md` e `scripts/video/registra.py` parlano ancora di Giornata e Panoramica: si
+aggiornano con il nuovo video.

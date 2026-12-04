@@ -166,6 +166,18 @@ def bars_html(rows: Sequence[tuple[str, Decimal]]) -> str:
     return f'<div class="sl-bars">{"".join(out)}</div>'
 
 
+def stack_html(title: str, total: str, rows: Sequence[tuple[str, Decimal]]) -> str:
+    """Una barra sola divisa per fasce (anzianità dello scaduto), con la legenda sotto."""
+    colors = [RAMP[round(i * (len(RAMP) - 1) / max(len(rows) - 1, 1))] for i in range(len(rows))]
+    parts = "".join(f'<i style="flex:{int(v)};background:{c}"></i>'
+                    for (_, v), c in zip(rows, colors, strict=True))  # fmt: skip
+    legend = "".join(f'<span><i style="background:{c}"></i>{escape(label)}<b>{short_eur(v)}</b>'
+                     "</span>" for (label, v), c in zip(rows, colors, strict=True))  # fmt: skip
+    return (f'<div class="sl-card sl-stack"><div class="sl-stack-head"><span>{escape(title)}'
+            f'</span><span>{escape(total)}</span></div><div class="sl-stack-bar">{parts}</div>'
+            f'<div class="sl-stack-legend">{legend}</div></div>')  # fmt: skip
+
+
 def ranking_html(rows: Sequence[tuple[str, str, Decimal, int]]) -> str:
     """Classifica dei clienti: nome, codice, scaduto con barretta, ritardo massimo."""
     top = max((r[2] for r in rows), default=Decimal(0))

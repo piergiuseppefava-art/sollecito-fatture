@@ -7,7 +7,7 @@
 Apre le pagine della dashboard come un utente (`streamlit.testing`, senza browser) e clicca
 gli stessi pulsanti: estratto del giorno, motore, testi, approvazioni (una modifica, un
 rinvio), invio, risposte dal Simulatore, ricezione e classificazione, avvisi, coda delle
-risposte, coda di riconciliazione (conferma delle proposte, rottami esclusi), panoramica.
+risposte, coda di riconciliazione (conferma delle proposte, rottami esclusi), andamento.
 Nessun accesso diretto al database: tutto passa dalle pagine. Si ferma al primo errore.
 """
 
@@ -92,18 +92,26 @@ def approve_all() -> None:
         press(at, ok[0])
 
 
+def do(key: str, optional: bool = False) -> AppTest | None:
+    """Il pulsante di una riga della pagina Oggi: «prepare», «send», «receive», «texts»."""
+    at = page("oggi")
+    b = next((b for b in at.button if b.key == f"do-{key}"), None)
+    if b is None or b.disabled:
+        if optional:
+            return None
+        sys.exit(f"Nella pagina Oggi manca il pulsante «{key}» (o è spento)")
+    return press(at, b)
+
+
 def missing_texts() -> None:
-    """«Genera i testi mancanti» c'è solo se qualche azione è ancora senza testo."""
-    at = page("giornata")
-    b = next((b for b in at.button if b.label.startswith("Genera i testi mancanti")), None)
-    if b is not None and not b.disabled:
-        press(at, b)
+    """«Scrivi i testi mancanti» c'è solo se qualche azione è ancora senza testo."""
+    do("texts", optional=True)
 
 
 def main() -> None:
     day = os.environ["SOLLECITO_OGGI"]
     print(f"1. Estratto conto del {day}")
-    at = page("giornata")
+    at = page("oggi")
     files = sorted((ROOT / "data" / "demo" / "estratti").glob(f"*_{day}.csv"))
     if not files:
         sys.exit("Nessun estratto del giorno: lanciare prima scripts.demo.giornata_12_marzo")
@@ -111,7 +119,7 @@ def main() -> None:
         at.file_uploader[0].upload(f.name, f.read_bytes(), "text/csv")
     click(at, "Importa e riconcilia")
     print("2-3. Motore e testi")
-    click(page("giornata"), "Prepara i solleciti di oggi")
+    do("prepare")
     missing_texts()
     print("4. Approvazioni")
     at = page("approvazioni")
@@ -126,7 +134,7 @@ def main() -> None:
         press(at, later[-1])
     approve_all()
     print("5. Invio")
-    click(page("giornata"), "Ricontrolla e invia")
+    do("send")
     print("6. Risposte dei clienti (Simulatore)")
     for index, example in enumerate(["Già pagato", "Contestazione", "Copia fattura", "Promessa"]):
         at = page("simulatore")
@@ -135,13 +143,11 @@ def main() -> None:
         messages.select_index(index % len(messages.options)).run()
         click(at, "Invia la risposta")
     print("7. Ricevi e classifica")
-    click(page("giornata"), "Ricevi e classifica")
+    do("receive")
     print("8. Avvisi nati dalle risposte (documenti, conferma della promessa)")
     approve_all()
     missing_texts()
-    at = page("giornata")
-    if not next(b for b in at.button if b.label.startswith("Ricontrolla e invia")).disabled:
-        click(at, "Ricontrolla e invia")
+    do("send", optional=True)
     print("9. Coda delle risposte")
     while done := keyed(at := page("risposte"), "done"):
         at.text_input(key=f"note{done[0].key[4:]}").set_value("gestita dalla verifica")
@@ -159,8 +165,8 @@ def main() -> None:
         else:
             at.text_input(key=f"why{tx}").set_value("non paga fatture")
             press(at, items[0])
-    print("11. Panoramica")
-    at = page("panoramica")
+    print("11. Andamento")
+    at = page("andamento")
     report(at)
     for label, value in kpis(at):
         print(f"   {label}: {value}")
