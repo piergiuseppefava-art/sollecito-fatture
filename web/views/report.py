@@ -10,12 +10,15 @@ from datetime import date
 from decimal import Decimal
 from urllib.parse import urlencode
 
+from app.reporting.estimate import EstimateConfigError, estimate, load_assumptions, measured
 from app.reporting.invoices import customer_names
+from app.reporting.overview import overview
 from app.reporting.report import Report, build, month_end
 from app.reporting.schedule import bucket_name
 from web import charts
 from web.context import Ctx
 from web.formats import MONTHS, MONTHS_SHORT, eur, num
+from web.views.customers import parse_amount
 
 PERIODS = {"3m": "Ultimi 3 mesi", "6m": "Ultimi 6 mesi", "12m": "Ultimi 12 mesi",
            "anno": "Anno in corso", "libero": "Date scelte"}  # fmt: skip
@@ -172,3 +175,76 @@ def export_csv(c: Ctx, params) -> str:
                     num(m.overdue_end, 2), "sì" if m.partial else ""])  # fmt: skip
     w.writerow(["Totale", num(r.invoiced, 2), num(r.collected, 2), num(r.overdue, 2), ""])
     return out.getvalue()
+
+
+# --- stima del valore (dalla pagina Stima della dashboard Streamlit) ----------------------------
+
+ASSUMPTION_LABELS = {
+    "ore_settimanali": ("Ore a settimana su incassi e solleciti", False),
+    "quota_risparmiata": ("Parte di quelle ore che il sistema toglie", True),
+    "giorni_recuperati": ("Giorni di ritardo recuperati (obiettivo)", False),
+    "settimane_lavorative": ("Settimane lavorative all'anno", False),
+    "costo_denaro": ("Costo del denaro", True),
+    "ritardo_medio_settore": ("Ritardo medio del settore (giorni)", False),
+    "minuti_telefonata": ("Minuti per una telefonata di sollecito (non nel calcolo)", False),
+}
+MAX_REVENUE = Decimal("10000000000")  # 10 miliardi: oltre è un errore di battitura
+MAX_DELAY = Decimal("365")
+
+
+def parse_delay(raw: str | None) -> Decimal | None:
+    """«7,3» → 7.3; da 0 a 365 giorni, al più un decimale."""
+    text = (raw or "").strip().replace(",", ".")
+    try:
+        value = Decimal(text)
+    except ArithmeticError:
+        return None
+    if not value.is_finite() or value < 0 or value > MAX_DELAY or -value.as_tuple().exponent > 1:
+        return None
+    return value
+
+
+def _range(values: tuple[Decimal, ...], pct: bool) -> str:
+    if pct:
+        return " – ".join(f"{num(v * 100, 1 if (v * 100) % 1 else 0)}%" for v in values)
+    return " – ".join(num(v, 1 if v % 1 else 0) for v in values)
+
+
+def estimate_context(c: Ctx, params) -> dict:
+    try:
+        a = load_assumptions()
+    except EstimateConfigError as exc:
+        return {"estimate_error": str(exc)}
+    o = overview(c.db, c.cfg, c.tenant.id, c.day, months=1)
+    revenue_default = (o.invoiced_window * Decimal(365) / Decimal(90) / 1000).quantize(
+        Decimal(1)
+    ) * 1000  # una stima non ha le unità: migliaia di euro
+    delay_default = o.days_late if o.days_late is not None else a["ritardo_medio_settore"].values[0]
+    problems = []
+    revenue = revenue_default
+    if params.get("fatturato"):
+        try:
+            revenue = parse_amount(params["fatturato"])
+            if revenue > MAX_REVENUE:
+                raise ValueError
+        except ValueError:
+            revenue = revenue_default
+            problems.append("Il fatturato non è un importo valido: uso quello calcolato.")
+    delay = delay_default
+    if params.get("ritardo"):
+        delay = parse_delay(params["ritardo"])
+        if delay is None:
+            delay = delay_default
+            problems.append("Il ritardo va da 0 a 365 giorni: uso quello misurato.")
+    sector = a["ritardo_medio_settore"]
+    return {
+        "scenarios": estimate(a, revenue, delay),
+        "revenue": revenue, "delay": delay,
+        "revenue_default": revenue_default, "delay_default": delay_default,
+        "delay_measured": o.days_late is not None,
+        "sector_delay": sector.values[0], "sector_source": sector.source,
+        "problems": problems,
+        "measured": measured(c.db, c.tenant.id, c.day),
+        "assumptions": [(label, _range(a[key].values, pct), a[key].source)
+                        for key, (label, pct) in ASSUMPTION_LABELS.items()],
+    }  # fmt: skip

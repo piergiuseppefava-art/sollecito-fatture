@@ -5,14 +5,23 @@
 <div id="report-body">
 <div class="page-intro">
   <div>
-    <h2>Report e statistiche</h2>
+    <h2>{{ "Stima del valore" if tab == "stima" else "Report e statistiche" }}</h2>
+    {% if tab == "stima" %}
+    <p>Cosa cambia per l'azienda in un anno: tempo risparmiato e liquidità liberata, con le ipotesi e le fonti dichiarate.</p>
+    {% else %}
     <p>Dal {{ start | data }} al {{ end | data }}{% if customer_name %} · solo <a class="cell-link" href="/clienti/{{ f.customer_id }}">{{ customer_name }}</a>{% endif %}. Numeri calcolati sulle fatture, sugli incassi della banca e sui solleciti eseguiti.</p>
+    {% endif %}
   </div>
   <div class="stack">
-    <a class="btn btn-secondary" href="{{ f.url('/report/esporta') }}" hx-boost="false" download>{{ icon("download", 16) }} Esporta CSV</a>
+    <nav class="segmented" aria-label="Scheda">
+      <a class="{{ 'is-active' if tab == 'andamento' }}" href="/report" {% if tab == 'andamento' %}aria-current="page"{% endif %}>{{ icon("chart-column", 15) }} Andamento</a>
+      <a class="{{ 'is-active' if tab == 'stima' }}" href="/report?scheda=stima" {% if tab == 'stima' %}aria-current="page"{% endif %}>{{ icon("calculator", 15) }} Stima</a>
+    </nav>
+    {% if tab == "andamento" %}<a class="btn btn-secondary" href="{{ f.url('/report/esporta') }}" hx-boost="false" download>{{ icon("download", 16) }} Esporta CSV</a>{% endif %}
   </div>
 </div>
 
+{% if tab == "stima" %}{% include "partials/report_estimate.html" %}{% else %}
 <form class="card filters" id="report-filters" action="/report" method="get"
       hx-get="/report" hx-target="#report-body" hx-select="#report-body" hx-swap="outerHTML"
       hx-push-url="true" hx-trigger="change, submit">
@@ -160,5 +169,6 @@
     {% else %}{{ empty("send", "Nessun sollecito", "Nel periodo scelto non è stato eseguito nessun sollecito.") }}{% endif %}
   </section>
 </div>
+{% endif %}
 </div>
 {% endblock %}

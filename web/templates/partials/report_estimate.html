@@ -1,0 +1,64 @@
+{# Stima del valore (scheda dei Report): i numeri dell'azienda si cambiano, nulla si salva. #}
+{% from "macros.html" import kpi %}
+{% if estimate_error %}
+<div class="alert alert-crit" role="alert">{{ icon("triangle-alert", 18) }}<div><b>Ipotesi non valide</b><p>{{ estimate_error }} (config/stima.yaml)</p></div></div>
+{% else %}
+<form class="card filters" id="estimate-form" action="/report" method="get"
+      hx-get="/report" hx-target="#report-body" hx-select="#report-body" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, submit">
+  <input type="hidden" name="scheda" value="stima">
+  <div class="filters-row">
+    <div class="field field-amount field-wide">
+      <label for="e-fatturato">Fatturato annuo (€)</label>
+      <input class="input" id="e-fatturato" name="fatturato" inputmode="decimal" value="{{ revenue | num(0) }}">
+    </div>
+    <div class="field field-amount">
+      <label for="e-ritardo">Ritardo medio oggi (giorni)</label>
+      <input class="input" id="e-ritardo" name="ritardo" inputmode="decimal" value="{{ delay | num(1) }}">
+    </div>
+    {% if revenue != revenue_default or delay != delay_default %}<a class="btn btn-ghost btn-sm" href="/report?scheda=stima">{{ icon("x", 14) }} Torna ai numeri dell'azienda</a>{% endif %}
+    <noscript><button class="btn btn-secondary" type="submit">Calcola</button></noscript>
+  </div>
+  <p class="filters-note">Di partenza: il fatturato degli ultimi 90 giorni riportato all'anno ({{ revenue_default | eur_short }}) e {% if delay_measured %}il ritardo medio misurato sulle fatture saldate ({{ delay_default | num(1) }} giorni){% else %}il ritardo medio del settore{% endif %}. Settore: {{ sector_delay | num(1) }} giorni ({{ sector_source }}).</p>
+  {% for p in problems %}<p class="field-error" role="alert">{{ p }}</p>{% endfor %}
+</form>
+
+<div class="grid grid-2 estimate-grid">
+  {% for s in scenarios %}
+  <section class="card estimate-card{{ ' is-best' if loop.last and scenarios | length > 1 }}">
+    <div class="card-head"><div><h2>Scenario {{ s.name }}</h2><p>In un anno</p></div></div>
+    <dl class="estimate-list">
+      <div><dt>Ore risparmiate all'anno</dt><dd>{{ s.hours_saved | num }} h</dd><small>su {{ s.hours_year | num }} ore all'anno di incassi e solleciti</small></div>
+      <div><dt>Giorni di incasso recuperati</dt><dd>{{ s.days_recovered | num(1) }}</dd><small>non più del ritardo di oggi</small></div>
+      <div><dt>Liquidità liberata, una volta</dt><dd>{{ s.cash_freed | eur_short }}</dd><small>fatturato di un giorno × giorni recuperati</small></div>
+      <div><dt>Oneri finanziari risparmiati all'anno</dt><dd>{{ s.interest_saved | eur_short }}</dd><small>liquidità liberata × costo del denaro</small></div>
+    </dl>
+  </section>
+  {% endfor %}
+</div>
+
+{% set m = measured %}
+<section class="card estimate-measured">
+  <div class="card-head"><div><h2>Già fatto dal sistema</h2><p>Misurato dal {{ m.start | data }} al {{ m.end | data }}</p></div></div>
+  <div class="grid grid-3 kpis">
+    {{ kpi("Incassi abbinati da solo", (m.auto_pct | num(1)) if m.auto_pct is not none else "–", unit=("%" if m.auto_pct is not none else ""), ic="landmark", note=(m.payments_auto | num) ~ " su " ~ (m.payments | num) ~ " incassi dei clienti") }}
+    {{ kpi("Preavvisi e solleciti preparati", m.messages | num, ic="send", note="dal motore, approvati o da approvare") }}
+    {{ kpi("Telefonate assegnate", m.tasks | num, ic="phone", note="attività per una persona") }}
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><div><h2>Ipotesi e fonti</h2><p>Dove ci sono due valori: prudente – ottimista</p></div></div>
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr><th>Ipotesi</th><th class="right">Valore</th><th>Fonte</th></tr></thead>
+      <tbody>
+        {% for label, value, source in assumptions %}
+        <tr><td data-label="Ipotesi">{{ label }}</td><td data-label="Valore" class="right tabular strong">{{ value }}</td><td data-label="Fonte" class="sub-cell">{{ source }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="card-foot-note">È una stima, non una misura: i giorni recuperati sono un obiettivo da verificare nei primi mesi di servizio. Ore e importi dipendono dalle ipotesi qui sopra (config/stima.yaml).</p>
+</section>
+{% endif %}

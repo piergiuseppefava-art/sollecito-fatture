@@ -132,6 +132,9 @@ def test_scheda_e_puntualita(session, cfg, tenant, rossi):
 def test_importi_e_date_dal_modulo():
     assert view.parse_amount("1.250,50") == Decimal("1250.50")
     assert view.parse_amount("1250.5") == Decimal("1250.5")
+    assert view.parse_amount("1.500") == Decimal("1500")  # punto delle migliaia, all'italiana
+    assert view.parse_amount("8.000.000") == Decimal("8000000")
+    assert view.parse_amount("12.50") == Decimal("12.50")
     assert view.parse_amount("") is None
     for bad in ("abc", "-5", "0", "1,234"):
         with pytest.raises(ValueError):

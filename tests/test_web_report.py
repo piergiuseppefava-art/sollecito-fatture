@@ -157,3 +157,25 @@ def test_pagina_ed_esportazione(client, session, tenant, scenario):
     assert lines[0] == "Periodo;01/03/2026 - 11/05/2026" and lines[1] == "Cliente;Tutti"
     assert "04/2026;400,00;1.600,00;400,00;" in lines
     assert lines[-1] == "Totale;2.200,00;1.600,00;400,00;"
+
+
+def test_ritardo_della_stima():
+    assert view.parse_delay("7,3") == Decimal("7.3")
+    assert view.parse_delay("0") == Decimal("0")
+    for bad in ("abc", "-1", "400", "7,35", "nan", "inf", ""):
+        assert view.parse_delay(bad) is None
+
+
+def test_scheda_stima(client, session, tenant, scenario):
+    auth.add_user(session, tenant, WHO, "Giulia Ferri", "viewer", PASSWORD)
+    client.post("/accedi", data={"email": WHO, "password": PASSWORD})
+    page = client.get("/report?scheda=stima")
+    assert page.status_code == 200
+    assert "Scenario prudente" in page.text and "Ipotesi e fonti" in page.text
+    assert "Esporta CSV" not in page.text  # solo nella scheda Andamento
+    # 8 milioni, 4 giorni: ottimista recupera 4 giorni (non 5, il ritardo di oggi è 4)
+    changed = client.get("/report?scheda=stima&fatturato=8.000.000&ritardo=4").text
+    assert 'value="8.000.000"' in changed and "88 mila €" in changed
+    assert "Torna ai numeri dell" in changed
+    wrong = client.get("/report?scheda=stima&fatturato=boh&ritardo=999").text
+    assert "Il fatturato non è un importo valido" in wrong and "da 0 a 365 giorni" in wrong

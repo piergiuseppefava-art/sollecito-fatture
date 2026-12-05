@@ -4699,3 +4699,94 @@ td.neg {
 .report-levels .inline-bar {
   grid-template-columns: minmax(60px, 1fr) 48px;
 }
+
+/* Stima del valore */
+.filters-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.field-error {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--crit);
+}
+
+.field-wide .input {
+  width: 170px;
+}
+
+#estimate-form {
+  margin-bottom: 16px;
+}
+
+.estimate-list {
+  margin: 0;
+  padding: 6px 22px 18px;
+  display: grid;
+}
+
+.estimate-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.estimate-list > div:first-child {
+  border-top: 0;
+}
+
+.estimate-list dt {
+  color: var(--muted-strong);
+}
+
+.estimate-list dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-align: right;
+}
+
+.estimate-list small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.estimate-card.is-best {
+  border-color: var(--ice);
+  box-shadow: inset 0 3px 0 var(--royal);
+}
+
+.estimate-measured,
+.estimate-measured + .card {
+  margin-top: 16px;
+}
+
+.estimate-measured .kpis {
+  padding: 0 22px 6px;
+  margin-bottom: 16px;
+}
+
+.estimate-measured .kpi {
+  box-shadow: none;
+  background: var(--mist);
+}
+
+.sub-cell {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.card-foot-note {
+  margin: 0;
+  padding: 14px 22px 18px;
+  font-size: 13px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+}

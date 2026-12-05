@@ -6,6 +6,7 @@ I dati vengono da `app.reporting.customers`; le decisioni dalle funzioni dei com
 
 import csv
 import io
+import re
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
@@ -193,12 +194,17 @@ def detail_context(c: Ctx, customer_id: int, tab: str | None) -> dict | None:
     }  # fmt: skip
 
 
+THOUSANDS = re.compile(r"\d{1,3}(\.\d{3})+")
+
+
 def parse_amount(raw: str | None) -> Decimal | None:
-    """«1.234,50» o «1234.50» → Decimal; vuoto → None. Mai float."""
+    """«1.234,50», «8.000.000» o «1234.50» → Decimal; vuoto → None. Mai float.
+
+    Senza virgola, i punti che separano gruppi di tre cifre sono migliaia («1.500» = 1500)."""
     text = (raw or "").strip().replace("€", "").replace(" ", "")
     if not text:
         return None
-    if "," in text:
+    if "," in text or THOUSANDS.fullmatch(text):
         text = text.replace(".", "").replace(",", ".")
     try:
         value = Decimal(text)
