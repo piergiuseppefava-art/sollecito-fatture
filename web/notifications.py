@@ -76,7 +76,7 @@ def notices(c: Ctx) -> list[Notice]:
     if p.replies:
         out.append(Notice("Risposte dei clienti",
                           f"{plural(p.replies, 'risposta da gestire', 'risposte da gestire')}.",
-                          "/solleciti", "inbox", "warning"))  # fmt: skip
+                          "/solleciti?scheda=risposte", "inbox", "warning"))  # fmt: skip
     if p.anomalies:
         out.append(Notice("Anomalie nei file importati",
                           f"{plural(p.anomalies, 'dato da verificare', 'dati da verificare')} "

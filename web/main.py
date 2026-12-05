@@ -294,6 +294,7 @@ def install(app: FastAPI) -> None:
         dunning,
         invoices,
         payments,
+        replies,
         report,
         schedule,
         settings,
@@ -301,6 +302,7 @@ def install(app: FastAPI) -> None:
 
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.include_router(invoices.router)  # prima delle pagine generiche «/{slug}»
+    app.include_router(replies.router)  # prima di «/solleciti/{id}/...»
     app.include_router(dunning.router)
     app.include_router(customers.router)
     app.include_router(schedule.router)

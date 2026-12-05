@@ -22,7 +22,7 @@
 <div class="page-intro">
   <div>
     <h2>Solleciti</h2>
-    <p>Le proposte del motore, i solleciti da inviare, le attività per una persona e lo storico con l'esito.</p>
+    <p>Le proposte del motore, i solleciti da inviare, le attività per una persona, lo storico con l'esito e le risposte dei clienti.</p>
   </div>
   {% if login.can_act %}
   <div class="stack">
@@ -195,6 +195,9 @@
   {% else %}
     <section class="card">{{ empty("phone", "Nessuna attività da fare", "Telefonate e recupero legale approvati compaiono qui.") }}</section>
   {% endif %}
+
+{% elif tab == "risposte" %}
+  {% include "partials/replies.html" %}
 
 {% else %}
   <section class="card">

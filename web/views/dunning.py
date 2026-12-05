@@ -40,6 +40,7 @@ from app.sending.dispatcher import (
 from app.sending.transport import html_document, sender_from_env
 from web.context import Ctx
 from web.formats import plural
+from web.views import replies as replies_view
 from web.views.invoices import Page, paginate
 
 OUTCOMES = {
@@ -123,12 +124,21 @@ class HistoryFilters:
 
 
 def page_context(c: Ctx, params) -> dict:
-    tab = params.get("scheda") if params.get("scheda") in GROUPS else None
+    tabs = GROUPS | {"risposte": "Risposte"}
+    tab = params.get("scheda") if params.get("scheda") in tabs else None
     counts = group_counts(c.db, c.tenant.id, c.day)
+    replies = replies_view.queue(c)
+    counts["risposte"] = len(replies)
     if tab is None:  # si apre dove c'è da lavorare
-        tab = next((g for g in ("approvare", "pronti", "attivita") if counts[g]), "inviati")
+        tab = next((g for g in ("approvare", "risposte", "pronti", "attivita") if counts[g]),
+                   "inviati")  # fmt: skip
+    if tab == "risposte":
+        return {"tab": tab, "tabs": tabs, "counts": counts, "rows": [], "replies": replies,
+                "customers": replies_view.customers(c) if any(r.customer is None
+                                                              for r in replies) else [],
+                "roles": replies_view.ROLES, "banners": banners(c, counts)}  # fmt: skip
     rows = action_rows(c.db, c.cfg, c.tenant.id, c.day, tab)
-    data = {"tab": tab, "tabs": GROUPS, "counts": counts, "rows": rows,
+    data = {"tab": tab, "tabs": tabs, "counts": counts, "rows": rows,
             "banners": banners(c, counts)}  # fmt: skip
     if tab == "inviati":
         f = HistoryFilters.parse(params)

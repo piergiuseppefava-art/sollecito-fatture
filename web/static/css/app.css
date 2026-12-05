@@ -5139,3 +5139,122 @@ mark.ph {
   color: var(--muted-strong);
   font-size: 13px;
 }
+
+/* ---------------------------------------------------------------- risposte dei clienti */
+.tab-intro {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  color: var(--muted-strong);
+}
+
+.reply-list {
+  display: grid;
+  gap: 16px;
+}
+
+.reply-head {
+  padding: 18px 22px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.reply-head h2 {
+  margin: 10px 0 2px;
+  font-size: 16px;
+}
+
+.reply-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 24px;
+  padding: 16px 22px;
+}
+
+.reply-body .chart-sub {
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.reply-summary {
+  margin: 0 0 10px;
+  font-weight: 550;
+}
+
+.reply-facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.reply-facts li {
+  padding-left: 12px;
+  border-left: 3px solid var(--ice);
+}
+
+.reply-facts li.ok {
+  border-color: var(--ok);
+}
+
+.reply-facts li.warn {
+  border-color: var(--warn);
+}
+
+.reply-facts li.muted {
+  color: var(--muted-strong);
+}
+
+pre.untrusted {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.55;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--mist);
+}
+
+.reply-row,
+.reply-actions {
+  display: grid;
+  gap: 8px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+}
+
+.reply-row label,
+.reply-actions label {
+  font-size: 13px;
+  color: var(--muted-strong);
+}
+
+.reply-contact p {
+  margin: 0;
+}
+
+.reply-actions .input {
+  max-width: 640px;
+}
+
+label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 760px) {
+  .reply-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.reply-row .select {
+  max-width: 420px;
+}

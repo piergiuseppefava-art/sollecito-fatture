@@ -1,0 +1,88 @@
+{# Risposte dei clienti da guardare. Testo del cliente e riassunto del modello: solo testo. #}
+{% from "macros.html" import badge, empty %}
+{% if replies %}
+<p class="tab-intro">Il sistema ha già fatto quello che poteva (promesse, sospensioni, inoltri): qui decide una persona. Le più delicate prima.</p>
+<div class="reply-list">
+  {% for r in replies %}
+  <section class="card reply-card" id="risposta-{{ r.msg.id }}">
+    <div class="reply-head">
+      <div>
+        <div class="stack">
+          {{ badge(r.category, r.tone) }}
+          {% for o in r.others %}{{ badge(o) }}{% endfor %}
+          {% if r.customer is none %}{{ badge("da collegare a un cliente", "warn") }}{% endif %}
+        </div>
+        <h2>{% if r.customer %}<a class="row-link" href="/clienti/{{ r.customer.id }}">{{ r.customer.legal_name }}</a>{% else %}Cliente non riconosciuto{% endif %}</h2>
+        <p class="sub">da {{ r.msg.from_address or "–" }}{% if r.received %} · ricevuta il {{ r.received }}{% endif %}{% if r.confidence is not none %} · sicura al {{ r.confidence | num }}%{% endif %}</p>
+      </div>
+    </div>
+    <div class="reply-body">
+      <div>
+        <h3 class="chart-sub">Cosa ha capito il sistema</h3>
+        {% if r.summary %}<p class="reply-summary">{{ r.summary }}</p>{% endif %}
+        {% if r.facts %}
+        <ul class="reply-facts">
+          {% for tone, text in r.facts %}<li class="{{ tone }}">{{ text }}</li>{% endfor %}
+        </ul>
+        {% elif not r.summary %}<p class="sub">Nessuna classificazione.</p>{% endif %}
+      </div>
+      <div>
+        <h3 class="chart-sub">Testo del cliente <span class="sub-inline">riportato com'è: è un dato non fidato</span></h3>
+        <pre class="untrusted">{% if r.msg.subject %}{{ r.msg.subject }}
+
+{% endif %}{{ r.msg.body_text or "" }}</pre>
+      </div>
+    </div>
+
+    {% if login.can_act %}
+    {% if r.customer is none %}
+    <form class="reply-row" hx-post="/solleciti/risposte/{{ r.msg.id }}/collega">
+      <label for="rc-{{ r.msg.id }}">Di quale cliente è?</label>
+      <div class="stack">
+        <select class="select" id="rc-{{ r.msg.id }}" name="cliente" required>
+          <option value="">Scegli il cliente…</option>
+          {% for cid, name in customers %}<option value="{{ cid }}">{{ name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-secondary" type="submit">{{ icon("link", 15) }} Collega e classifica di nuovo</button>
+      </div>
+    </form>
+    {% endif %}
+    {% if r.new_contact %}
+    <div class="reply-row reply-contact">
+      <p><b>Nuovo referente proposto:</b> {{ r.new_contact }}</p>
+      <form class="stack" hx-post="/solleciti/risposte/{{ r.msg.id }}/contatto-conferma">
+        <label class="check"><input type="checkbox" name="lascia" value="1"> Lascia attivo chi ha risposto</label>
+        <button class="btn btn-secondary" type="submit">{{ icon("check", 15) }} Conferma il nuovo contatto</button>
+        <button class="btn btn-ghost" type="button" hx-post="/solleciti/risposte/{{ r.msg.id }}/contatto-rifiuta">Rifiuta la proposta</button>
+      </form>
+    </div>
+    {% endif %}
+    <form class="reply-actions" hx-post="/solleciti/risposte/{{ r.msg.id }}/gestita">
+      <div class="field">
+        <label for="rn-{{ r.msg.id }}">Cosa hai fatto (facoltativo, resta nella storia del cliente)</label>
+        <input class="input" id="rn-{{ r.msg.id }}" name="nota" maxlength="500" placeholder="Es. chiamato il cliente, confermato il bonifico">
+      </div>
+      <div class="stack">
+        <button class="btn btn-primary" type="submit">{{ icon("check", 16) }} Gestita</button>
+        <button class="btn btn-secondary" type="button" hx-post="/solleciti/risposte/{{ r.msg.id }}/riclassifica"
+                hx-confirm="Torna da classificare: Claude la rilegge al prossimo «Ricevi le risposte». Blocchi e promesse già creati restano."
+                data-confirm-title="Classificare di nuovo?" data-confirm-ok="Classifica di nuovo">{{ icon("refresh-cw", 15) }} Classifica di nuovo</button>
+        {% if r.can_add_sender %}<button class="btn btn-ghost" type="button" data-toggle="ref-{{ r.msg.id }}">{{ icon("user-plus", 15) }} Aggiungi come referente</button>{% endif %}
+      </div>
+    </form>
+    {% if r.can_add_sender %}
+    <form class="reason-form reply-row" id="ref-{{ r.msg.id }}" hidden hx-post="/solleciti/risposte/{{ r.msg.id }}/referente">
+      <label for="rr-{{ r.msg.id }}">{{ r.msg.from_address }} diventa un referente del cliente, con il ruolo:</label>
+      <div class="stack">
+        <select class="select" id="rr-{{ r.msg.id }}" name="ruolo">{% for key, label in roles.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+        <button class="btn btn-secondary" type="submit">Aggiungi</button>
+      </div>
+    </form>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+<section class="card">{{ empty("inbox", "Nessuna risposta da guardare", "Le risposte nuove arrivano con «Ricevi le risposte» nella dashboard; quelle che il sistema gestisce da solo non passano di qui.") }}</section>
+{% endif %}
