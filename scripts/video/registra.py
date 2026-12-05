@@ -1,9 +1,11 @@
-"""Registra la demo coperta del 7 settembre con Playwright (Chrome installato, finestra invisibile).
+"""Registra la demo del 7 settembre nell'interfaccia web, con Playwright (Chrome installato,
+finestra invisibile 1200×800).
 
 Un solo video lungo; i tratti da tenere (scena, inizio, fine) vanno in segmenti.json. Le attese
-e le azioni fuori scena restano fuori dai segmenti.
-Uso (demo coperta appena preparata, dashboard e Mailpit accesi; Playwright non è una dipendenza
-del progetto: lo porta `--with` solo per questo comando):
+e le azioni fuori scena (accesso, approvazioni in blocco, risposte simulate, classificazione)
+restano fuori dai segmenti.
+Uso (demo coperta appena preparata, server sulla demo e Mailpit accesi; Playwright non è una
+dipendenza del progetto: lo porta `--with` solo per questo comando):
     uv run --with playwright python -m scripts.video.registra CARTELLA_USCITA
 PARTE=1 registra le scene 1-4, PARTE=2 le scene 5-6 (risposte già classificate);
 SALTA_RISPOSTE=1 non chiama Claude (prove). Senza PARTE: tutto, con 2 chiamate a Claude.
@@ -12,7 +14,6 @@ SALTA_RISPOSTE=1 non chiama Claude (prove). Senza PARTE: tutto, con 2 chiamate a
 import base64
 import json
 import os
-import re
 import sys
 import time
 from datetime import date
@@ -21,15 +22,22 @@ from pathlib import Path
 os.environ.setdefault("SOLLECITO_DB", "demo")
 os.environ.setdefault("SOLLECITO_OGGI", "2026-09-07")
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 from sqlalchemy import create_engine, func, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.models import DunningAction, Message  # noqa: E402
-from app.models.enums import ActionKind, MessageDirection, MessageStatus  # noqa: E402
+from app.models.enums import (  # noqa: E402
+    ActionKind,
+    ActionStatus,
+    MessageDirection,
+    MessageStatus,
+)
+from scripts.demo.giornata_7_settembre import ADDRESS, DEMO_USER, demo_password  # noqa: E402
 from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
 
-URL = "http://localhost:8501/"
+URL = os.environ.get("SOLLECITO_URL", ADDRESS)
 W, H = 1200, 800
 
 CURSOR = (Path(__file__).with_name("cursore.js")).read_text(encoding="utf-8")
@@ -83,9 +91,7 @@ class Recorder:
                 break
 
     def to_top(self) -> None:
-        self.page.mouse.move(W * 0.62, H * 0.5)
-        for _ in range(60):
-            self.page.mouse.wheel(0, -400)
+        self.page.evaluate("window.scrollTo(0, 0)")
         self.pause(0.3)
 
     def click(self, locator, hold: float = 0.35) -> None:
@@ -100,40 +106,45 @@ class Recorder:
         self.page.mouse.up()
 
     def menu(self, name: str) -> None:
-        link = self.page.locator('[data-testid="stSidebar"]').get_by_role(
-            "link", name=re.compile(rf"^{name}")
-        )
-        self.click(link, hold=0.2)
+        self.click(self.page.locator("aside.sb").get_by_role("link", name=name), hold=0.2)
         self.idle()
 
     def idle(self, extra: float = 0.6) -> None:
-        """Aspetta che Streamlit abbia finito di ridisegnare la pagina."""
-        self.page.wait_for_timeout(400)
-        self.page.wait_for_function(
-            "() => !document.querySelector('[data-testid=\"stStatusWidget\"]')", timeout=120_000
-        )
+        """Aspetta che htmx abbia finito (richieste e scambio della pagina)."""
+        self.page.wait_for_timeout(300)
+        self.page.wait_for_load_state("domcontentloaded", timeout=120_000)
+        self.page.wait_for_function("() => !document.querySelector('.htmx-request')",
+                                    timeout=120_000)  # fmt: skip
+        try:  # qualche pagina tiene aperta una richiesta (anteprime): non si aspetta oltre
+            self.page.wait_for_load_state("networkidle", timeout=4_000)
+        except PlaywrightTimeout:
+            pass
         self.page.wait_for_timeout(int(extra * 1000))
 
 
-def button(page, name: str, nth: int = 0):
-    return page.get_by_role("button", name=name).nth(nth)
+def pending_reminder(day: date) -> int:
+    """Il sollecito (email) da approvare oggi: quello che si apre nella scena 4."""
+    with Session(create_engine(demo_url())) as s:
+        return s.scalar(
+            select(DunningAction.id).where(
+                DunningAction.planned_on == day,
+                DunningAction.kind == ActionKind.MESSAGE,
+                DunningAction.status == ActionStatus.PENDING_APPROVAL,
+            ).order_by(DunningAction.id)
+        )  # fmt: skip
 
 
-def text(page, value: str):
-    return page.get_by_text(value, exact=False).first
-
-
-def sent_today(day: str) -> tuple[int, int]:
+def sent_today(day: date) -> tuple[Message, Message]:
     """Il sollecito e il preavviso inviati oggi (a cui i clienti rispondono)."""
     with Session(create_engine(demo_url())) as s:
         rows = s.execute(
-            select(Message.id, DunningAction.kind)
+            select(Message.id, Message.customer_id, DunningAction.kind)
             .join(DunningAction, DunningAction.message_id == Message.id)
             .where(Message.status == MessageStatus.SENT, DunningAction.planned_on == day)
             .order_by(Message.id)
         ).all()
-    reminder = next(r.id for r in rows if r.kind == ActionKind.MESSAGE)
-    notice = next(r.id for r in rows if r.kind == ActionKind.REMINDER)
+    reminder = next(r for r in rows if r.kind == ActionKind.MESSAGE)
+    notice = next(r for r in rows if r.kind == ActionKind.REMINDER)
     return reminder, notice
 
 
@@ -144,18 +155,38 @@ def to_review() -> int:
             Message.status == MessageStatus.TO_REVIEW))  # fmt: skip
 
 
+def replies_off_screen() -> None:
+    """Le due risposte dal simulatore e «Ricevi le risposte» (2 chiamate a Claude), con lo
+    stesso percorso della prova a vuoto."""
+    from scripts.demo.prova_7_settembre import Browser, reply  # noqa: PLC0415
+
+    reminder, notice = sent_today(date.fromisoformat(os.environ["SOLLECITO_OGGI"]))
+    b = Browser()
+    reply(b, reminder.id, "Promessa")
+    reply(b, notice.id, "Contestazione")
+    print("   Ricevi le risposte (2 chiamate a Claude)")
+    b.click("/azioni/ricevi-risposte")
+
+
 def main() -> None:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    day = os.environ["SOLLECITO_OGGI"]
+    day = date.fromisoformat(os.environ["SOLLECITO_OGGI"])
     files = sorted((ROOT / "data" / "demo" / "estratti").glob(f"*_{day}.csv"))
     assert len(files) == 2, files
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=2,
-                                  locale="it-IT")  # fmt: skip
+                                  locale="it-IT", bypass_csp=True)  # fmt: skip
         ctx.add_init_script(CURSOR)
         page = ctx.new_page()
+        # Accesso, fuori registrazione.
+        page.goto(URL + "/accedi")
+        page.fill("#email", DEMO_USER[0])
+        page.fill("#password", demo_password())
+        page.click("button[type=submit]")
+        page.wait_for_load_state("networkidle")
+
         frames_dir = out / "fotogrammi"
         frames_dir.mkdir(exist_ok=True)
         frames: list[tuple[float, str]] = []
@@ -171,156 +202,137 @@ def main() -> None:
         cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92,
                                           "maxWidth": W * 2, "maxHeight": H * 2})  # fmt: skip
         r = Recorder(page)
-        page.goto(URL)
-        r.idle(1.5)
-        name = page.get_by_role("textbox", name="Il tuo nome")
-        name.fill("Amministrazione")
-        name.press("Enter")
-        page.locator(".sl-brand").first.click()
-        r.idle(1)
-        r.to_top()
+        r.idle(1.0)
 
         parte = os.environ.get("PARTE", "tutto")  # 1: scene 1-4 · 2: scene 5-6
+        skip = os.environ.get("SALTA_RISPOSTE") == "1"  # prove senza chiamate a Claude
         if parte != "2":
-            # 1. Oggi al mattino: una cosa da fare, e la situazione
+            # 1. Dashboard al mattino: gli indicatori, poi «Da fare oggi»
             r.start(1)
-            r.move(W * 0.62, H * 0.4, steps=20)
+            r.move(W * 0.55, H * 0.35, steps=20)
+            r.pause(2.6)
+            r.glide(page.locator(".todo-card"), top=90, speed=8)
             r.pause(2.4)
-            r.glide(text(page, "La situazione."), top=120, speed=9)
-            r.pause(2.5)
             r.stop()
 
-            # 2. Oggi, riga 1: gli estratti del giorno; poi la lista si aggiorna
-            r.to_top()
+            # 2. Estratto conto: dalla cosa da fare al caricamento dei due file
             r.start(2)
-            r.pause(0.8)
-            upload = page.locator('[data-testid="stFileUploaderDropzone"]').first
-            r.move(*(lambda b: (b["x"] + 80, b["y"] + b["height"] / 2))(upload.bounding_box()))
-            r.pause(0.4)
-            page.locator('input[type="file"]').first.set_input_files([str(f) for f in files])
-            r.pause(1.6)
-            r.click(button(page, "Importa e riconcilia"))
+            r.click(page.get_by_role("link", name="Carica l'estratto conto di oggi"))
             r.stop()
-            r.idle(0.3)
-            r.to_top()
+            r.idle()
             r.start(2)
             r.pause(1.0)
-            r.glide(page.locator(".sl-done").first, top=430, speed=8)
-            r.pause(3.0)
+            upload = page.locator("form[hx-post='/incassi/estratti']").last
+            r.glide(upload, top=260, speed=10)
+            upload.locator("input[type=file]").set_input_files([str(f) for f in files])
+            r.pause(1.4)
+            r.click(upload.get_by_role("button", name="Importa e riconcilia"))
+            r.stop()
+            r.idle()
+            r.to_top()
+            r.start(2)
+            r.pause(3.2)  # il messaggio «2 estratti importati, 15 incassi abbinati»
             r.stop()
 
-            # 3. «Conferma un incasso»: la proposta da confermare
-            r.to_top()
+            # 3. Da verificare: la proposta incerta, il perché, la conferma
             r.start(3)
-            r.click(page.get_by_role("link", name="Controlla →"))
+            r.click(page.get_by_role("link", name="Da verificare"))
             r.stop()
             r.idle()
             r.start(3)
-            r.pause(1.2)
-            r.glide(text(page, "Perché chiede a te"), top=330, speed=8)
+            r.pause(1.0)
+            r.glide(page.get_by_text("Perché chiede a te").first, top=330, speed=8)
+            r.pause(2.4)
+            r.click(page.get_by_role("button", name="Conferma l'abbinamento").first)
+            r.stop()
+            r.idle()
+            r.to_top()
+            r.start(3)
             r.pause(2.2)
-            r.click(page.get_by_role("button", name=re.compile("✅ Conferma")).first)
+            r.stop()
+
+            # 4. Solleciti: prepara, apri il sollecito, approva; poi invia
+            r.menu("Solleciti")
+            r.start(4)
+            r.pause(0.8)
+            r.click(page.get_by_role("button", name="Prepara i solleciti di oggi"))
+            r.pause(1.2)
+            r.click(page.locator("#confirm-ok"))
             r.stop()
             r.idle()
-            r.to_top()
-            r.start(3)
+            r.start(4)
             r.pause(2.0)
-            r.stop()
-
-            # 4. Solleciti: prepara, approva una scheda alla volta, invia
-            r.menu("Oggi")
-            r.start(4)
-            r.pause(0.8)
-            r.click(page.get_by_role("button", name="Prepara", exact=True))
-            r.stop()
-            r.idle()
-            r.to_top()
-            r.start(4)
-            r.pause(1.8)
-            r.click(page.get_by_role("link", name="Apri →"))
-            r.stop()
-            r.idle()
-            r.start(4)
-            r.pause(1.2)
-            r.click(button(page, "Salta →"))  # la telefonata a Cliente Zulu, poi Cliente Orione
+            r.click(page.locator(f"a.row-link[href='/solleciti/{pending_reminder(day)}']"))
             r.stop()
             r.idle()
             r.start(4)
             r.pause(0.8)
-            r.glide(page.locator(".sl-mail-body").first, top=150, speed=6)
-            r.pause(2.2)
-            r.click(page.get_by_role("button", name=re.compile("✅ Approva")).first)
+            r.glide(page.get_by_role("heading", name="Anteprima"), top=90, speed=7)
+            r.pause(2.4)
+            r.glide(page.get_by_role("heading", name="Dati calcolati dal codice"), top=120,
+                    speed=7)  # fmt: skip
+            r.pause(1.6)
+            r.click(page.get_by_role("button", name="Approva", exact=True))
             r.stop()
             r.idle()
-            while page.get_by_role("button", name=re.compile("✅ Approva")).count():  # fuori scena
-                page.get_by_role("button", name=re.compile("✅ Approva")).first.click()
+            # Fuori scena: la telefonata approvata in blocco.
+            page.goto(URL + "/solleciti?scheda=approvare")
+            r.idle()
+            boxes = page.locator("input[name=id]")
+            for i in range(boxes.count()):
+                boxes.nth(i).check()
+            if boxes.count():
+                page.get_by_role("button", name="Approva i selezionati").click()
+                page.wait_for_timeout(500)
+                if page.locator("#confirm[open]").count():
+                    page.locator("#confirm-ok").click()
                 r.idle()
-            r.menu("Oggi")
+            page.goto(URL + "/solleciti?scheda=pronti")
+            r.idle()
             r.start(4)
             r.pause(1.0)
-            r.click(page.get_by_role("button", name="Invia", exact=True))
+            r.click(page.get_by_role("button", name="Invia ora"))
+            r.pause(1.0)
+            r.click(page.locator("#confirm-ok"))
             r.stop()
             r.idle()
-            r.to_top()
             r.start(4)
-            r.pause(2.4)
+            r.pause(2.6)
             r.stop()
-
-            # Fuori scena: le risposte dei clienti (Simulatore) e la classificazione con Claude.
-            skip = os.environ.get("SALTA_RISPOSTE") == "1"  # prove senza chiamate a Claude
-            from scripts.demo.prova_7_settembre import reply  # AppTest, stesso database
-            from scripts.demo.prova_12_marzo import do
 
             if not skip:
-                reminder, notice = sent_today(date.fromisoformat(day))
-                reply(reminder, "Promessa")
-                reply(notice, "Contestazione")
-                print("   Ricevi (2 chiamate a Claude)")
-                do("receive")
+                replies_off_screen()
 
         if parte != "1":
             skip = skip if parte == "tutto" else False
-            # 5. Risposte (dalla riga di Oggi) e scheda cliente
-            if not skip and to_review():  # risposte rimaste da decidere a una persona
-                r.menu("Oggi")
-                r.start(5)
-                r.pause(1.6)
-                r.click(page.get_by_role("link", name="Leggi →"))
-                r.stop()
+            # 5. Risposte: quella da guardare (la contestazione), poi la promessa sul cliente
+            if not skip and to_review():
+                page.goto(URL + "/solleciti?scheda=risposte")
                 r.idle()
                 r.start(5)
-                r.pause(1.0)
-                r.glide(text(page, "Cosa ha capito il sistema"), top=200, speed=8)
+                r.pause(1.4)
+                r.glide(page.locator(".reply-card").first, top=90, speed=8)
+                r.pause(3.4)
+                r.stop()
+            if not skip:
+                reminder, _ = sent_today(day)
+                page.goto(f"{URL}/clienti/{reminder.customer_id}")
+                r.idle()
+                r.start(5)
+                r.pause(1.2)
+                r.click(page.get_by_role("link", name="Promesse e blocchi"))
+                r.idle(0.2)
+                r.glide(page.get_by_role("link", name="Promesse e blocchi"), top=110, speed=10)
                 r.pause(3.0)
                 r.stop()
-            shown_replies = not skip and to_review()
-            r.menu("Clienti")
-            pick = page.get_by_role("combobox", name="Cliente (scrivi per cercare)")
-            for who in ("Orione",) if shown_replies else ("Orione", "Uniform"):
-                r.start(5)
-                r.click(pick)
-                page.keyboard.type(who, delay=90)
-                r.pause(0.5)
-                page.keyboard.press("Enter")
-                r.stop()
-                r.idle()
-                r.to_top()
-                r.start(5)
-                r.glide(page.locator(".sl-item-title").first, top=200, speed=10)
-                r.pause(1.0)
-                r.click(page.get_by_role("tab", name="Blocchi e promesse"))
-                r.pause(0.8)
-                r.glide(page.get_by_role("tab", name="Blocchi e promesse"), top=120, speed=10)
-                r.pause(2.8)
-                r.stop()
-                r.to_top()
 
             # 6. Stima
-            r.menu("Stima")
+            r.menu("Report e statistiche")
             r.start(6)
-            r.pause(1.0)
-            r.glide(text(page, "In un anno."), top=90, speed=10)
-            r.pause(3.5)
+            r.click(page.get_by_role("link", name="Stima"))
+            r.idle(0.3)
+            r.glide(page.get_by_text("Scenario prudente").first, top=110, speed=9)
+            r.pause(3.6)
             r.stop()
 
         cdp.send("Page.stopScreencast")

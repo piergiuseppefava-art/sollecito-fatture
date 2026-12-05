@@ -16,58 +16,60 @@ e resta com'è.
 mailpit                                            # in un altro terminale
 uv run python -m synthetic.generate --nomi-coperti # una volta: data/synthetic/seed-42-coperto
 SOLLECITO_DEMO_DATI=seed-42-coperto uv run python -m scripts.demo.giornata_7_settembre
-SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py
+SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000
 ```
 
-- Nella barra laterale scrivere un nome (es. «Amministrazione») prima di registrare: senza nome i
-  bottoni sono spenti.
-- Finestra di Chrome con la pagina larga 1200 e alta 800 (proporzione 3:2, diventa 1080×720),
-  zoom 100%, barra dei preferiti nascosta, Non disturbare acceso.
-- Registrazione: `Cmd+Shift+5` → «Registra porzione» → solo l'area della pagina. Una clip per
-  scena, così si rifà solo quella venuta male.
+- Si entra come l'utente della demo (Giulia Ferri, ufficio crediti): email e password in
+  `data/demo/accesso-demo.txt`, scritto dalla preparazione.
 - Chi è chi nella giornata: **Cliente Atlante SAS** paga 13,63 € in meno (spese della sua
   banca); **Cliente Orione S.r.l.** riceve il sollecito e risponde con una promessa;
   **Cliente Uniform S.r.l.** contesta una fattura; **Cliente Zulu S.r.l.** va chiamato al
   telefono.
-- La scena 5 classifica due risposte con Claude: **2 chiamate, meno di 1 centesimo**.
+- Le risposte dei clienti si classificano con Claude: **2 chiamate, meno di 1 centesimo**.
 
 ## Scene
 
 | # | Tempo | Cosa si registra | Scritta in basso |
 |---|---|---|---|
 | 0 | 0:00-0:04 | Cartello iniziale (nessuna registrazione) | «Incassi e solleciti di un'azienda manifatturiera. Dati sintetici.» |
-| 1 | 0:04-0:14 | **Oggi** al mattino: la lista con una sola cosa da fare, poi scorrere piano fino a «La situazione» | «Ogni mattina la lista di cosa fare, in ordine. E 743 mila € da incassare.» |
-| 2 | 0:14-0:27 | **Oggi**, riga «Carica l'estratto conto di oggi»: i due estratti del giorno (`data/demo/estratti/`), «Importa e riconcilia», poi la lista che si aggiorna | «Si carica l'estratto conto: i pagamenti si abbinano da soli alle fatture.» |
-| 3 | 0:27-0:36 | **Oggi → Controlla**: la scheda di Cliente Atlante, «Perché chiede a te», clic su «✅ Conferma» | «Quando non è sicuro, non indovina: chiede.» |
-| 4 | 0:36-0:52 | **Oggi → Prepara**; poi **Apri**: le schede una alla volta, «Salta →» fino all'email a Cliente Orione, «✅ Approva»; poi **Oggi → Invia** | «Il sollecito giusto per ogni cliente, uno alla volta. Importi e date: il programma.» |
-| 5 | 0:52-1:06 | (Fuori registrazione: Simulatore, una «Promessa» a Cliente Orione e una «Contestazione» a Cliente Uniform; poi Oggi «Ricevi».) Si registra **Oggi → Leggi**: la scheda, «Cosa ha capito il sistema»; poi Clienti | «Le risposte le legge l'AI: chi promette viene sospeso, chi contesta viene bloccato.» |
-| 6 | 1:06-1:14 | **Stima**: i due scenari | «Fino a 225 ore all'anno restituite all'amministrazione.» |
-| 7 | 1:14-1:18 | Cartello finale (nessuna registrazione) | «Cerco 2-3 aziende per un pilota. Scrivimi.» |
+| 1 | 0:04-0:11 | **Dashboard** al mattino: gli indicatori, poi «Da fare oggi» | «Ogni mattina: cosa fare, in ordine. E 743 mila € scaduti da incassare.» |
+| 2 | 0:11-0:20 | «Carica l'estratto conto di oggi» → **Incassi → Estratti conto**: i due file del giorno, «Importa e riconcilia», il messaggio «15 incassi abbinati» | «Si carica l'estratto conto: i pagamenti si abbinano da soli alle fatture.» |
+| 3 | 0:20-0:28 | **Da verificare**: il movimento di Cliente Atlante, «Perché chiede a te», «Conferma l'abbinamento» | «Quando non è sicuro, non indovina: chiede, e dice perché.» |
+| 4 | 0:28-0:50 | **Solleciti → Prepara i solleciti di oggi**; il sollecito a Cliente Orione (anteprima e dati calcolati dal codice), «Approva»; poi **Pronti da inviare → Invia ora** | «Il sollecito giusto per ogni cliente. Importi, date e IBAN: li scrive il programma.» |
+| 5 | 0:50-1:03 | (Fuori registrazione: due risposte simulate, una promessa di Cliente Orione e una contestazione di Cliente Uniform, poi «Ricevi le risposte».) **Solleciti → Risposte**: la contestazione; poi **Cliente Orione → Promesse e blocchi** | «Le risposte le legge l'AI: chi promette viene sospeso, chi contesta viene bloccato.» |
+| 6 | 1:03-1:12 | **Report e statistiche → Stima**: i due scenari | «Fino a 225 ore all'anno restituite all'amministrazione.» |
+| 7 | 1:12-1:16 | Cartello finale (nessuna registrazione) | «Cerco 2-3 aziende per un pilota. Scrivimi.» |
 
 Titolo fisso in alto per tutto il video: **«Sollecito — il recupero crediti che lavora da solo»**
-(o il nome definitivo, quando c'è). In basso a destra, piccola e sempre visibile: «Dati
-sintetici».
+(o il nome definitivo, quando c'è). In alto a destra, piccola e sempre visibile: «Dati
+sintetici · nomi coperti».
 
 ## Registrazione e montaggio automatici
 
-Il video lo fa il programma, senza registrare a mano (2026-12-03):
+Il video lo fa il programma, senza registrare a mano (rifatto sull'interfaccia nuova il
+2026-12-05: `data/video/sollecito_linkedin_2026-12-05.mp4`, circa 86 secondi):
 
 ```
 SOLLECITO_DEMO_DATI=seed-42-coperto uv run python -m scripts.demo.giornata_7_settembre
-SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py   # e mailpit
+SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000  # e mailpit
 uv run --with playwright python -m scripts.video.registra CARTELLA    # 2 chiamate a Claude
 uv run python -m scripts.video.monta CARTELLA data/video/sollecito_linkedin.mp4
 ```
 
-- `registra` guida la dashboard con Playwright nel Chrome installato (finestra invisibile
-  1200×800), con un cursore visibile, e salva i fotogrammi che Chrome manda e i tratti da tenere
-  per ogni scena. Le attese e le azioni fuori scena (risposte dal Simulatore,
-  classificazione) restano fuori. Playwright non è una dipendenza del progetto: lo porta
+- `registra` entra come l'utente della demo e guida l'interfaccia con Playwright nel Chrome
+  installato (finestra invisibile 1200×800), con un cursore visibile, e salva i fotogrammi che
+  Chrome manda e i tratti da tenere per ogni scena. Le attese e le azioni fuori scena (accesso,
+  approvazione della telefonata, risposte simulate e classificazione, con lo stesso percorso
+  della prova a vuoto) restano fuori. Playwright non è una dipendenza del progetto: lo porta
   `--with` solo per questo comando. `PARTE=1` / `PARTE=2` registrano scene 1-4 e 5-6 in due
-  volte (per rifare una parte senza richiamare Claude); `SALTA_RISPOSTE=1` per le prove.
-- `monta` fa fondo, titolo e scritte con Pillow (carattere Onest): l'`ffmpeg` di Homebrew non
-  ha `drawtext`. Video 1080×1080, 30 fotogrammi al secondo, dissolvenze di 0,35 s tra le scene.
+  volte (per rifare una parte senza richiamare Claude); `SALTA_RISPOSTE=1` per le prove;
+  `SOLLECITO_URL` per un server su un'altra porta.
+- `monta` fa fondo, titolo e scritte con Pillow (carattere Onest e blu dell'interfaccia):
+  l'`ffmpeg` di Homebrew non ha `drawtext`. Video 1080×1080, 30 fotogrammi al secondo,
+  dissolvenze di 0,35 s tra le scene.
 - Le scritte sono in `scripts/video/monta.py` (`CAPTIONS`, `CARDS`, `TITLE`).
+- Registrare dopo una preparazione appena fatta: la registrazione carica gli estratti, approva
+  e invia, quindi una seconda volta serve rifare la preparazione.
 
 ## Testo del post
 

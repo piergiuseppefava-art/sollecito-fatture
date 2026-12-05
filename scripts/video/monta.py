@@ -1,7 +1,7 @@
 """Monta il video quadrato per LinkedIn dai fotogrammi registrati (registra.py).
 
 Uso: uv run python -m scripts.video.monta CARTELLA_REGISTRAZIONE FILE_USCITA.mp4
-Fondo, titolo e scritte sono immagini fatte con Pillow (carattere Onest della dashboard):
+Fondo, titolo e scritte sono immagini fatte con Pillow (carattere Onest e blu dell'interfaccia):
 l'ffmpeg di Homebrew non ha `drawtext`.
 """
 
@@ -12,19 +12,19 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-FONT = Path(__file__).resolve().parents[2] / "dashboard" / "static" / "fonts" / "Onest-wght.ttf"
+FONT = Path(__file__).resolve().parents[2] / "web" / "static" / "fonts" / "Onest-wght.ttf"
 SIZE = 1080
 VIDEO_Y, VIDEO_H = 196, 720  # registrazione 1200×800 → 1080×720
 FPS = 30
-BG = (8, 12, 18)
-WHITE, MUTED, DIM, AMBER = (255, 255, 255), (153, 160, 176), (94, 101, 118), (240, 137, 74)
+BG = (9, 22, 46)  # il blu notte della barra laterale
+WHITE, MUTED, DIM, ICE = (255, 255, 255), (163, 178, 204), (94, 110, 138), (150, 186, 255)
 
 TITLE = ("Sollecito", "Il recupero crediti che lavora da solo.")
 CAPTIONS = {
-    1: "Ogni mattina la lista di cosa fare, in ordine. E 743 mila € da incassare.",
+    1: "Ogni mattina: cosa fare, in ordine. E 743 mila € scaduti da incassare.",
     2: "Si carica l'estratto conto: i pagamenti si abbinano da soli alle fatture.",
-    3: "Quando non è sicuro, non indovina: chiede.",
-    4: "Il sollecito giusto per ogni cliente, uno alla volta. Importi e date: il programma.",
+    3: "Quando non è sicuro, non indovina: chiede, e dice perché.",
+    4: "Il sollecito giusto per ogni cliente. Importi, date e IBAN: li scrive il programma.",
     5: "Le risposte le legge l'AI: chi promette viene sospeso, chi contesta viene bloccato.",
     6: "Fino a 225 ore all'anno restituite all'amministrazione.",
 }
@@ -57,12 +57,12 @@ def wrap(draw: ImageDraw.ImageDraw, text: str, f, width: int) -> list[str]:
 
 
 def background() -> Image.Image:
-    """Blu notte con il bagliore arancio-blu della dashboard, in alto a destra."""
+    """Blu notte con un bagliore azzurro in alto a destra e blu in basso a sinistra."""
     img = Image.new("RGB", (SIZE, SIZE), BG)
     glow = Image.new("RGB", (SIZE, SIZE), BG)
     d = ImageDraw.Draw(glow)
-    d.ellipse((560, -420, 1400, 260), fill=(120, 62, 40))
-    d.ellipse((-300, 760, 420, 1320), fill=(30, 42, 92))
+    d.ellipse((560, -420, 1400, 260), fill=(52, 96, 205))
+    d.ellipse((-300, 760, 420, 1320), fill=(28, 62, 150))
     return Image.blend(img, glow.filter(ImageFilter.GaussianBlur(160)), 0.55)
 
 
@@ -80,7 +80,7 @@ def frame_overlay(caption: str) -> Image.Image:
         y += 46
     tag = "Dati sintetici · nomi coperti"
     tf = font(17, 500)
-    d.text((SIZE - 56 - d.textlength(tag, font=tf), 60), tag, font=tf, fill=AMBER)
+    d.text((SIZE - 56 - d.textlength(tag, font=tf), 60), tag, font=tf, fill=ICE)
     # finestra del video: trasparente, con bordo sottile e angoli arrotondati
     hole = Image.new("L", (SIZE, SIZE), 255)
     ImageDraw.Draw(hole).rounded_rectangle((0, VIDEO_Y, SIZE - 1, VIDEO_Y + VIDEO_H), 0, fill=0)
@@ -102,7 +102,7 @@ def card(title: str, text: str) -> Image.Image:
         d.text((72, y), line, font=f2, fill=MUTED)
         y += 52
     tag = "Dati sintetici · nomi coperti"
-    d.text((72, SIZE - 110), tag, font=font(22, 500), fill=AMBER)
+    d.text((72, SIZE - 110), tag, font=font(22, 500), fill=ICE)
     return img
 
 
@@ -179,7 +179,7 @@ def main() -> None:
             run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(png),
                  "-filter_complex",
                  f"[0:v]fps={FPS},scale={SIZE}:{VIDEO_H}:flags=lanczos,setsar=1[v];"
-                 f"color=c=0x080C12:s={SIZE}x{SIZE}:r={FPS}[bg];"
+                 f"color=c=0x09162E:s={SIZE}x{SIZE}:r={FPS}[bg];"
                  f"[bg][v]overlay=0:{VIDEO_Y}:shortest=1[b];[b][1:v]overlay=0:0",
                  "-pix_fmt", "yuv420p", "-c:v", "libx264", "-crf", "18", "-r", str(FPS),
                  str(out)])  # fmt: skip
