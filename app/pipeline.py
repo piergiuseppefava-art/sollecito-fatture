@@ -1,4 +1,4 @@
-"""I passi di una giornata di lavoro (Fase 10), come li lancia la dashboard.
+"""I passi di una giornata di lavoro (Fase 10), come li lancia l'interfaccia web.
 
 Ordine consigliato: estratto conto del giorno e riconciliazione → motore → testi → invio →
 ricezione e classificazione delle risposte. Ogni passo è idempotente o rifiuta di ripetersi
@@ -42,7 +42,7 @@ UPLOADS = ROOT / "data" / "uploads"
 
 
 def save_upload(cfg: TenantConfig, filename: str, data: bytes) -> Path:
-    """Salva un file caricato dalla dashboard (data/uploads/<azienda>/, fuori da git)."""
+    """Salva un file caricato dall'interfaccia (data/uploads/<azienda>/, fuori da git)."""
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(filename).name) or "file"
     # Il nome resta quello originale: il conto si riconosce dal nome del file.
     folder = UPLOADS / cfg.slug / f"{datetime.now():%Y%m%d-%H%M%S-%f}"

@@ -36,7 +36,7 @@ quelli dopo non producono solleciti sbagliati.
                                    │
         app/dunning        motore di escalation: quale azione proporre oggi
                                    │
-              approvazione di una persona (dashboard/)
+              approvazione di una persona (web/, l'interfaccia)
                                    │
         app/messaging      testo dal modello, ogni importo e data ricontrollati
                                    │
@@ -49,7 +49,7 @@ quelli dopo non producono solleciti sbagliati.
                            classificazione con Claude, blocchi, promesse, coda manuale
 ```
 
-`app/pipeline.py` mette in fila i passi di una giornata (li lancia la dashboard). Tutto ciò che
+`app/pipeline.py` mette in fila i passi di una giornata (li lancia l'interfaccia web). Tutto ciò che
 cambia da un'azienda all'altra sta in `config/`, mai nel codice.
 
 Regole che valgono ovunque:
@@ -61,8 +61,7 @@ Regole che valgono ovunque:
 - in sviluppo nessuna email reale: l'invio è permesso solo verso Mailpit locale.
 
 Stack: Python 3.12, FastAPI (+ Jinja2 e htmx per l'interfaccia web), PostgreSQL 17 + SQLAlchemy 2 +
-Alembic, Streamlit (vecchia dashboard), API di Claude,
-Mailpit, pytest. Gestione delle dipendenze con `uv`.
+Alembic, API di Claude, Mailpit, pytest. Gestione delle dipendenze con `uv`.
 
 ### Installazione (macOS)
 
@@ -93,21 +92,22 @@ uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-
 ```bash
 mailpit                                                   # casella dei clienti: http://127.0.0.1:8025
 uv run python -m scripts.demo.giornata_7_settembre        # prepara la giornata (1 minuto)
-SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py
+SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000
 ```
 
-La dashboard si apre su http://127.0.0.1:8501 e ascolta solo su questo computer.
+L'interfaccia si apre su http://127.0.0.1:8000 e ascolta solo su questo computer; si entra con
+l'utente della demo (email e password in `data/demo/accesso-demo.txt`, scritto dalla
+preparazione).
 
-**Nuova interfaccia web** (redesign in corso, al posto della dashboard Streamlit):
+**Uso normale** (interfaccia web FastAPI + htmx, con accesso):
 
 ```bash
 uv run python -m web.cli aggiungi --tenant lorvani --email nome@esempio.it --nome "Nome Cognome"
-uv run uvicorn app.api.main:app --port 8000               # http://127.0.0.1:8000, con accesso
+uv run uvicorn app.api.main:app --port 8000               # http://127.0.0.1:8000
 ```
 
-**Uso normale:** `uv run streamlit run dashboard/app.py`. Per ricevere le risposte dai webhook di
-Mailpit: `mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit` e
-`uv run uvicorn app.api.main:app --port 8000`.
+Per ricevere le risposte dai webhook di Mailpit:
+`mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit`.
 
 **Test:** `uv run pytest` (database di test ricreato ogni volta); l'anno intero simulato:
 `uv run pytest -m lento`. Formattazione: `uv run ruff check . && uv run ruff format .`
@@ -143,10 +143,10 @@ app/
   sending/           invio: dispatcher (ricontrollo prima dell'invio) e trasporto email
   replies/           risposte: ricezione, classificazione con Claude, azioni, coda manuale
   reporting/         panoramica per la direzione e stima del valore del servizio
-  api/               server dei webhook (FastAPI)
+  api/               server FastAPI: webhook e interfaccia web montata
   pipeline.py        i passi della giornata
   db.py, identifiers.py, customer_admin.py   connessione, P.IVA e IBAN, scheda cliente
-dashboard/           interfaccia dell'operatore (Streamlit), una pagina per file in views/
+web/                 interfaccia web (FastAPI + Jinja2 + htmx): routes/, views/, templates/, static/
 config/
   tenants/           un file YAML per azienda (+ testi personalizzati in <slug>/templates/)
   templates/         testi dei messaggi in italiano e inglese

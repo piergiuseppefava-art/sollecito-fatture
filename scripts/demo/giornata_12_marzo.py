@@ -1,8 +1,8 @@
-"""Demo della Fase 10: una giornata di lavoro fatta solo dalla dashboard.
+"""Demo della Fase 10: una giornata di lavoro fatta solo dall'interfaccia.
 
     mailpit                                   # in un altro terminale
     uv run python -m scripts.demo.giornata_12_marzo [--giorno 2026-03-12] [--tieni-mailpit]
-    SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py
+    SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run uvicorn app.api.main:app --port 8000
 
 Svuota Mailpit e rifà da zero il database della demo (DEMO_DATABASE_URL, *_demo) fermandosi
 al giorno prima:
@@ -10,9 +10,10 @@ al giorno prima:
   loro data: scadenzario, motore e riconciliazione guardano la data di emissione);
 - estratti conto SOLO fino al giorno prima, riconciliati;
 - motore fino al giorno prima, con le azioni considerate già inviate.
-Scrive in data/demo/estratti/ gli estratti conto del giorno, da caricare nella pagina
-Giornata. Poi, dalla dashboard: estratto e riconciliazione, motore, approvazioni, testi,
-invio a Mailpit, risposte (pagina Simulatore), ricezione e classificazione, code.
+Scrive in data/demo/estratti/ gli estratti conto del giorno, da caricare in Incassi, e crea
+l'utente della demo (come `giornata_7_settembre`). Poi, dall'interfaccia: estratto e
+riconciliazione, solleciti, approvazioni, invio a Mailpit, risposte («Simula una risposta»
+nella dashboard), ricezione e classificazione, code. Demo superata da quella del 7 settembre.
 """
 
 import argparse
@@ -22,7 +23,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import create_engine, text, update
+from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -110,12 +111,20 @@ def main(argv: list[str] | None = None) -> None:
     day = args.giorno
     check_mailpit(empty=not args.tieni_mailpit)
     daily_files = prepare_day(day)
-    print(f"\nPronto. Estratti conto del {day:%d/%m/%Y} da caricare nella pagina Giornata:")
+    # qui e non in cima: giornata_7_settembre importa da questo modulo
+    from scripts.demo.giornata_7_settembre import ACCESS, ADDRESS, add_demo_user  # noqa: PLC0415
+
+    with Session(create_engine(demo_url())) as session:
+        tenant = session.execute(select(Tenant).where(Tenant.slug == "lorvani")).scalar_one()
+        email = add_demo_user(session, tenant)
+        session.commit()
+    print(f"\nPronto. Estratti conto del {day:%d/%m/%Y} da caricare in Incassi:")
     for path, n in daily_files:
         print(f"   {path.relative_to(ROOT)}  ({n} movimenti)")
-    print("\nAvvio della dashboard (Mailpit acceso per invio e risposte):")
+    print("\nAvvio dell'interfaccia (Mailpit acceso per invio e risposte):")
     print(f"   SOLLECITO_DB=demo SOLLECITO_OGGI={day.isoformat()} "
-          "uv run streamlit run dashboard/app.py")  # fmt: skip
+          "uv run uvicorn app.api.main:app --port 8000")  # fmt: skip
+    print(f"   {ADDRESS} come {email} (password in {ACCESS.relative_to(ROOT)})")
 
 
 if __name__ == "__main__":

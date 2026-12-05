@@ -1,6 +1,6 @@
 """Le cose che aspettano una persona, contate alla data di lavoro.
 
-Le usano la dashboard Streamlit (righe di Oggi) e l'interfaccia web (notifiche, cose da fare).
+Le usa l'interfaccia web (notifiche e «Da fare oggi» della dashboard).
 """
 
 from dataclasses import dataclass

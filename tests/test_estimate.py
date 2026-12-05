@@ -14,7 +14,7 @@ from app.reporting.estimate import (
     load_assumptions,
     measured,
 )
-from dashboard.views.simulatore import EXAMPLES, example_text, long_date, promise_day
+from web.views.simulator import EXAMPLES, example_text, long_date, promise_day
 
 
 def write(tmp_path: Path, mutate) -> Path:

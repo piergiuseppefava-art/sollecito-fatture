@@ -15,7 +15,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - API di Claude per classificazione e generazione testi (output JSON)
 - Interfaccia web: FastAPI + Jinja2 + htmx (file in `web/static/vendor`), icone Lucide, font Onest
   (redesign dal 2026-12-05, `docs/Prompt_Redesign_Gestionale_Sollecito_Fatture.md`); la vecchia
-  dashboard Streamlit resta finché la nuova non copre tutto
+  dashboard Streamlit è stata tolta il 2026-12-05 (passo 7)
 - Mailpit per le email in sviluppo, pytest per i test
 - uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
 - python-multipart per i file caricati dall'interfaccia web (importazione fatture)
@@ -101,11 +101,9 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · catalogo dei componenti (non in produzione): http://127.0.0.1:8000/componenti
   · copie dei file importati (per scaricare l'XML originale): `data/archivio/<azienda>/<sha256>.xml`
   (`SOLLECITO_ARCHIVIO` per un'altra cartella; si riempie anche reimportando gli stessi file)
-- Dashboard (Fase 10, da sostituire): `uv run streamlit run dashboard/app.py` (http://localhost:8501)
-  · sulla demo: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py`
-  · demo della giornata: `uv run python -m scripts.demo.giornata_12_marzo` (svuota Mailpit, rifà
-  `sollecito_demo` al giorno prima, estratti del giorno in `data/demo/estratti/`)
-  · verifica senza browser: `uv run python -m scripts.demo.prova_12_marzo` (~4 chiamate a Claude)
+- Giornata della Fase 10 (demo precedente): `uv run python -m scripts.demo.giornata_12_marzo`
+  (svuota Mailpit, rifà `sollecito_demo` al giorno prima, estratti del giorno in
+  `data/demo/estratti/`, utente della demo) · poi l'interfaccia con `SOLLECITO_OGGI=2026-03-12`
 - Onboarding (Fase 11): `uv run python -m app.config valida [SLUG]` (controlla il file e stampa
   il riepilogo; senza slug tutte le aziende; `--dir config/esempi` per il modello)
   · modello commentato: `config/esempi/modello.yaml` · questionario: `docs/ONBOARDING.md`
@@ -116,7 +114,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (uguale per `evaluate_dunning` e `review_messages`)
 - Demo (Fase 12): copione `docs/DEMO.md`, video `docs/VIDEO.md`
   · prepara (1 minuto, nessuna chiamata API): `uv run python -m scripts.demo.giornata_7_settembre`
-  · dashboard: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.py`
+  (crea anche l'utente della demo: email e password in `data/demo/accesso-demo.txt`)
+  · interfaccia: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000`
   · prova a vuoto del copione (2 chiamate a Claude): `uv run python -m scripts.demo.prova_7_settembre`
   · ipotesi della pagina Stima: `config/stima.yaml` · test sull'anno intero: `uv run pytest -m lento`
   · video LinkedIn (nomi coperti, copione e post): `docs/LINKEDIN.md`; dati con i nomi coperti:
