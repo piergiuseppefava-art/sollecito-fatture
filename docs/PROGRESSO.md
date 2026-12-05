@@ -2172,3 +2172,50 @@ telefono (primi clienti del report, risposte), il simulatore provato con Mailpit
 demo con email inviate (nella demo del 7 settembre non ce ne sono finché non si invia).
 `tests/fixtures/estratti/genera.py` non è formattato secondo `ruff format` (già prima del
 passo 6, non toccato).
+
+### Passo 7 — Telefono, revisione, demo e video, via Streamlit (fatto, 2026-12-05)
+Confermati dall'utente: un video nuovo sull'interfaccia nuova; Streamlit tolto del tutto dopo
+che demo e video hanno funzionato. Nessuna dipendenza nuova (tolta `streamlit`). Quattro commit
+(7a, 7b, 7c, 7d).
+- **7a, telefono e rifinitura.** Giro automatico con Playwright su circa 90 pagine e schede a
+  390, 768 e 1440 pixel (una copia della demo, `sollecito_prove7`): nessun errore nella console,
+  nessuna risposta 4xx/5xx, nessun controllo senza azione. Sul telefono: tabelle in schede a
+  due colonne (etichetta sopra il valore, celle «–» nascoste, valori lunghi su tutta la riga,
+  `markCells` in `app.js`), menu a tendina dei filtri alti come i campi (la regola `flex` stava
+  sul controllo), sfumatura sulle schede che scorrono di lato (`data-more`), indicatori più
+  compatti, calendario con la sola barra colorata, «Da fare oggi» prima dei grafici, rate della
+  fattura in schede, IBAN che vanno a capo. Sul desktop: filtri su una riga, celle un po' più
+  strette sotto i 1600 pixel così fatture e clienti stanno interi a 1440. Tolta la pagina
+  provvisoria «in costruzione» (`coming.html`, `section`), non più raggiungibile.
+- **7b, demo.** `giornata_7_settembre` crea anche l'utente della demo (Giulia Ferri, operatore;
+  password in `data/demo/accesso-demo.txt`, fuori da git, riusata se c'è già) e indica il
+  server FastAPI. `prova_7_settembre` rifà il copione nell'interfaccia web con il client di
+  FastAPI (accesso, estratto conto, conferma, prepara/approva/invia, «Simula una risposta»,
+  «Ricevi le risposte», stima) e controlla promessa, blocco, coda vuota e inoltro in Mailpit:
+  provata su un database `*_demo` di prova, il copione regge. `docs/DEMO.md` riscritto per le
+  pagine nuove (numeri presi dalle pagine), Mailpit senza webhook.
+  **Corretto:** dopo il webhook di Mailpit le risposte si classificavano con la data vera invece
+  di `SOLLECITO_OGGI` (nella demo una promessa «venerdì 18 settembre» sarebbe risultata
+  passata); test in `tests/test_replies_db.py`. Nella Stima il ritardo di partenza dice che è
+  sugli ultimi 90 giorni (12,5 giorni), mentre il Report lo misura sul periodo scelto (9 giorni
+  sui 12 mesi): non è una contraddizione, ma in demo sembrava.
+- **7c, video.** `scripts/video/registra.py` guida l'interfaccia web (accesso, scene 1-6 sulle
+  pagine nuove, azioni fuori scena con il percorso della prova a vuoto; `SOLLECITO_URL` per un
+  altro server); `monta.py` con il carattere e i blu dell'interfaccia e scritte nuove. Video
+  nuovo: `data/video/sollecito_linkedin_2026-12-05.mp4` (circa 86 secondi, nomi coperti; il
+  vecchio è rimasto). `docs/LINKEDIN.md` e `docs/VIDEO.md` aggiornati.
+- **7d, via Streamlit.** Tolti `dashboard/`, `.streamlit/`, `scripts/demo/prova_12_marzo.py` e
+  la dipendenza `streamlit`. I test delle funzioni dell'app usate dalle azioni di una persona
+  sono in `tests/test_azioni_operatore.py`; tolti quelli che aprivano le pagine Streamlit
+  (`test_dashboard.py`, `test_dashboard_ui.py`). Frasi d'esempio del simulatore in
+  `web/views/simulator.py`. `giornata_12_marzo` crea l'utente della demo. CLAUDE.md e README
+  aggiornati (la guida in `docs/GUIDA.md` resta com'era: racconta il piano iniziale).
+  Pillow resta, arriva con reportlab (serve a `monta.py`).
+- Chiamate a Claude nel passo: 4 (2 per la prova a vuoto, 2 per il video), pochi centesimi.
+- Test: 714 passati (meno di prima perché i test delle pagine Streamlit sono andati via con
+  lei), `alembic check` e `ruff check` puliti.
+
+**Aperto:** il redesign in 7 passi è finito. Dopo l'ultima registrazione gli estratti in
+`data/demo/estratti/` sono quelli con i nomi coperti: per la demo con i nomi normali si
+rilancia `giornata_7_settembre` (riscrive i file). Restano i 7 punti di sicurezza rimandati
+dopo la demo e `tests/fixtures/estratti/genera.py` da formattare con `ruff format`.
