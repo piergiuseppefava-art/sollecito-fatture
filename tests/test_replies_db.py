@@ -443,3 +443,22 @@ def test_documenti_senza_numero_di_fattura(session, make, cfg, tenant, customer,
     if "88/2026" in expected:
         row = next(line for line in msg.body_text.splitlines() if line.startswith("88/2026"))
         assert row.rstrip().endswith("—")
+
+
+def test_classificazione_dopo_il_webhook_nel_giorno_di_lavoro(monkeypatch):
+    """Nella demo (SOLLECITO_OGGI) le risposte arrivate col webhook si leggono in quel giorno:
+    una promessa «venerdì 18 settembre» non deve risultare nel passato."""
+    from app.api import main as api_main
+
+    seen = []
+
+    class FakeSession:
+        def commit(self): ...
+        def rollback(self): ...
+        def close(self): ...
+
+    monkeypatch.setenv("SOLLECITO_OGGI", "2026-09-07")
+    monkeypatch.setattr(api_main, "get_session", FakeSession)
+    monkeypatch.setattr(api_main, "classify_all", lambda s, day, sender: seen.append(day))
+    api_main.classify_new_replies(None)
+    assert seen == [date(2026, 9, 7)]

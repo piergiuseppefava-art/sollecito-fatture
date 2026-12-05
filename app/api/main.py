@@ -16,7 +16,6 @@ import hmac
 import logging
 import os
 from collections.abc import Callable, Iterator
-from datetime import date
 from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, Body, Depends, FastAPI, HTTPException, Query
@@ -33,6 +32,7 @@ from app.replies.inbound import (
 )
 from app.sending.transport import Sender, sender_from_env
 from web import main as web
+from web.context import working_day
 
 app = FastAPI(title="Sollecito", version="0.1")
 log = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ def classify_new_replies(sender: Sender | None) -> None:
     """In sottofondo: classifica le risposte arrivate (sessione propria)."""
     session = get_session()
     try:
-        classify_all(session, date.today(), sender)
+        classify_all(session, working_day(), sender)  # SOLLECITO_OGGI nella demo
         session.commit()
     except Exception:  # noqa: BLE001 - le risposte restano da classificare, si riprova
         session.rollback()

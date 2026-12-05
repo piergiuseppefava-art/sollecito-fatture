@@ -4,17 +4,20 @@
     uv run python -m scripts.demo.giornata_7_settembre      # prepara la demo al 6 settembre 2026
     uv run python -m scripts.demo.prova_7_settembre  # 2 chiamate a Claude (classificazione)
 
-Apre le pagine della dashboard come un utente (`streamlit.testing`, senza browser), fa i
-clic del copione e controlla che succeda quello che il copione dice: andamento; estratto del
-giorno abbinato quasi tutto da solo (acconti, RiBa insoluta, insoluto recuperato); la sola
-proposta incerta confermata con un clic; solleciti approvati e inviati; una promessa che
-sospende il sollecito fino alla data detta dal cliente; una contestazione che blocca la
-fattura e arriva al commerciale (in Mailpit); stima. Legge il database solo per scegliere a
-quali messaggi rispondere e per i controlli finali. Si ferma al primo errore.
+Usa l'interfaccia web come l'utente della demo (il client di FastAPI, senza browser): accede,
+fa i clic del copione e controlla che succeda quello che il copione dice: report; estratto del
+giorno abbinato quasi tutto da solo; la sola proposta incerta confermata con un clic; solleciti
+preparati, approvati e inviati; due risposte simulate (una promessa che sospende il sollecito
+fino alla data detta dal cliente, una contestazione che blocca la fattura e arriva al
+commerciale in Mailpit); stima. Legge il database solo per scegliere a quali messaggi
+rispondere e per i controlli finali. Si ferma al primo errore. Lavora sul database della demo:
+dopo la prova, per fare la demo, si rilancia `giornata_7_settembre`.
 """
 
+import html
 import json
 import os
+import re
 import sys
 import urllib.request
 from datetime import date
@@ -22,9 +25,11 @@ from datetime import date
 os.environ["SOLLECITO_DB"] = "demo"
 os.environ.setdefault("SOLLECITO_OGGI", "2026-09-07")
 
+from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine, select  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.api.main import app  # noqa: E402
 from app.models import (  # noqa: E402
     BankTransaction,
     Customer,
@@ -35,19 +40,9 @@ from app.models import (  # noqa: E402
     ReconciliationResult,
 )
 from app.models.enums import ActionKind, MessageStatus  # noqa: E402
-from dashboard.views.simulatore import promise_day  # noqa: E402
+from scripts.demo.giornata_7_settembre import ACCESS, DEMO_USER, demo_password  # noqa: E402
 from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
-from scripts.demo.prova_12_marzo import (  # noqa: E402
-    approve_all,
-    click,
-    do,
-    keyed,
-    kpis,
-    missing_texts,
-    page,
-    press,
-    report,
-)
+from web.views.simulator import promise_day  # noqa: E402
 
 MAILPIT = "http://127.0.0.1:8025/api/v1/messages?limit=200"
 
@@ -56,46 +51,104 @@ def fail(text: str) -> None:
     sys.exit(f"NON VA: {text}")
 
 
-def reply(msg_id: int, example: str) -> None:
-    at = page("simulatore")
-    next(s for s in at.selectbox if s.label == "Rispondi al messaggio").set_value(msg_id).run()
-    next(s for s in at.selectbox if s.label == "Esempio").set_value(example).run()
-    print(f"   {example}: «{at.text_area[0].value.splitlines()[0]}»")
-    click(at, "Invia la risposta")
+class Browser:
+    """Un utente nell'interfaccia: accesso, pagine, clic (POST con il token CSRF, come htmx)."""
+
+    def __init__(self) -> None:
+        if not ACCESS.exists():
+            fail(f"manca {ACCESS.relative_to(ROOT)}: prima scripts.demo.giornata_7_settembre")
+        self.client = TestClient(app, base_url="http://127.0.0.1:8000", follow_redirects=False)
+        r = self.client.post("/accedi", data={"email": DEMO_USER[0], "password": demo_password()})
+        if r.status_code != 303:
+            fail(f"accesso non riuscito per {DEMO_USER[0]} ({r.status_code})")
+        found = re.search(r'"X-CSRF-Token": "([^"]+)"', self.get("/"))
+        if not found:
+            fail("token CSRF non trovato nella pagina")
+        self.headers = {"X-CSRF-Token": found.group(1), "HX-Request": "true",
+                        "Origin": "http://127.0.0.1:8000"}  # fmt: skip
+
+    def get(self, url: str) -> str:
+        r = self.client.get(url)
+        if r.status_code != 200:
+            fail(f"{url}: risposta {r.status_code}")
+        return r.text
+
+    def click(self, url: str, data=None, files=None, optional: bool = False) -> str:
+        """Il messaggio che compare in basso dopo il clic; un errore ferma la prova."""
+        r = self.client.post(url, data=data, files=files, headers=self.headers)
+        if r.status_code >= 400:
+            fail(f"{url}: risposta {r.status_code}")
+        toast = json.loads(r.headers.get("HX-Trigger", "{}")).get("toast", {})
+        text = toast.get("text", "")
+        if toast.get("kind") == "err" and not optional:
+            fail(f"{url}: {text}")
+        print(f"   → {text}")
+        return text
+
+
+def kpis(page: str) -> list[tuple[str, str]]:
+    labels = re.findall(r'class="kpi-label">([^<]+)<', page)
+    values = [re.sub(r"<[^>]+>", " ", v) for v in
+              re.findall(r'class="kpi-value[^"]*">(.*?)</div>', page, re.S)]  # fmt: skip
+    return [(html.unescape(a).strip(), " ".join(html.unescape(b).split()))
+            for a, b in zip(labels, values, strict=False)]  # fmt: skip
+
+
+def approve_all(b: Browser) -> int:
+    ids = re.findall(r'name="id" value="(\d+)"', b.get("/solleciti?scheda=approvare"))
+    if ids:
+        b.click("/solleciti/approva", data={"id": ids})
+    return len(ids)
+
+
+def send_ready(b: Browser, optional: bool = False) -> None:
+    page = b.get("/solleciti?scheda=pronti")
+    if 'hx-post="/solleciti/invia"' not in page:
+        if optional:
+            return
+        fail("nessun sollecito pronto da inviare")
+    b.click("/solleciti/invia")
+
+
+def reply(b: Browser, msg_id: int, example: str) -> None:
+    panel = b.get(f"/demo/simulatore?messaggio={msg_id}&esempio={example}")
+    found = re.search(r'<textarea[^>]*name="testo"[^>]*>(.*?)</textarea>', panel, re.S)
+    if not found:
+        fail("simulatore: testo d'esempio non trovato")
+    text = html.unescape(found.group(1)).strip()
+    print(f"   {example}: «{text.splitlines()[0]}»")
+    b.click("/demo/simulatore", data={"messaggio": str(msg_id), "testo": text})
 
 
 def main() -> None:
     day = date.fromisoformat(os.environ["SOLLECITO_OGGI"])
     engine = create_engine(demo_url())
+    b = Browser()
 
-    print("1. Andamento")
-    at = page("andamento")
-    report(at)
-    for label, value in kpis(at)[:5]:
+    print("1. Report")
+    for label, value in kpis(b.get("/report"))[:5]:
         print(f"   {label}: {value}")
 
-    print(f"2. Estratto conto del {day:%d/%m/%Y}")
-    at = page("oggi")
+    print(f"2. Estratto conto del {day:%d/%m/%Y} (Incassi › Carica estratto conto)")
     files = sorted((ROOT / "data" / "demo" / "estratti").glob(f"*_{day}.csv"))
     if not files:
         fail("nessun estratto del giorno: lanciare prima scripts.demo.giornata_7_settembre")
-    for f in files:
-        at.file_uploader[0].upload(f.name, f.read_bytes(), "text/csv")
-    click(at, "Importa e riconcilia")
+    b.click("/incassi/estratti",
+            files=[("file", (f.name, f.read_bytes(), "text/csv")) for f in files])  # fmt: skip
 
-    print("3. Coda di riconciliazione")
-    at = page("riconciliazione")
-    items, proposals = keyed(at, "ignbtn"), keyed(at, "conf")
-    print(f"   {len(items)} movimenti da verificare, {len(proposals)} proposte")
-    if len(proposals) != 1 or len(items) != 1:
-        fail(f"attesa una sola proposta da confermare, trovati {len(items)} elementi")
-    press(at, proposals[0])
+    print("3. Incassi da verificare")
+    page = b.get("/incassi")
+    proposals = re.findall(r'hx-post="/incassi/(\d+)/conferma"', page)
+    manual = set(re.findall(r'hx-post="/incassi/(\d+)/abbina"', page))
+    print(f"   {len(proposals)} proposte, {len(manual)} da abbinare a mano")
+    if len(proposals) != 1 or manual:
+        fail("attesa una sola proposta da confermare e nessun movimento da abbinare a mano")
+    b.click(f"/incassi/{proposals[0]}/conferma")
 
-    print("4. Motore, testi, approvazioni, invio")
-    do("prepare")
-    missing_texts()
-    approve_all()
-    do("send")
+    print("4. Solleciti: prepara, approva, invia")
+    b.click("/solleciti/prepara")
+    print(f"   da approvare: {approve_all(b)}")
+    send_ready(b)
 
     with Session(engine) as s:
         sent = s.execute(
@@ -109,19 +162,18 @@ def main() -> None:
     if reminder is None or notice is None:
         fail(f"servono un sollecito e un preavviso inviati oggi, inviati: {sent}")
 
-    print("5-6. Risposte dei clienti (Simulatore)")
-    reply(reminder.id, "Promessa")
-    reply(notice.id, "Contestazione")
-    print("   Ricevi e classifica (2 chiamate a Claude)")
-    do("receive")
-    approve_all()  # conferma della promessa, se da approvare
-    missing_texts()
-    do("send", optional=True)
+    print("5-6. Risposte dei clienti (Dashboard › Simula una risposta)")
+    reply(b, reminder.id, "Promessa")
+    reply(b, notice.id, "Contestazione")
+    print("   Ricevi le risposte (2 chiamate a Claude)")
+    b.click("/azioni/ricevi-risposte")
+    if approve_all(b):  # conferma della promessa, se da approvare
+        send_ready(b, optional=True)
+    cards = b.get("/solleciti?scheda=risposte").count('class="card reply-card"')
+    print(f"   risposte da guardare: {cards}")
 
     print("7. Stima")
-    at = page("stima")
-    report(at)
-    for label, value in kpis(at):
+    for label, value in kpis(b.get("/report?scheda=stima")):
         print(f"   {label}: {value}")
 
     print("\nControlli")
@@ -147,7 +199,7 @@ def main() -> None:
         ).scalars().all()  # fmt: skip
         if queued:
             fail(f"movimenti ancora in coda dopo la conferma: {queued}")
-        print("   coda di riconciliazione vuota")
+        print("   incassi da verificare: nessuno")
     with urllib.request.urlopen(MAILPIT, timeout=5) as resp:  # noqa: S310 (solo Mailpit locale)
         subjects = [m["Subject"] for m in json.load(resp)["messages"]]
     forwarded = [x for x in subjects if x.startswith("[Contestazione]")]
