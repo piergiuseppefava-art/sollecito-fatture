@@ -167,13 +167,14 @@ def test_dopo_l_accesso_torna_alla_pagina_chiesta(client, user):
 def test_pagine_del_menu_e_sicurezza(client, user):
     login(client)
     paths = ["/", "/fatture", "/scadenzario", "/solleciti", "/clienti", "/incassi", "/report",
-             "/automazioni", "/impostazioni", "/componenti", "/clienti/12"]  # fmt: skip
+             "/automazioni", "/impostazioni", "/componenti"]  # fmt: skip
     for path in paths:
         r = client.get(path)
         assert r.status_code == 200, path
         assert 'aria-current="page"' in r.text or path == "/componenti"
     assert client.get("/sconosciuta").status_code == 404
     assert client.get("/fatture/12").status_code == 404  # fattura che non c'è
+    assert client.get("/clienti/12").status_code == 404  # cliente che non c'è
     r = client.get("/fatture")
     assert "script-src 'self'" in r.headers["content-security-policy"]
     assert r.headers["x-frame-options"] == "DENY" and r.headers["cache-control"] == "no-store"

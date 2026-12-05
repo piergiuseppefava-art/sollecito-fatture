@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, empty %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Clienti</h2>
+    <p>Anagrafica dal gestionale, situazione di oggi dalle fatture e dagli incassi abbinati.</p>
+  </div>
+  <div class="stack">
+    <a class="btn btn-secondary" href="{{ f.export_url() }}" hx-boost="false" download>
+      {{ icon("download", 16) }} Esporta CSV</a>
+  </div>
+</div>
+
+<form class="card filters" id="customer-filters" action="/clienti" method="get"
+      hx-get="/clienti" hx-target="#customer-results" hx-select="#customer-results" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, input from:#cq delay:300ms, submit">
+  <div class="filters-row">
+    <div class="field field-search">
+      <label class="sr-only" for="cq">Cerca per nome, partita IVA, codice o email</label>
+      <span class="field-icon">{{ icon("search", 16) }}</span>
+      <input class="input" id="cq" name="q" type="search" value="{{ f.q }}" placeholder="Nome, partita IVA, codice o email" autocomplete="off">
+    </div>
+    <noscript><button class="btn btn-secondary" type="submit">Filtra</button></noscript>
+  </div>
+</form>
+
+<div id="customer-results">
+  {% if f.status %}<input type="hidden" form="customer-filters" name="stato" value="{{ f.status }}">{% endif %}
+  {% if (f.sort, f.desc) != ("scaduto", True) %}
+    <input type="hidden" form="customer-filters" name="ordina" value="{{ f.sort }}">
+    <input type="hidden" form="customer-filters" name="verso" value="{{ 'desc' if f.desc else 'asc' }}">
+  {% endif %}
+  {% set nav = 'hx-target="#customer-results" hx-select="#customer-results" hx-swap="outerHTML" hx-push-url="true"' %}
+  <nav class="status-tabs" aria-label="Filtra per stato">
+    <a class="status-tab {{ 'is-active' if not f.status }}" href="{{ f.url(status='', page=1) }}" {{ nav | safe }}>
+      Tutti <span>{{ counts.values() | sum | num }}</span></a>
+    {% for s in statuses %}
+    <a class="status-tab {{ 'is-active' if f.status == s }}" href="{{ f.url(status='' if f.status == s else s, page=1) }}" {{ nav | safe }}
+       aria-pressed="{{ 'true' if f.status == s else 'false' }}">{{ s }} <span>{{ counts.get(s, 0) | num }}</span></a>
+    {% endfor %}
+  </nav>
+
+  <section class="card">
+    <div class="table-head">
+      <span>{{ page.total | num }} {{ 'cliente' if page.total == 1 else 'clienti' }}{% if f.active %} con questi filtri{% endif %}</span>
+      <span>Insoluto {{ total_outstanding | eur }} · scaduto <b>{{ total_overdue | eur }}</b></span>
+    </div>
+    {% if page.rows %}
+    <div class="table-wrap">
+      <table class="table table-cards customers">
+        <thead><tr>
+          {% for key, label, cls in [("nome", "Cliente", ""), (None, "Partita IVA", ""), (None, "Contatto", ""),
+                                     ("aperte", "Fatture aperte", "right"), ("insoluto", "Totale insoluto", "right"),
+                                     ("scaduto", "Scaduto", "right"), ("pagamento", "Ultimo pagamento", ""), (None, "Stato", "")] %}
+          {% if key %}
+          <th class="{{ cls }}" aria-sort="{{ ('descending' if f.desc else 'ascending') if f.sort == key else 'none' }}">
+            <a class="sort {{ 'is-sorted' if f.sort == key }}" href="{{ f.sort_url(key) }}" {{ nav | safe }}>
+              {{ label }}{% if f.sort == key %}{{ icon("arrow-down" if f.desc else "arrow-up", 13, stroke=2.2) }}{% else %}{{ icon("arrow-up-down", 13) }}{% endif %}</a>
+          </th>
+          {% else %}<th class="{{ cls }}">{{ label }}</th>{% endif %}
+          {% endfor %}
+        </tr></thead>
+        <tbody>
+          {% for r in page.rows %}
+          <tr>
+            <td data-label="Cliente"><a class="row-link" href="/clienti/{{ r.id }}">{{ r.name }}</a>{% if r.erp_code %}<span class="sub">{{ r.erp_code }}</span>{% endif %}</td>
+            <td data-label="Partita IVA" class="tabular">{{ r.vat or "–" }}</td>
+            <td data-label="Contatto" class="contact"><span class="cell-stack">{% if r.email %}<span class="ellipsis">{{ r.email }}</span>{% else %}<span class="badge badge-warn">nessuna email</span>{% endif %}{% if r.phone %}<span class="sub">{{ r.phone }}</span>{% endif %}</span></td>
+            <td data-label="Fatture aperte" class="right tabular">{{ r.open_invoices or "–" }}</td>
+            <td data-label="Totale insoluto" class="right tabular strong">{{ r.outstanding | eur if r.outstanding else "–" }}</td>
+            <td data-label="Scaduto" class="right tabular">{% if r.overdue %}<span class="late">{{ r.overdue | eur }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+            <td data-label="Ultimo pagamento" class="tabular">{{ r.last_payment | data if r.last_payment else "–" }}</td>
+            <td data-label="Stato"><span class="cell-stack">{{ badge(r.status, r.tone) }}{% if r.status_note %}<span class="sub">{{ r.status_note }}</span>{% endif %}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-foot pager">
+      <span>{{ page.first | num }}–{{ page.last | num }} di {{ page.total | num }}</span>
+      <nav class="pages" aria-label="Pagine">
+        {% if page.page > 1 %}<a class="icon-btn" href="{{ f.url(page=page.page - 1) }}" {{ nav | safe }} aria-label="Pagina precedente">{{ icon("chevron-left", 16) }}</a>{% endif %}
+        {% for n in page.window %}
+          {% if n is none %}<span class="gap">…</span>
+          {% elif n == page.page %}<span class="page is-current" aria-current="page">{{ n }}</span>
+          {% else %}<a class="page" href="{{ f.url(page=n) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}
+        {% endfor %}
+        {% if page.page < page.pages %}<a class="icon-btn" href="{{ f.url(page=page.page + 1) }}" {{ nav | safe }} aria-label="Pagina successiva">{{ icon("chevron-right", 16) }}</a>{% endif %}
+      </nav>
+      <span class="per-page">Righe:
+        {% for n in per_page_options %}{% if n == f.per_page %}<b>{{ n }}</b>{% else %}<a href="{{ f.url(per_page=n, page=1) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}{% endfor %}
+      </span>
+    </div>
+    {% elif f.active %}
+      {% call empty("search-x", "Nessun cliente con questi filtri", "Prova a togliere qualche filtro o a cercare un altro nome.") %}
+        <a class="btn btn-secondary" href="/clienti">{{ icon("x", 15) }} Togli i filtri</a>
+      {% endcall %}
+    {% else %}
+      {{ empty("users", "Ancora nessun cliente", "I clienti arrivano con le fatture e con l'anagrafica del gestionale.") }}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

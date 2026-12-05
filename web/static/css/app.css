@@ -3850,3 +3850,254 @@ html.drawer-open .drawer-overlay {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------------------------------------------------------------- clienti */
+
+.cust-top {
+  margin: 20px 0;
+  align-items: start;
+}
+
+/* scaduto per fascia: una sola tinta, più scura col ritardo */
+.hbar-track.is-soft i {
+  background: var(--blue-4);
+}
+
+.hbar-track.tone-1 i {
+  background: var(--blue-3);
+}
+
+.hbar-track.tone-2 i {
+  background: var(--blue-2);
+}
+
+.hbar-track.tone-3 i {
+  background: var(--blue-1);
+}
+
+.hbar-track.tone-4 i,
+.hbar-track.tone-5 i {
+  background: var(--navy);
+}
+
+.cust-top .hbar {
+  grid-template-columns: 140px minmax(0, 1fr) 70px;
+}
+
+.cust-top .data-origin {
+  margin-top: 18px;
+}
+
+.table.customers td:first-child {
+  min-width: 210px;
+}
+
+.table.customers .contact {
+  max-width: 230px;
+}
+
+.table.customers td.right,
+.table.customers td.tabular {
+  white-space: nowrap;
+}
+
+.ellipsis {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.bank-text {
+  max-width: 340px;
+  font-size: 12.5px;
+  color: var(--muted-strong);
+  overflow-wrap: anywhere;
+}
+
+.card-pad-x {
+  margin: 0 22px 16px;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.form-row .field {
+  display: grid;
+  gap: 6px;
+}
+
+.note-form {
+  display: grid;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.note-form label {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.note-list,
+.hold-list,
+.msg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.note-list li,
+.hold-list li {
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+}
+
+.note-list li:first-child,
+.hold-list li:first-child {
+  border-top: 0;
+}
+
+.note-list p,
+.hold-list p {
+  margin: 0 0 4px;
+  white-space: pre-wrap;
+}
+
+.note-list .sub,
+.hold-list .sub {
+  display: block;
+  font-size: 12px;
+  color: var(--muted-strong);
+}
+
+.hold-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--muted-strong);
+}
+
+.hold-list li.is-active {
+  color: var(--text);
+}
+
+.hold-list p {
+  margin-top: 6px;
+}
+
+.msg-list li {
+  border-top: 1px solid var(--border);
+}
+
+.msg summary {
+  display: grid;
+  grid-template-columns: 22px 90px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 22px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.msg summary::-webkit-details-marker {
+  display: none;
+}
+
+.msg summary:hover {
+  background: var(--row-hover);
+}
+
+.msg-ic {
+  color: var(--sapphire);
+}
+
+.msg.is-in .msg-ic {
+  color: var(--royal);
+}
+
+.msg-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.msg-meta,
+.msg-when {
+  font-size: 12.5px;
+  color: var(--muted-strong);
+}
+
+.msg-from {
+  margin: 0 22px 6px;
+  font-size: 12.5px;
+  color: var(--muted-strong);
+}
+
+.msg-body {
+  margin: 0 22px 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--mist);
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  max-height: 360px;
+  overflow: auto;
+}
+
+tr.is-muted td {
+  color: var(--muted);
+}
+
+.card-head .btn {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .msg summary {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+
+  .msg-when,
+  .msg-meta {
+    grid-column: 2;
+  }
+
+  .cust-top .hbar {
+    grid-template-columns: 100px minmax(0, 1fr) 64px;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* il testo delle email in uscita ha la tabella delle fatture allineata a spazi */
+.msg.is-out .msg-body {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12.5px;
+}
+
+.cell-stack {
+  display: block;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .table-cards.customers .cell-stack {
+    text-align: right;
+    max-width: 62%;
+  }
+
+  .table-cards.customers .contact {
+    max-width: none;
+  }
+}

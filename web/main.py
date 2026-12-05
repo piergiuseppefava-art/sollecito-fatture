@@ -273,13 +273,6 @@ def section_page(request: Request, c: PageCtx, slug: str):
     return section(request, c, slug)
 
 
-@router.get("/{slug}/{item_id}", response_class=HTMLResponse)
-def section_detail(request: Request, c: PageCtx, slug: str, item_id: int):
-    if slug != "clienti":
-        raise HTTPException(status_code=404)
-    return section(request, c, slug, crumb=f"N. {item_id}")
-
-
 # --- installazione -------------------------------------------------------------------------
 
 SECURITY_HEADERS = {
@@ -295,11 +288,16 @@ SECURITY_HEADERS = {
 
 
 def install(app: FastAPI) -> None:
-    from web.routes import dunning, invoices  # qui: le rotte importano gli aiuti di questo modulo
+    from web.routes import (  # qui: le rotte importano gli aiuti di questo modulo
+        customers,
+        dunning,
+        invoices,
+    )
 
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.include_router(invoices.router)  # prima delle pagine generiche «/{slug}»
     app.include_router(dunning.router)
+    app.include_router(customers.router)
     app.include_router(router)
 
     @app.exception_handler(NotLoggedIn)

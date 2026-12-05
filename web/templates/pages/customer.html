@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, empty, kpi, status, level %}
+{% set cu = d.customer %}
+{% set r = d.row %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{{ icon("chevron-right", 12) }}<a href="/clienti">Clienti</a>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>{{ cu.legal_name }} {{ badge(r.status, r.tone) }}</h2>
+    <p>{{ [cu.erp_code, r.vat and ("P.IVA " ~ r.vat), cu.city] | select | join(" · ") }}{% if r.status_note %} · {{ r.status | lower }}: {{ r.status_note }}{% endif %}</p>
+  </div>
+  <div class="stack">
+    <a class="btn btn-secondary" href="/fatture?cliente={{ cu.id }}">{{ icon("file-text", 16) }} Fatture</a>
+    {% if login.can_act and r.overdue %}<a class="btn btn-primary" href="/solleciti/nuovo?cliente={{ cu.id }}">{{ icon("send", 16) }} Nuovo sollecito</a>{% endif %}
+  </div>
+</div>
+
+{% if d.excluded %}
+<div class="alert alert-info">{{ icon("info", 18) }}<div><b>Escluso dal sollecito automatico</b><p>Dalla configurazione dell'azienda: {{ d.excluded }}. Il sistema non propone azioni.</p></div></div>
+{% endif %}
+{% for h, number, active in d.holds if active and not number %}
+<div class="alert alert-warn">{{ icon("pause", 18) }}<div><b>Solleciti bloccati dal {{ h.starts_on | data }}{{ (" al " ~ (h.expires_on | data)) if h.expires_on else ", fino a revoca" }}</b><p>{{ hold_words.get(h.reason, h.reason) | capitalize }}{{ (": " ~ h.note) if h.note }}</p></div></div>
+{% endfor %}
+
+<div class="grid grid-4 kpis">
+  {{ kpi("Totale insoluto", r.outstanding | eur, ic="wallet", note=(r.open_invoices ~ (" fattura aperta" if r.open_invoices == 1 else " fatture aperte"))) }}
+  {{ kpi("Scaduto", r.overdue | eur, ic="calendar-x", note=("ritardo massimo " ~ r.max_days ~ " giorni") if r.overdue else "niente di scaduto") }}
+  {{ kpi("A scadere", d.not_due | eur, ic="calendar-clock", note="rate non ancora scadute") }}
+  {% set b = d.behaviour %}
+  {% if b.paid %}
+  {{ kpi("Ritardo medio di pagamento", ("%+.0f" % b.average_delay) if b.average_delay else "0", unit="giorni", ic="timer",
+         note=(b.on_time_pct ~ "% puntuali su " ~ b.paid ~ " rate saldate in 12 mesi"),
+         tip="Giorni tra la scadenza e l'incasso che ha chiuso la rata; negativo = in anticipo.") }}
+  {% else %}
+  {{ kpi("Ritardo medio di pagamento", "–", ic="timer", note="nessuna rata saldata negli ultimi 12 mesi") }}
+  {% endif %}
+</div>
+
+<div class="grid grid-2 cust-top">
+  <section class="card">
+    <div class="card-head">
+      <div><h2>Scaduto per ritardo</h2><p>Residuo delle rate scadute, per fascia di giorni dalla scadenza</p></div>
+      <div class="head-figure"><b>{{ r.overdue | eur_short }}</b><span>scaduto</span></div>
+    </div>
+    <ul class="hbars" aria-label="Scaduto per fascia di ritardo">
+      <li class="hbar hit" tabindex="0" data-tt-title="Non ancora scaduto" data-tt-value="{{ d.not_due | eur }}">
+        <span class="hbar-label">A scadere</span>
+        <span class="hbar-track is-soft">{% if d.not_due and bucket_max %}<i style="width: {{ '%.1f' % (d.not_due / bucket_max * 100) }}%"></i>{% endif %}</span>
+        <span class="hbar-value">{{ d.not_due | eur_short }}</span>
+      </li>
+      {% for label, amount in d.buckets %}
+      <li class="hbar hit" tabindex="0" data-tt-title="Scaduto da {{ bucket_title(label) }}" data-tt-value="{{ amount | eur }}">
+        <span class="hbar-label">{{ bucket_title(label) | capitalize }}</span>
+        <span class="hbar-track tone-{{ loop.index }}">{% if amount and bucket_max %}<i style="width: {{ '%.1f' % (amount / bucket_max * 100) }}%"></i>{% endif %}</span>
+        <span class="hbar-value">{{ amount | eur_short }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card card-pad">
+    <dl class="facts">
+      <div><dt>Ragione sociale</dt><dd>{{ cu.legal_name }}</dd></div>
+      <div><dt>Partita IVA · codice fiscale</dt><dd class="tabular">{{ r.vat or "–" }}{{ (" · " ~ cu.tax_code) if cu.tax_code and cu.tax_code != cu.vat_number }}</dd></div>
+      <div><dt>Indirizzo</dt><dd>{{ [cu.street, [cu.postal_code, cu.city, cu.province and ("(" ~ cu.province ~ ")")] | select | join(" ")] | select | join(", ") or "–" }}</dd></div>
+      <div><dt>PEC</dt><dd>{{ cu.pec or "–" }}</dd></div>
+      <div><dt>Referente</dt><dd>{{ r.email or "nessuna email" }}{{ (" · " ~ r.phone) if r.phone }}</dd></div>
+      <div><dt>Pagamento (gestionale)</dt><dd>{{ cu.erp_payment_code or "–" }}</dd></div>
+      <div><dt>Ultimo pagamento</dt><dd>{{ r.last_payment | data if r.last_payment else "nessuno" }}</dd></div>
+      <div><dt>Pratica di sollecito</dt><dd>{% if d.case %}aperta il {{ d.case.opened_on | data }}{% if d.case.current_level %} · {{ d.case.current_level | replace("_", " ") | capitalize }}{% endif %}{% else %}nessuna{% endif %}</dd></div>
+    </dl>
+    <p class="data-origin">{{ icon("lock", 13) }} Dati anagrafici dal gestionale: si aggiornano reimportando l'anagrafica.</p>
+  </section>
+</div>
+
+<nav class="tabs" aria-label="Sezioni del cliente">
+  {% for key, label in tabs.items() %}
+  <a class="tab {{ 'is-active' if tab == key }}" href="/clienti/{{ cu.id }}?scheda={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>
+    {{ label }}<span class="tab-count">{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+
+{% if tab == "fatture" %}
+<section class="card">
+  {% if invoices %}
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr><th>Numero</th><th>Emissione</th><th>Scadenza</th><th class="right">Importo</th><th class="right">Residuo</th><th class="right">Ritardo</th><th>Stato</th></tr></thead>
+      <tbody>
+        {% for i in invoices %}
+        <tr>
+          <td data-label="Numero"><a class="row-link mono" href="/fatture/{{ i.invoice_id }}" hx-get="/fatture/{{ i.invoice_id }}" hx-target="#drawer" hx-swap="innerHTML" hx-push-url="false">{{ i.number }}</a></td>
+          <td data-label="Emissione" class="tabular">{{ i.issue_date | data }}</td>
+          <td data-label="Scadenza" class="tabular">{{ i.due_date | data if i.due_date else "–" }}</td>
+          <td data-label="Importo" class="right tabular">{{ i.total | eur }}</td>
+          <td data-label="Residuo" class="right tabular strong">{{ i.residual | eur if i.residual else "–" }}</td>
+          <td data-label="Ritardo" class="right">{% if i.days_overdue %}<span class="late">{{ i.days_overdue }} gg</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+          <td data-label="Stato">{{ status(i.status) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif all_invoices %}{{ empty("circle-check", "Nessuna fattura aperta", "Tutte le fatture del cliente sono saldate.") }}
+  {% else %}{{ empty("file-text", "Nessuna fattura", "Le fatture del cliente arrivano dalle importazioni.") }}{% endif %}
+  {% if all_invoices %}<div class="table-foot"><span>Fatture aperte, dalla scadenza più vecchia.</span><a class="cell-link" href="/fatture?cliente={{ cu.id }}">Tutte le {{ all_invoices }} fatture del cliente {{ icon("arrow-right", 14) }}</a></div>{% endif %}
+</section>
+
+{% elif tab == "pagamenti" %}
+<section class="card">
+  {% if d.payments %}
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr><th>Data</th><th>Fattura</th><th class="right">Importo</th><th>Stato</th><th>Abbinamento</th><th>Dalla banca</th></tr></thead>
+      <tbody>
+        {% for p in d.payments %}
+        <tr>
+          <td data-label="Data" class="tabular">{{ p.on | data if p.on else "–" }}</td>
+          <td data-label="Fattura"><a class="row-link mono" href="/fatture/{{ p.invoice_id }}">{{ p.number }}</a>{% if p.seq > 1 %}<span class="sub">rata {{ p.seq }}</span>{% endif %}</td>
+          <td data-label="Importo" class="right tabular strong">{{ p.amount | eur }}</td>
+          <td data-label="Stato">{{ badge(p.status, "ok" if p.status == "confermato" else ("warn" if p.status == "da confermare" else "")) }}</td>
+          <td data-label="Abbinamento">{{ p.method }}</td>
+          <td data-label="Dalla banca" class="bank-text">{{ p.source or "–" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}{{ empty("landmark", "Nessun pagamento", "Gli incassi abbinati alle fatture del cliente compaiono qui.") }}{% endif %}
+</section>
+
+{% elif tab == "solleciti" %}
+<section class="card">
+  <div class="card-head"><div><h2>Solleciti</h2><p>Proposti, approvati e inviati, con l'esito.</p></div></div>
+  {% if dunning %}
+  <div class="table-wrap">
+    <table class="table table-cards dunning">
+      <thead><tr><th>Data</th><th>Livello</th><th>Fatture</th><th class="right">Importo</th><th>Canale</th><th>Esito</th></tr></thead>
+      <tbody>
+        {% for a in dunning %}
+        <tr>
+          <td data-label="Data" class="tabular"><a class="row-link" href="/solleciti/{{ a.id }}">{{ a.action.planned_on | data }}</a></td>
+          <td data-label="Livello">{% if a.rank %}{{ level(a.rank, a.level, custom=a.manual) }}{% else %}<span class="level level-0">{{ a.level }}</span>{% endif %}</td>
+          <td data-label="Fatture"><span>{{ a.invoices[:3] | map(attribute=1) | join(", ") or "–" }}{% if a.invoices | length > 3 %} <span class="muted">e altre {{ a.invoices | length - 3 }}</span>{% endif %}</span></td>
+          <td data-label="Importo" class="right tabular">{{ a.total | eur }}</td>
+          <td data-label="Canale">{{ a.channel }}</td>
+          <td data-label="Esito" class="nowrap"><span class="outcome outcome-{{ a.outcome_tone or 'none' }}">{{ a.outcome if a.action.status in ("done", "approved", "pending_approval") else ("Scartato" if a.action.status == "discarded" else "Superato") }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}{{ empty("send", "Nessun sollecito", "Il cliente non ha mai ricevuto solleciti.") }}{% endif %}
+</section>
+<section class="card">
+  <div class="card-head"><div><h2>Messaggi</h2><p>Email inviate e risposte del cliente. Il testo delle risposte è mostrato solo come testo.</p></div></div>
+  {% if d.messages %}
+  <ul class="msg-list">
+    {% for m in d.messages %}
+    {% set inbound = m.direction == "inbound" %}
+    <li class="msg {{ 'is-in' if inbound else 'is-out' }}">
+      <details>
+        <summary>
+          <span class="msg-ic">{{ icon("inbox" if inbound else "send", 15) }}</span>
+          <span class="msg-when tabular">{{ ((m.received_at or m.sent_at or m.created_at) | data) }}</span>
+          <span class="msg-subject">{{ m.subject or "(senza oggetto)" }}</span>
+          <span class="msg-meta">{% if inbound %}{{ category_words.get(m.classification or "", "da leggere") }}{% else %}{{ message_words.get(m.status, m.status) }}{% endif %}</span>
+        </summary>
+        <p class="msg-from">{{ ("Da " ~ m.from_address) if inbound else ("A " ~ (m.to_addresses | join(", "))) }}</p>
+        <pre class="msg-body">{{ m.body_text or "" }}</pre>
+      </details>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}{{ empty("mail", "Nessun messaggio", "Email e risposte compaiono qui.") }}{% endif %}
+</section>
+
+{% elif tab == "promesse" %}
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Promesse di pagamento</h2><p>Finché una promessa è in attesa, i solleciti sono sospesi.</p></div>
+      {% if login.can_act %}<button class="btn btn-secondary btn-sm" type="button" data-toggle="promise-form">{{ icon("handshake", 15) }} Registra promessa</button>{% endif %}</div>
+    {% if login.can_act %}
+    <form class="inline-form card-pad-x" id="promise-form" hidden hx-post="/clienti/{{ cu.id }}/promessa">
+      <input type="hidden" name="scheda" value="promesse">
+      <div class="form-row">
+        <div class="field"><label for="p-date">Paga entro il</label><input class="input" id="p-date" name="data" type="date" required min="{{ today.isoformat() }}"></div>
+        <div class="field"><label for="p-amount">Importo (facoltativo)</label><input class="input" id="p-amount" name="importo" inputmode="decimal" placeholder="es. 1.250,00"></div>
+        <div class="field"><label for="p-source">Come</label><select class="select" id="p-source" name="fonte">{% for k, v in source_words.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      </div>
+      <div class="stack"><button class="btn btn-primary btn-sm" type="submit">Registra</button><button class="btn btn-ghost btn-sm" type="button" data-toggle="promise-form">Annulla</button></div>
+    </form>
+    {% endif %}
+    {% if d.promises %}
+    <div class="table-wrap"><table class="table table-cards">
+      <thead><tr><th>Entro il</th><th class="right">Importo</th><th>Come</th><th>Stato</th><th>Registrata da</th></tr></thead>
+      <tbody>{% for p in d.promises %}<tr>
+        <td data-label="Entro il" class="tabular">{{ p.promised_date | data }}</td>
+        <td data-label="Importo" class="right tabular">{{ p.amount | eur if p.amount else "tutto lo scaduto" }}</td>
+        <td data-label="Come">{{ source_words.get(p.source, p.source) }}</td>
+        <td data-label="Stato">{{ badge(promise_words.get(p.status, p.status), {"open": "blue", "kept": "ok", "broken": "crit"}.get(p.status, "")) }}</td>
+        <td data-label="Registrata da">{{ person(p.created_by) }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}{{ empty("handshake", "Nessuna promessa", "Le promesse arrivano dalle risposte del cliente o da una telefonata.") }}{% endif %}
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Blocchi</h2><p>Solleciti fermi su tutto il cliente o su una fattura (contestazioni).</p></div>
+      {% if login.can_act %}<button class="btn btn-secondary btn-sm" type="button" data-toggle="block-form">{{ icon("pause", 15) }} Blocca i solleciti</button>{% endif %}</div>
+    {% if login.can_act %}
+    <form class="inline-form card-pad-x" id="block-form" hidden hx-post="/clienti/{{ cu.id }}/blocca">
+      <input type="hidden" name="scheda" value="promesse">
+      <div class="form-row">
+        <div class="field"><label for="b-reason">Motivo</label><select class="select" id="b-reason" name="ragione">{% for k, v in block_reasons.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="b-until">Fino al (vuoto: fino a revoca)</label><input class="input" id="b-until" name="fino" type="date" min="{{ today.isoformat() }}"></div>
+      </div>
+      <label for="b-note">Spiegazione</label>
+      <textarea class="input textarea" id="b-note" name="motivo" rows="2" required maxlength="2000" placeholder="Es. piano di rientro concordato con l'amministrazione"></textarea>
+      <div class="stack"><button class="btn btn-primary btn-sm" type="submit">Blocca</button><button class="btn btn-ghost btn-sm" type="button" data-toggle="block-form">Annulla</button></div>
+    </form>
+    {% endif %}
+    {% if d.holds %}
+    <ul class="hold-list">
+      {% for h, number, active in d.holds %}
+      <li class="{{ 'is-active' if active }}">
+        <div>
+          <b>{{ hold_words.get(h.reason, h.reason) | capitalize }} · {{ ("fattura " ~ number) if number else "tutto il cliente" }}</b>
+          <span class="sub">dal {{ h.starts_on | data }}{{ (" al " ~ (h.expires_on | data)) if h.expires_on else " fino a revoca" }} · {{ person(h.created_by) }}{% if not active %} · {{ "tolto" if h.released_at else "scaduto" }}{% endif %}</span>
+          {% if h.note %}<p>{{ h.note }}</p>{% endif %}
+        </div>
+        {% if active and login.can_act and not number %}
+        <button class="btn btn-ghost btn-sm" type="button" hx-post="/clienti/{{ cu.id }}/sblocca/{{ h.id }}" hx-vals='{"scheda": "promesse"}'
+                hx-confirm="I solleciti del cliente riprendono dal prossimo giro del motore." data-confirm-title="Togliere il blocco?" data-confirm-ok="Togli blocco">Togli</button>
+        {% elif active and number %}<a class="btn btn-ghost btn-sm" href="/fatture/{{ h.invoice_id }}">Fattura</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("shield-check", "Nessun blocco", "I solleciti del cliente seguono la scala normale.") }}{% endif %}
+  </section>
+</div>
+
+{% elif tab == "note" %}
+<section class="card">
+  {% if login.can_act %}
+  <form class="card-pad note-form" hx-post="/clienti/{{ cu.id }}/nota">
+    <input type="hidden" name="scheda" value="note">
+    <label for="note-text">Nuova nota interna</label>
+    <textarea class="input textarea" id="note-text" name="testo" rows="3" required maxlength="2000" placeholder="Es. parlato con la signora Bianchi, pagano a fine mese"></textarea>
+    <div class="stack"><button class="btn btn-primary btn-sm" type="submit">{{ icon("plus", 15) }} Aggiungi nota</button><span class="muted small">Le note restano: non si modificano né si cancellano.</span></div>
+  </form>
+  {% endif %}
+  {% if d.notes %}
+  <ul class="note-list">
+    {% for n in d.notes %}<li><p>{{ n.reason }}</p><span class="sub">{{ person(n.actor) }} · {{ n.occurred_at | data }}</span></li>{% endfor %}
+  </ul>
+  {% else %}{{ empty("sticky-note", "Nessuna nota", "Le note interne non vengono mai mandate al cliente.") }}{% endif %}
+</section>
+
+{% else %}
+<section class="card">
+  <div class="card-head"><div><h2>Referenti</h2><p>A chi vanno i solleciti: il principale dell'amministrazione, in copia gli altri attivi.</p></div>
+    {% if login.can_act %}<button class="btn btn-secondary btn-sm" type="button" data-toggle="contact-form">{{ icon("user-plus", 15) }} Aggiungi referente</button>{% endif %}</div>
+  {% if login.can_act %}
+  <form class="inline-form card-pad-x" id="contact-form" hidden hx-post="/clienti/{{ cu.id }}/referente">
+    <input type="hidden" name="scheda" value="referenti">
+    <div class="form-row">
+      <div class="field"><label for="c-email">Email</label><input class="input" id="c-email" name="email" type="email" required maxlength="320"></div>
+      <div class="field"><label for="c-name">Nome (facoltativo)</label><input class="input" id="c-name" name="nome" maxlength="200"></div>
+      <div class="field"><label for="c-role">Ruolo</label><select class="select" id="c-role" name="ruolo">{% for k, v in roles.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    </div>
+    <label class="switch"><input type="checkbox" name="principale" value="1"><span>Referente principale per il suo ruolo</span></label>
+    <div class="stack"><button class="btn btn-primary btn-sm" type="submit">Aggiungi</button><button class="btn btn-ghost btn-sm" type="button" data-toggle="contact-form">Annulla</button></div>
+  </form>
+  {% endif %}
+  {% if d.contacts %}
+  <div class="table-wrap"><table class="table table-cards contacts">
+    <thead><tr><th>Email</th><th>Nome</th><th>Telefono</th><th>Ruolo</th><th>Stato</th><th class="right"><span class="sr-only">Azioni</span></th></tr></thead>
+    <tbody>{% for x in d.contacts %}<tr class="{{ '' if x.active else 'is-muted' }}">
+      <td data-label="Email">{{ x.email or "–" }}</td>
+      <td data-label="Nome">{{ x.name or "–" }}</td>
+      <td data-label="Telefono" class="tabular">{{ x.phone or "–" }}</td>
+      <td data-label="Ruolo">{{ roles.get(x.role, x.role) }}</td>
+      <td data-label="Stato">{% if not x.active %}{{ badge("non attivo") }}{% elif x.is_primary %}{{ badge("principale", "blue") }}{% else %}{{ badge("attivo", "ok") }}{% endif %}</td>
+      <td class="right actions">
+        {% if login.can_act and x.email %}
+          {% if x.active and not x.is_primary %}<button class="btn btn-ghost btn-sm" type="button" hx-post="/clienti/{{ cu.id }}/referente/{{ x.id }}/principale" hx-vals='{"scheda": "referenti"}'>Rendi principale</button>{% endif %}
+          {% if x.active %}<button class="btn btn-ghost btn-sm" type="button" hx-post="/clienti/{{ cu.id }}/referente/{{ x.id }}/disattiva" hx-vals='{"scheda": "referenti"}'
+                  hx-confirm="{{ x.email }} non riceverà più i solleciti." data-confirm-title="Disattivare il referente?" data-confirm-ok="Disattiva">Disattiva</button>
+          {% else %}<button class="btn btn-ghost btn-sm" type="button" hx-post="/clienti/{{ cu.id }}/referente/{{ x.id }}/attiva" hx-vals='{"scheda": "referenti"}'>Riattiva</button>{% endif %}
+        {% endif %}
+      </td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}{{ empty("users", "Nessun referente", "Senza un indirizzo email i solleciti per email non partono.") }}{% endif %}
+</section>
+{% endif %}
+{% endblock %}
