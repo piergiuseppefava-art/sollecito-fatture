@@ -165,6 +165,12 @@
         <span class="quick-ic">{{ icon("file-up", 18) }}</span>
         <b>Importa fatture</b><span>File XML FatturaPA dal gestionale</span>
       </a>
+      {% if demo and login.can_act %}
+      <button class="quick-tile is-demo" type="button" hx-get="/demo/simulatore" hx-target="#drawer" hx-swap="innerHTML">
+        <span class="quick-ic">{{ icon("flask-conical", 18) }}</span>
+        <b>Simula una risposta</b><span>Solo demo: un cliente risponde a un sollecito, via Mailpit</span>
+      </button>
+      {% endif %}
     </div>
   </section>
 </div>

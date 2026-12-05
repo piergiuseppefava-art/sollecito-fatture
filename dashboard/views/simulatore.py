@@ -3,70 +3,22 @@
 La risposta passa da Mailpit come una vera: poi «Ricevi» nella pagina Oggi.
 """
 
-from datetime import date, timedelta
-
 import streamlit as st
 from sqlalchemy import select
 
 from app.messaging.cli import simulated_reply
-from app.models import Customer, DunningAction, DunningActionItem, Installment, Invoice, Message
+from app.models import Customer, Message
 from app.models.enums import MessageDirection, MessageStatus
 from app.sending.transport import SendError, mailpit_sender
 from dashboard import ui
 from dashboard.common import ctx
-
-# {fattura} = le fatture del messaggio scelto; {data} = un venerdì fra una o due settimane.
-EXAMPLES = {
-    "Già pagato": "Buongiorno, il bonifico è partito ieri dalla nostra banca.\nSaluti",
-    "Promessa": "Buongiorno, abbiamo messo in pagamento {fattura}: il bonifico partirà "
-                "{data}.\nGrazie per la pazienza",
-    "Contestazione": "Buongiorno, per {fattura} non paghiamo: metà del materiale è arrivato "
-                     "danneggiato. Vi abbiamo già mandato le foto.",
-    "Copia fattura": "Buongiorno, potete mandarci copia delle fatture scadute?\nGrazie",
-    "Dilazione": "Buongiorno, possiamo pagare lo scaduto in tre rate mensili?",
-    "Fuori ufficio": "Sono fuori ufficio fino a lunedì con accesso limitato alla posta.",
-    "Contatto sbagliato": "Non mi occupo più dei pagamenti: scrivete a "
-                          "contabilita@nuovo-indirizzo.example",
-}  # fmt: skip
-
-
-MONTHS = (
-    "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre"
-).split()
-DAYS = "lunedì martedì mercoledì giovedì venerdì sabato domenica".split()
-
-
-def promise_day(today: date) -> date:
-    """Il primo venerdì dopo almeno una settimana: una data credibile per una promessa."""
-    d = today + timedelta(days=7)
-    return d + timedelta(days=(4 - d.weekday()) % 7)
-
-
-def long_date(d: date) -> str:
-    return f"{DAYS[d.weekday()]} {d.day} {MONTHS[d.month - 1]}"
-
-
-def invoice_numbers(session, tenant_id: int, message_id: int) -> list[str]:
-    rows = session.execute(
-        select(Invoice.number)
-        .join(Installment, Installment.invoice_id == Invoice.id)
-        .join(DunningActionItem, DunningActionItem.installment_id == Installment.id)
-        .join(DunningAction, DunningAction.id == DunningActionItem.action_id)
-        .where(DunningAction.tenant_id == tenant_id, DunningAction.message_id == message_id)
-        .distinct()
-        .order_by(Invoice.number)
-    ).scalars()  # fmt: skip
-    return list(rows)
-
-
-def example_text(template: str, numbers: list[str], today: date) -> str:
-    if len(numbers) == 1:
-        invoices = f"la fattura {numbers[0]}"
-    elif numbers:
-        invoices = "le fatture " + ", ".join(numbers[:-1]) + f" e {numbers[-1]}"
-    else:
-        invoices = "la fattura"
-    return template.format(fattura=invoices, data=long_date(promise_day(today)))
+from web.views.simulator import (  # noqa: F401  (anche per tests e scripts)
+    EXAMPLES,
+    example_text,
+    invoice_numbers,
+    long_date,
+    promise_day,
+)
 
 
 def render() -> None:

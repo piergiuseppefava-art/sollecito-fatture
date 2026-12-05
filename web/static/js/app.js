@@ -166,6 +166,8 @@
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-drawer-close]")) closeDrawer();
   });
+  // il server chiude il pannello dopo un'azione riuscita (HX-Trigger: drawer-close)
+  document.body.addEventListener("drawer-close", closeDrawer);
 
   document.body.addEventListener("htmx:beforeRequest", (e) => {
     if (e.detail.target && e.detail.target.id === "drawer") {

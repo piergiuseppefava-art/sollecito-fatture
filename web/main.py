@@ -299,6 +299,7 @@ def install(app: FastAPI) -> None:
         report,
         schedule,
         settings,
+        simulator,
     )
 
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
@@ -312,6 +313,7 @@ def install(app: FastAPI) -> None:
     app.include_router(report.router)
     app.include_router(automations.router)
     app.include_router(settings.router)
+    app.include_router(simulator.router)
     app.include_router(router)
 
     @app.exception_handler(NotLoggedIn)

@@ -5302,3 +5302,11 @@ label.check {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.sim-form {
+  max-width: none;
+}
+
+.quick-tile.is-demo {
+  border-style: dashed;
+}

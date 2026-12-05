@@ -1,0 +1,42 @@
+{# Simulatore della demo: la risposta parte verso Mailpit, poi «Ricevi le risposte». #}
+<div class="drawer-head">
+  <div>
+    <div class="eyebrow">Solo demo</div>
+    <h2>Simula la risposta di un cliente</h2>
+    <p class="sub" style="margin-top:6px">Arriva nella casella di prova come una vera; poi «Ricevi le risposte» nella dashboard la legge e la classifica (una chiamata a Claude per risposta).</p>
+  </div>
+  <button class="icon-btn" type="button" data-drawer-close aria-label="Chiudi">{{ icon("x", 18) }}</button>
+</div>
+{% if sent %}
+<form class="drawer-body form-stack sim-form" id="sim-form" hx-post="/demo/simulatore" hx-swap="none">
+  <div class="field">
+    <label for="sim-msg">1. A quale email risponde</label>
+    <select class="select" id="sim-msg" name="messaggio" hx-get="/demo/simulatore" hx-target="#drawer" hx-swap="innerHTML" hx-include="#sim-form" hx-trigger="change">
+      {% for m, name in sent %}<option value="{{ m.id }}" {{ 'selected' if m.id == chosen }}>{{ name }} — {{ m.subject }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="sim-ex">2. Cosa risponde (esempio pronto, che puoi cambiare)</label>
+    <select class="select" id="sim-ex" name="esempio" hx-get="/demo/simulatore" hx-target="#drawer" hx-swap="innerHTML" hx-include="#sim-form" hx-trigger="change">
+      {% for e in examples %}<option value="{{ e }}" {{ 'selected' if e == example }}>{{ e }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="sim-text">Testo della risposta</label>
+    <textarea class="input textarea" id="sim-text" name="testo" rows="6" maxlength="4000" required>{{ text }}</textarea>
+  </div>
+  <div class="field">
+    <label for="sim-from">Mittente diverso (vuoto = il destinatario del sollecito)</label>
+    <input class="input" id="sim-from" name="mittente" type="email" placeholder="es. contabilita@cliente.example">
+  </div>
+</form>
+<div class="drawer-foot">
+  <button class="btn btn-secondary" type="button" data-drawer-close>Annulla</button>
+  <button class="btn btn-primary" type="submit" form="sim-form">{{ icon("send", 16) }} Invia la risposta a Mailpit</button>
+</div>
+{% else %}
+<div class="drawer-body">
+  <p>Nessuna email inviata a cui rispondere: prima «Invia» dai Solleciti pronti.</p>
+</div>
+<div class="drawer-foot"><button class="btn btn-secondary" type="button" data-drawer-close>Chiudi</button></div>
+{% endif %}
