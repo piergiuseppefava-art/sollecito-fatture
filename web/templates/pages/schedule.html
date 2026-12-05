@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, empty, kpi %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{% endblock %}
+{% macro due_list(rows, show_day=False) -%}
+<ul class="due-list">
+  {% for r in rows %}
+  <li>
+    <div>
+      <a class="row-link" href="/fatture/{{ r.line.invoice_id }}" hx-get="/fatture/{{ r.line.invoice_id }}" hx-target="#drawer" hx-swap="innerHTML" hx-push-url="false">{{ r.line.number }}{% if r.line.seq > 1 %} · rata {{ r.line.seq }}{% endif %}</a>
+      <span class="sub"><a class="cell-link" href="/clienti/{{ r.line.customer_id }}">{{ r.customer_name }}</a>{% if show_day %} · {{ r.due | data }}{% endif %}</span>
+    </div>
+    <div class="right">
+      <b class="tabular">{{ r.line.residual | eur }}</b>
+      <span class="sub">{% if r.days is not none and r.days < 0 %}<span class="late">{{ -r.days }} gg di ritardo</span>{% elif r.days == 0 %}scade oggi{% elif r.days is not none %}tra {{ r.days }} gg{% endif %}</span>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+{% block content %}
+{% set nav = 'hx-target="#schedule-results" hx-select="#schedule-results" hx-swap="outerHTML" hx-push-url="true"' %}
+<div class="page-intro">
+  <div>
+    <h2>Scadenzario</h2>
+    <p>Rate aperte per scadenza, spostata al primo giorno lavorativo. Imminenti: entro {{ soon_days }} giorni.</p>
+  </div>
+  <div class="stack">
+    <nav class="segmented" aria-label="Vista">
+      <a class="{{ 'is-active' if f.view == 'calendario' }}" href="{{ f.url(view='calendario', page=1) }}" {% if f.view == 'calendario' %}aria-current="page"{% endif %}>{{ icon("calendar-days", 15) }} Calendario</a>
+      <a class="{{ 'is-active' if f.view == 'lista' }}" href="{{ f.url(view='lista', day=None) }}" {% if f.view == 'lista' %}aria-current="page"{% endif %}>{{ icon("list", 15) }} Lista</a>
+    </nav>
+    <a class="btn btn-secondary" href="{{ f.url('/scadenzario/esporta', page=1) }}" hx-boost="false" download>{{ icon("download", 16) }} Esporta CSV</a>
+  </div>
+</div>
+
+<form class="card filters" id="schedule-filters" action="/scadenzario" method="get"
+      hx-get="/scadenzario" hx-target="#schedule-results" hx-select="#schedule-results" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, submit">
+  {% if f.view == "lista" %}
+    <input type="hidden" name="vista" value="lista">
+  {% else %}
+    <input type="hidden" name="mese" value="{{ f.month.strftime('%Y-%m') }}">
+  {% endif %}
+  <div class="filters-row">
+    <div class="field">
+      <label class="sr-only" for="s-cliente">Cliente</label>
+      <select class="select" id="s-cliente" name="cliente">
+        <option value="">Tutti i clienti</option>
+        {% for cid, name in customers %}<option value="{{ cid }}" {{ 'selected' if f.customer_id == cid }}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if f.view == "lista" %}
+    <div class="field field-date"><label for="s-dal">scade dal</label><input class="input" id="s-dal" name="dal" type="date" value="{{ f.start.isoformat() if f.start else '' }}"></div>
+    <div class="field field-date"><label for="s-al">al</label><input class="input" id="s-al" name="al" type="date" value="{{ f.end.isoformat() if f.end else '' }}"></div>
+    {% endif %}
+    <div class="field field-amount"><label for="s-min">residuo da</label><input class="input" id="s-min" name="min" inputmode="decimal" placeholder="0,00" value="{{ f.low | string | replace('.', ',') if f.low is not none else '' }}"></div>
+    <div class="field field-amount"><label for="s-max">a</label><input class="input" id="s-max" name="max" inputmode="decimal" placeholder="senza limite" value="{{ f.high | string | replace('.', ',') if f.high is not none else '' }}"></div>
+    {% if f.active %}<a class="btn btn-ghost btn-sm" href="{{ f.url(customer_id=None, low=None, high=None, start=None, end=None, page=1) }}">{{ icon("x", 14) }} Togli i filtri</a>{% endif %}
+    <noscript><button class="btn btn-secondary" type="submit">Filtra</button></noscript>
+  </div>
+</form>
+
+<div id="schedule-results">
+  <div class="grid grid-4 kpis">
+    {% set n, v = summary.scadute %}
+    <a class="kpi-link" href="{{ f.url(view='lista', tab='scadute', day=None, page=1) }}">{{ kpi("Scadute", v | eur, ic="calendar-x", note=(n ~ (" rata" if n == 1 else " rate") ~ " oltre la scadenza")) }}</a>
+    {% set n, v = summary.imminenti %}
+    <a class="kpi-link" href="{{ f.url(view='lista', tab='imminenti', day=None, page=1) }}">{{ kpi("Imminenti", v | eur, ic="alarm-clock", note=(n ~ (" rata" if n == 1 else " rate") ~ " entro " ~ soon_days ~ " giorni")) }}</a>
+    {% set n, v = summary.attesa %}
+    <a class="kpi-link" href="{{ f.url(view='lista', tab='attesa', day=None, page=1) }}">{{ kpi("In attesa di pagamento", v | eur, ic="hourglass", note=(n ~ (" rata" if n == 1 else " rate") ~ " non ancora scadute")) }}</a>
+    <a class="kpi-link" href="{{ f.url(view='lista', tab='tutte', day=None, page=1) }}">{{ kpi("Totale aperto", open_total | eur, ic="wallet", note=(open_count ~ (" rata aperta" if open_count == 1 else " rate aperte"))) }}</a>
+  </div>
+
+  {% if f.view == "calendario" %}
+  <div class="sched-grid">
+    <section class="card cal">
+      <div class="card-head cal-head">
+        <div class="cal-nav">
+          <a class="icon-btn" href="{{ f.month_url(-1) }}" {{ nav | safe }} aria-label="Mese precedente">{{ icon("chevron-left", 17) }}</a>
+          <h2>{{ month_names[f.month.month - 1] | capitalize }} {{ f.month.year }}</h2>
+          <a class="icon-btn" href="{{ f.month_url(1) }}" {{ nav | safe }} aria-label="Mese successivo">{{ icon("chevron-right", 17) }}</a>
+          {% if f.month != today.replace(day=1) %}<a class="btn btn-ghost btn-sm" href="{{ f.url(month=today.replace(day=1), day=None) }}" {{ nav | safe }}>Oggi</a>{% endif %}
+        </div>
+        <div class="head-figure"><b>{{ month_total | eur_short }}</b><span>{{ month_count }} {{ 'rata' if month_count == 1 else 'rate' }} nel mese</span></div>
+      </div>
+      <div class="cal-table" role="grid" aria-label="Scadenze di {{ month_names[f.month.month - 1] }} {{ f.month.year }}">
+        <div class="cal-row cal-days" role="row">{% for d in ["lun", "mar", "mer", "gio", "ven", "sab", "dom"] %}<span role="columnheader">{{ d }}</span>{% endfor %}</div>
+        {% for week in weeks %}
+        <div class="cal-row" role="row">
+          {% for x in week %}
+          {% set chosen = f.day == x.day %}
+          <a role="gridcell" class="cal-cell {{ 'is-out' if not x.in_month }} {{ 'is-today' if x.is_today }} {{ 'is-chosen' if chosen }} {{ ('k-' ~ x.kind) if x.kind }}"
+             href="{{ f.url(day=None if chosen else x.day) }}" {{ nav | safe }}
+             aria-label="{{ x.day | data }}{% if x.count %}: {{ x.count }} {{ 'rata' if x.count == 1 else 'rate' }}, {{ x.total | eur }}{% else %}: nessuna scadenza{% endif %}"
+             {% if chosen %}aria-selected="true"{% endif %}>
+            <span class="cal-num">{{ x.day.day }}</span>
+            {% if x.count %}
+            <span class="cal-amount">{{ x.total | eur_short }}</span>
+            <span class="cal-count">{{ x.count }} {{ 'rata' if x.count == 1 else 'rate' }}</span>
+            {% endif %}
+          </a>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="cal-legend">
+        <span><i class="k-scaduta"></i> Scadute</span>
+        <span><i class="k-imminente"></i> Entro {{ soon_days }} giorni</span>
+        <span><i class="k-futura"></i> Più avanti</span>
+        {% if undated %}<span class="muted">{{ undated }} {{ 'rata' if undated == 1 else 'rate' }} senza scadenza: nella lista</span>{% endif %}
+      </div>
+    </section>
+
+    <aside class="card day-panel">
+      {% if f.day %}
+        <div class="card-head"><div><h2>{{ f.day | data }}</h2><p>{{ day_rows | length }} {{ 'rata' if day_rows | length == 1 else 'rate' }}{% if day_rows %} · {{ day_rows | sum(attribute='line.residual') | eur }}{% endif %}</p></div>
+          <a class="icon-btn" href="{{ f.url(day=None) }}" {{ nav | safe }} aria-label="Chiudi il giorno">{{ icon("x", 16) }}</a></div>
+        {% if day_rows %}{{ due_list(day_rows) }}{% else %}{{ empty("calendar-check", "Nessuna scadenza", "In questo giorno non scade nessuna rata aperta.") }}{% endif %}
+      {% else %}
+        <div class="card-head"><div><h2>Prossimi {{ soon_days }} giorni</h2><p>Scegli un giorno nel calendario per vederne le rate.</p></div></div>
+        {% if soon_rows %}{{ due_list(soon_rows[:12], show_day=True) }}
+          {% if soon_rows | length > 12 %}<div class="table-foot"><a class="cell-link" href="{{ f.url(view='lista', tab='imminenti', day=None) }}">Tutte le {{ soon_rows | length }} rate imminenti {{ icon("arrow-right", 14) }}</a></div>{% endif %}
+        {% else %}{{ empty("calendar-check", "Niente in scadenza", "Nei prossimi giorni non scade nessuna rata aperta.") }}{% endif %}
+      {% endif %}
+    </aside>
+  </div>
+
+  {% else %}
+  {% if f.tab != "tutte" %}<input type="hidden" form="schedule-filters" name="scheda" value="{{ f.tab }}">{% endif %}
+  {% if f.sort != "scadenza" or f.desc %}
+    <input type="hidden" form="schedule-filters" name="ordina" value="{{ f.sort }}">
+    <input type="hidden" form="schedule-filters" name="verso" value="{{ 'desc' if f.desc else 'asc' }}">
+  {% endif %}
+  <nav class="status-tabs" aria-label="Rate per stato">
+    {% for key, label in tabs.items() %}
+    <a class="status-tab {{ 'is-active' if f.tab == key }}" href="{{ f.url(tab=key, page=1) }}" {{ nav | safe }}>{{ label }} <span>{{ tab_counts[key] | num }}</span></a>
+    {% endfor %}
+  </nav>
+  <section class="card">
+    <div class="table-head">
+      <span>{{ page.total | num }} {{ 'rata' if page.total == 1 else 'rate' }}{% if f.active %} con questi filtri{% endif %}</span>
+      <span>Residuo <b>{{ listed_total | eur }}</b></span>
+    </div>
+    {% if page.rows %}
+    <div class="table-wrap">
+      <table class="table table-cards schedule">
+        <thead><tr>
+          {% for key, label, cls in [("scadenza", "Scadenza", ""), ("cliente", "Cliente", ""), (None, "Fattura", ""), (None, "Pagamento", ""),
+                                     ("residuo", "Residuo", "right"), (None, "Giorni", "right"), (None, "Stato", "")] %}
+          {% if key %}
+          <th class="{{ cls }}" aria-sort="{{ ('descending' if f.desc else 'ascending') if f.sort == key else 'none' }}">
+            <a class="sort {{ 'is-sorted' if f.sort == key }}" href="{{ f.sort_url(key) }}" {{ nav | safe }}>
+              {{ label }}{% if f.sort == key %}{{ icon("arrow-down" if f.desc else "arrow-up", 13, stroke=2.2) }}{% else %}{{ icon("arrow-up-down", 13) }}{% endif %}</a>
+          </th>
+          {% else %}<th class="{{ cls }}">{{ label }}</th>{% endif %}
+          {% endfor %}
+        </tr></thead>
+        <tbody>
+          {% for r in page.rows %}
+          <tr>
+            <td data-label="Scadenza" class="tabular">{% if r.due %}{{ r.due | data }}{% if r.moved %}<span class="sub" data-tip="Scadenza nel documento: {{ r.line.due_date | data }}, spostata al primo giorno lavorativo">da {{ r.line.due_date | data }}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>
+            <td data-label="Cliente"><a class="cell-link" href="/clienti/{{ r.line.customer_id }}">{{ r.customer_name }}</a></td>
+            <td data-label="Fattura"><a class="row-link mono" href="/fatture/{{ r.line.invoice_id }}" hx-get="/fatture/{{ r.line.invoice_id }}" hx-target="#drawer" hx-swap="innerHTML" hx-push-url="false">{{ r.line.number }}</a>{% if r.line.seq > 1 %}<span class="sub">rata {{ r.line.seq }}</span>{% endif %}</td>
+            <td data-label="Pagamento">{{ methods.get(r.line.payment_method, r.line.payment_method) if r.line.payment_method else "–" }}</td>
+            <td data-label="Residuo" class="right tabular strong">{{ r.line.residual | eur }}{% if r.line.pending %}<span class="sub" data-tip="Incasso abbinato, da confermare">{{ r.line.pending | eur }} in verifica</span>{% endif %}</td>
+            <td data-label="Giorni" class="right nowrap">{% if r.days is none %}<span class="muted">–</span>{% elif r.days < 0 %}<span class="late">{{ -r.days }} gg fa</span>{% elif r.days == 0 %}oggi{% else %}tra {{ r.days }} gg{% endif %}</td>
+            <td data-label="Stato">{{ badge(kind_words[r.kind], kind_tones[r.kind]) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-foot pager">
+      <span>{{ page.first | num }}–{{ page.last | num }} di {{ page.total | num }}</span>
+      <nav class="pages" aria-label="Pagine">
+        {% if page.page > 1 %}<a class="icon-btn" href="{{ f.url(page=page.page - 1) }}" {{ nav | safe }} aria-label="Pagina precedente">{{ icon("chevron-left", 16) }}</a>{% endif %}
+        {% for n in page.window %}
+          {% if n is none %}<span class="gap">…</span>
+          {% elif n == page.page %}<span class="page is-current" aria-current="page">{{ n }}</span>
+          {% else %}<a class="page" href="{{ f.url(page=n) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}
+        {% endfor %}
+        {% if page.page < page.pages %}<a class="icon-btn" href="{{ f.url(page=page.page + 1) }}" {{ nav | safe }} aria-label="Pagina successiva">{{ icon("chevron-right", 16) }}</a>{% endif %}
+      </nav>
+      <span class="per-page">Righe:
+        {% for n in per_page_options %}{% if n == f.per_page %}<b>{{ n }}</b>{% else %}<a href="{{ f.url(per_page=n, page=1) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}{% endfor %}
+      </span>
+    </div>
+    {% elif f.active %}
+      {% call empty("search-x", "Nessuna rata con questi filtri", "Prova a togliere qualche filtro o a cambiare il periodo.") %}
+        <a class="btn btn-secondary" href="{{ f.url(customer_id=None, low=None, high=None, start=None, end=None, page=1) }}">{{ icon("x", 15) }} Togli i filtri</a>
+      {% endcall %}
+    {% else %}
+      {{ empty("calendar-check", "Nessuna rata", "In questa scheda non c'è nessuna rata aperta.") }}
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

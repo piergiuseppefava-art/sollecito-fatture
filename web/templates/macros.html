@@ -25,7 +25,7 @@
 {%- endmacro %}
 
 {% macro badge(label, tone="") -%}
-<span class="badge {{ tone }}">{{ label }}</span>
+<span class="badge{{ (' badge-' ~ tone) if tone }}">{{ label }}</span>
 {%- endmacro %}
 
 {# Livello di sollecito: 1 primo · 2 secondo · 3 ultimo · 4 diffida/personalizzato #}
