@@ -1,0 +1,35 @@
+{# Testo di un modello in sola lettura: segnaposti evidenziati, riempiti sempre dal codice. #}
+<div class="drawer-head">
+  <div>
+    <div class="eyebrow">Modello dei messaggi</div>
+    <h2>«{{ t.name }}»</h2>
+    <div class="stack" style="margin-top:8px">
+      {% for code in t.languages %}<a class="chip{{ ' is-active' if code == t.code }}" hx-get="/automazioni/modelli/{{ t.name }}?lingua={{ code }}" hx-target="#drawer" hx-swap="innerHTML" href="#">{{ code | upper }}</a>{% endfor %}
+    </div>
+  </div>
+  <button class="icon-btn" type="button" data-drawer-close aria-label="Chiudi">{{ icon("x", 18) }}</button>
+</div>
+<div class="drawer-body">
+  {% if t.tone %}<p class="tpl-tone">{{ icon("info", 14) }} Tono: {{ t.tone }}{% if not t.allows_legal %}. Nell'apertura niente parole legali (mora, avvocato, decreto…).{% endif %}</p>{% endif %}
+  <div class="section-title"><h2>Oggetto</h2></div>
+  <p class="tpl-text">{{ t.subject }}</p>
+  <div class="section-title"><h2>Testo</h2></div>
+  <pre class="tpl-text tpl-body">{{ t.body }}</pre>
+  {% if t.openings %}
+  <div class="section-title"><h2>Frasi d'apertura</h2></div>
+  <p class="sub">Scelta dallo storico dei pagamenti del cliente negli ultimi 12 mesi.</p>
+  <dl class="facts facts-rules">
+    {% for label, text in t.openings %}<div><dt>{{ label }}</dt><dd>{{ text }}</dd></div>{% endfor %}
+  </dl>
+  {% endif %}
+  {% if t.placeholders %}
+  <div class="section-title"><h2>Dati inseriti dal codice</h2></div>
+  <dl class="facts facts-rules">
+    {% for name, what in t.placeholders %}<div><dt><mark class="ph">${{ name }}</mark></dt><dd>{{ what }}</dd></div>{% endfor %}
+  </dl>
+  {% endif %}
+  <p class="sub" style="margin-top:20px">Per cambiare il testo per questa azienda: <code>{{ t.override }}</code>. Importi, date e IBAN li scrive sempre il programma.</p>
+</div>
+<div class="drawer-foot">
+  <button class="btn btn-secondary" type="button" data-drawer-close>Chiudi</button>
+</div>

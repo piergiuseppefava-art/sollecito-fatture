@@ -289,6 +289,7 @@ SECURITY_HEADERS = {
 
 def install(app: FastAPI) -> None:
     from web.routes import (  # qui: le rotte importano gli aiuti di questo modulo
+        automations,
         customers,
         dunning,
         invoices,
@@ -304,6 +305,7 @@ def install(app: FastAPI) -> None:
     app.include_router(schedule.router)
     app.include_router(payments.router)
     app.include_router(report.router)
+    app.include_router(automations.router)
     app.include_router(router)
 
     @app.exception_handler(NotLoggedIn)

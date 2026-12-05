@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Sistema</span>{% endblock %}
+{% macro yes(v, on="sì", off="no") %}{{ badge(on, "ok") if v else badge(off) }}{% endmacro %}
+{% macro tpl(name) -%}
+{% if name %}<button class="link-btn" type="button" hx-get="/automazioni/modelli/{{ name }}" hx-target="#drawer" hx-swap="innerHTML">{{ icon("file-text", 14) }} Vedi il testo</button>{% endif %}
+{%- endmacro %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Automazioni</h2>
+    <p>Cosa fa il sistema da solo e quando chiede a una persona. Qui si leggono; si cambiano nel file <code>{{ config_file }}</code>.</p>
+  </div>
+</div>
+
+{# --- stato ---------------------------------------------------------------------------- #}
+<div class="grid grid-4 kpis auto-status">
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-ic">{{ icon("refresh-cw", 16) }}</span><span class="kpi-label">Ultimo giro dei solleciti</span></div>
+    <div class="kpi-value kpi-value-sm">{{ s.last_run | data if s.last_run else "mai" }}</div>
+    <div class="kpi-foot"><span class="kpi-note">{% if s.last_run == today %}oggi{% elif s.last_run %}il motore propone i passi del giorno{% else %}«Prepara i solleciti di oggi» lo avvia{% endif %}</span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-ic">{{ icon("send", 16) }}</span><span class="kpi-label">Invii</span></div>
+    <div class="kpi-value kpi-value-sm">{% if s.pause %}{{ badge("Sospesi", "crit") }}{% elif s.today_problem %}{{ badge("Non oggi", "warn") }}{% else %}{{ badge("Attivi oggi", "ok") }}{% endif %}</div>
+    <div class="kpi-foot"><span class="kpi-note">{% if s.paused_by_company %}dal {{ s.paused_on | data }}, vedi sotto{% elif s.pause %}per tutte le aziende (file .env){% elif s.today_problem %}oggi: {{ s.today_problem }}{% else %}partono dopo l'approvazione{% endif %}</span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-ic">{{ icon("calendar-days", 16) }}</span><span class="kpi-label">Prossimo giorno d'invio</span></div>
+    <div class="kpi-value kpi-value-sm">{{ s.next_send | data if s.next_send else "–" }}</div>
+    <div class="kpi-foot"><span class="kpi-note">{{ send_days }}</span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-ic">{{ icon("landmark", 16) }}</span><span class="kpi-label">Estratti conto</span></div>
+    <div class="kpi-value kpi-value-sm">{% if s.stale %}{{ badge(s.stale | length ~ (" conto indietro" if s.stale | length == 1 else " conti indietro"), "warn") }}{% else %}{{ badge("Aggiornati", "ok") }}{% endif %}</div>
+    <div class="kpi-foot"><span class="kpi-note">servono fino al {{ s.required | data }}{% if s.stale %} · <a class="cell-link" href="/incassi?scheda=estratti">carica</a>{% endif %}</span></div>
+  </div>
+</div>
+
+{% if can_switch %}
+<section class="card switch-card{{ ' is-paused' if s.paused_by_company }}">
+  <div class="switch-text">
+    <span class="kpi-ic">{{ icon("pause" if not s.paused_by_company else "play", 16) }}</span>
+    <div>
+      <h2>Interruttore degli invii</h2>
+      <p>{% if s.paused_by_company %}<b>Sospesi da {{ s.paused_by }} il {{ s.paused_on | data }}{{ (": " ~ s.paused_reason) if s.paused_reason }}.</b><br>Nessun sollecito, preavviso o avviso parte finché non li riprendi. Il motore continua a proporre i passi.{% else %}Per fermare subito ogni messaggio ai clienti (per esempio un errore negli estratti o una verifica in corso). Resta registrato chi l'ha fatto e perché.{% endif %}
+      {% if s.pause_env %}<br><b>Sospesi anche per tutte le aziende da <code>SOLLECITO_INVII_SOSPESI</code> nel file .env:</b> quello si toglie solo dal file.{% endif %}</p>
+    </div>
+  </div>
+  {% if s.paused_by_company %}
+    <button class="btn btn-primary" type="button" hx-post="/automazioni/riprendi"
+            hx-confirm="I messaggi approvati partiranno al prossimo invio, dopo i soliti controlli."
+            data-confirm-title="Riprendere gli invii?" data-confirm-ok="Riprendi">{{ icon("play", 16) }} Riprendi gli invii</button>
+  {% else %}
+    <div class="switch-actions">
+      <button class="btn btn-danger" type="button" data-toggle="pause-form">{{ icon("pause", 16) }} Sospendi gli invii</button>
+      <form class="reason-form" id="pause-form" hidden hx-post="/automazioni/sospendi">
+        <label for="pause-reason">Perché? Lo vedranno tutti nella pagina e negli avvisi.</label>
+        <div class="stack"><input class="input" id="pause-reason" name="motivo" required maxlength="500" placeholder="Es. verifica degli estratti di settembre">
+          <button class="btn btn-danger" type="submit">Sospendi</button></div>
+      </form>
+    </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{# --- scala dei solleciti ------------------------------------------------------------- #}
+<section class="card">
+  <div class="card-head">
+    <div><h2>Scala dei solleciti</h2><p>Per ogni cliente con rate scadute il sistema apre una pratica e segue questi passi; si ferma quando paga, promette, contesta o viene bloccato.</p></div>
+  </div>
+  <ol class="ladder">
+    {% for st in steps %}
+    <li class="ladder-step">
+      <span class="ladder-dot{{ ' is-task' if st.kind == 'task' }}">{{ icon("send" if st.kind == "message" else ("phone" if "telefon" in st.key else "briefcase"), 15) }}</span>
+      <div class="ladder-body">
+        <div class="ladder-head">
+          <h3>{{ st.title }}</h3>
+          <span class="ladder-when">{{ st.when }}{% if not loop.first %} · circa {{ st.total_days }} giorni dalla scadenza{% endif %}</span>
+        </div>
+        <dl class="ladder-facts">
+          <div><dt>Canale</dt><dd>{{ st.channel }}</dd></div>
+          {% if st.assign_to %}<div><dt>A chi va</dt><dd>{{ st.assign_to }}</dd></div>{% endif %}
+          <div><dt>Approvazione</dt><dd>{{ "una persona approva" if st.approval else "parte da solo" }}</dd></div>
+          {% if st.template %}<div><dt>Testo</dt><dd>modello «{{ st.template }}» {{ tpl(st.template) }}</dd></div>{% endif %}
+        </dl>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="card-section">
+    <h3 class="chart-sub">Fuori dalla scala</h3>
+    <ul class="rule-list">
+      <li><b>Preavviso prima della scadenza</b> {{ yes(d.reminder.enabled, "attivo", "spento") }}
+        {% if d.reminder.enabled %}<span>{{ d.reminder.days_before_due }} giorni prima, per {{ reminder_methods }}, a chi non ha pratiche aperte; {{ "una persona approva" if d.reminder.requires_approval else "parte da solo" }}. {{ tpl(d.reminder.template) }}</span>{% endif %}</li>
+      <li><b>Ringraziamento quando la pratica si chiude pagata</b> {{ yes(d.thank_you.enabled, "attivo", "spento") }}
+        {% if d.thank_you.enabled %}<span>{{ "una persona approva" if d.thank_you.requires_approval else "parte da solo" }}. {{ tpl(d.thank_you.template) }}</span>{% endif %}</li>
+      <li><b>Conferma di una promessa registrata da una persona</b> {{ yes(d.promise_confirmation.enabled, "attivo", "spento") }}
+        {% if d.promise_confirmation.enabled %}<span>{{ "una persona approva" if d.promise_confirmation.requires_approval else "parte da solo" }}. {{ tpl(d.promise_confirmation.template) }}</span>{% endif %}</li>
+      <li><b>Invio dei documenti chiesti dal cliente</b> <span>{{ "una persona approva" if rep.documents_requires_approval else "parte da solo" }}. {{ tpl(rep.documents_template) }}</span></li>
+    </ul>
+  </div>
+</section>
+
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Regole dei solleciti</h2><p>Quando non si sollecita e quando si aspetta</p></div></div>
+    <dl class="facts facts-rules">
+      <div><dt>Approvazione</dt><dd>{{ approval_mode }}</dd></div>
+      <div><dt>Giorni d'invio</dt><dd>{{ send_days }}{% if d.skip_holidays %}, festivi esclusi{% endif %}</dd></div>
+      <div><dt>Periodi di pausa</dt><dd>{{ quiet | join("; ") if quiet else "nessuno" }}</dd></div>
+      <div><dt>Scaduto minimo</dt><dd>{{ d.min_amount | eur }} per cliente</dd></div>
+      <div><dt>Rata minima</dt><dd>{{ d.min_installment_residual | eur }} di residuo (sotto: spese bancarie trattenute)</dd></div>
+      <div><dt>Pagamento parziale</dt><dd>{{ partial }}</dd></div>
+      <div><dt>Proposta scartata</dt><dd>riproposta non prima di {{ d.discard_retry_days }} giorni</dd></div>
+      <div><dt>Approvata e non inviata</dt><dd>torna in approvazione dopo {{ m.send_max_delay_days }} giorni lavorativi</dd></div>
+      <div><dt>Estratti conto</dt><dd>si sollecita solo con gli estratti aggiornati (arrivano {{ d.bank_data_lag_days }} {{ "giorno" if d.bank_data_lag_days == 1 else "giorni" }} dopo)</dd></div>
+      <div><dt>Esito delle RiBa</dt><dd>si aspetta {{ d.riba_outcome_days }} giorni</dd></div>
+      <div><dt>Limite di sicurezza</dt><dd>oltre {{ m.volume_guard.factor }} volte la media di {{ m.volume_guard.window_days }} giorni serve una conferma</dd></div>
+      <div><dt>Clienti esclusi</dt><dd>{% if excluded %}{% for code, why in excluded %}{{ code }}: {{ why }}{{ "; " if not loop.last }}{% endfor %}{% else %}nessuno{% endif %}</dd></div>
+    </dl>
+  </section>
+
+  <div class="stack-col">
+    <section class="card">
+      <div class="card-head"><div><h2>Riconciliazione degli incassi</h2><p>Come il sistema abbina i movimenti della banca</p></div></div>
+      <dl class="facts facts-rules">
+        <div><dt>Tolleranza</dt><dd>fino a {{ r.amount_tolerance | eur }} di differenza (spese bancarie)</dd></div>
+        <div><dt>Somiglianza dei nomi</dt><dd>almeno {{ r.name_similarity }} su 100 per proporre un cliente</dd></div>
+        <div><dt>Combinazioni</dt><dd>fino a {{ r.max_combination_items }} rate aperte considerate</dd></div>
+        <div><dt>Aiuto di Claude</dt><dd>{{ yes(llm_reconciliation, "acceso", "spento") }}{% if llm_reconciliation %} {{ r.llm.model }}, al più {{ r.llm.max_calls }} chiamate per giro{% endif %}</dd></div>
+        <div><dt>Nel dubbio</dt><dd>il movimento va in coda e decide una persona</dd></div>
+      </dl>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><h2>Risposte dei clienti</h2><p>Claude classifica; date e importi li calcola il codice</p></div></div>
+      <dl class="facts facts-rules">
+        <div><dt>Classificazione</dt><dd>{{ yes(rep.enabled, "accesa", "spenta") }}{% if rep.enabled %} {{ rep.model }}, al più {{ rep.max_calls }} chiamate per giro{% endif %}</dd></div>
+        <div><dt>Sicurezza minima</dt><dd>{{ (rep.threshold * 100) | num }}% per agire da solo, {{ (rep.threshold_external * 100) | num }}% se tocca il cliente</dd></div>
+        <div><dt>«Già pagato»</dt><dd>solleciti sospesi {{ rep.paid_claim_days }} giorni lavorativi in attesa dell'incasso</dd></div>
+        <div><dt>Promessa senza data</dt><dd>sospesi {{ rep.undated_promise_days }} giorni, poi decide una persona</dd></div>
+        <div><dt>Promessa lontana</dt><dd>oltre {{ rep.max_promise_days }} giorni la conferma una persona</dd></div>
+        <div><dt>Richiesta di dilazione</dt><dd>sospesi {{ rep.extension_days }} giorni; {{ extensions }}</dd></div>
+        <div><dt>Contestazioni</dt><dd>vanno a: {{ disputes }}</dd></div>
+      </dl>
+    </section>
+  </div>
+</div>
+<p class="page-foot-note">{{ icon("info", 14) }} Dopo una modifica al file, il controllo: <code>uv run python -m app.config valida {{ slug }}</code>. Le nuove regole valgono dal giro successivo.</p>
+{% endblock %}
