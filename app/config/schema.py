@@ -95,6 +95,7 @@ SCHEMA: dict[str, Any] = {
         "default_terms": FREE,
         "excluded_months": FREE,
         "excluded_shift_day": FREE,
+        "due_soon_days": FREE,
     },
     "reconciliation": {
         "operation_categories": [{"match": FREE, "category": FREE}],

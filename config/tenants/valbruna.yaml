@@ -129,6 +129,7 @@ scheduling:
   default_terms: 30DF
   excluded_months: [8, 12]            # agosto e dicembre: la scadenza slitta...
   excluded_shift_day: 10              # ... al 10 del mese successivo
+  due_soon_days: 7              # «in scadenza»: fatture che scadono entro 7 giorni
 
 # --- Riconciliazione incassi ----------------------------------------------------------
 reconciliation:

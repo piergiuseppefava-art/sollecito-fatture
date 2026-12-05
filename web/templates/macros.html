@@ -1,4 +1,6 @@
 {# Componenti riutilizzabili. Ogni testo passa dall'escape automatico di Jinja. #}
+{% set k_icons = {"open": "wallet", "late_count": "file-clock", "overdue": "triangle-alert",
+                  "sent": "send", "collected": "landmark", "recovered": "circle-check"} %}
 
 {% macro brand(company=None) -%}
 <a class="sb-brand" href="/" data-tip="Sollecito">
@@ -77,4 +79,38 @@
     <span><b>{{ n.title }}</b><p>{{ n.text }}</p></span>
   </a>
   {% endfor %}
+{%- endmacro %}
+
+{# Numero principale dalla dashboard (KpiView): confronto e andamento. #}
+{% macro kpi_card(k) -%}
+<div class="card kpi">
+  <div class="kpi-top">
+    <span class="kpi-ic">{{ icon(k_icons.get(k.key, "euro"), 16) }}</span>
+    <span class="kpi-label">{{ k.label }}</span>
+    <span class="tip" tabindex="0" data-tip="{{ k.tip }}">{{ icon("info", 14) }}</span>
+  </div>
+  <div class="kpi-value">{{ k.value }}{% if k.unit %}<small>{{ k.unit }}</small>{% endif %}</div>
+  <div class="kpi-foot">
+    <div>
+      {% if k.delta %}
+      <span class="delta is-{{ k.tone }}">{{ icon({"up": "arrow-up-right", "down": "arrow-down-right"}.get(k.direction, "arrow-right"), 13, stroke=2.2) }}{{ k.delta }}</span>
+      {% endif %}
+      {% if k.note %}<span class="kpi-note">{{ k.note }}</span>{% endif %}
+    </div>
+    {{ k.spark }}
+  </div>
+</div>
+{%- endmacro %}
+
+{# I numeri di un grafico in tabella: chi non vede il grafico o vuole i valori esatti. #}
+{% macro chart_table(points, first, second) -%}
+<details class="chart-data">
+  <summary>{{ icon("chevron-right", 14) }} Vedi i dati</summary>
+  <table class="table table-compact">
+    <thead><tr><th>{{ first }}</th><th class="right">{{ second }}</th></tr></thead>
+    <tbody>
+      {% for p in points %}<tr><td>{{ p.title }}{% if p.note %} <span class="sub-inline">({{ p.note }})</span>{% endif %}</td><td class="right">{{ p.shown }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</details>
 {%- endmacro %}

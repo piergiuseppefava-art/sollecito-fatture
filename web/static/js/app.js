@@ -192,6 +192,41 @@
     dlg.showModal();
   });
 
+  // ------------------------------------------------------------ suggerimento dei grafici
+  // Ogni colonna, mese o riga di un grafico porta i suoi dati in data-tt-*: si mostrano qui
+  // con textContent al passaggio del mouse o con il fuoco della tastiera.
+  function showTip(el, x, y) {
+    const tip = $("#chart-tip");
+    if (!tip) return;
+    tip.querySelector("b").textContent = el.dataset.ttValue || "";
+    tip.querySelector("span").textContent = el.dataset.ttTitle || "";
+    tip.querySelector("small").textContent = el.dataset.ttNote || "";
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let left = x + 14, top = y - h - 12;
+    if (left + w > window.innerWidth - 8) left = x - w - 14;
+    if (top < 8) top = y + 16;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+  function hideTip() {
+    const tip = $("#chart-tip");
+    if (tip) tip.hidden = true;
+  }
+  document.addEventListener("pointermove", (e) => {
+    const el = e.target.closest && e.target.closest("[data-tt-value]");
+    if (el) showTip(el, e.clientX, e.clientY);
+    else hideTip();
+  });
+  document.addEventListener("focusin", (e) => {
+    const el = e.target.closest && e.target.closest("[data-tt-value]");
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    showTip(el, r.left + r.width / 2, r.top);
+  });
+  document.addEventListener("focusout", hideTip);
+  window.addEventListener("scroll", hideTip, { passive: true });
+
   // ------------------------------------------------------------ dopo ogni cambio di pagina
   function settle() {
     showFlash();

@@ -155,6 +155,7 @@ scheduling:
   default_terms: null            # termini per i clienti senza codice (vuoto = non calcolare)
   excluded_months: []            # es. [8, 12]: scadenze di agosto e dicembre slittano
   excluded_shift_day: 10         # ... al 10 del mese successivo
+  due_soon_days: 7              # «in scadenza»: fatture che scadono entro 7 giorni
 
 # --- Riconciliazione incassi (Fase 5) -------------------------------------------------
 reconciliation:

@@ -53,6 +53,7 @@ class SchedulingConfig:
     default_terms: str | None = None  # termini se il cliente non ne ha (None = non calcolare)
     excluded_months: tuple[int, ...] = ()  # mesi esclusi per tutti i clienti
     excluded_shift_day: int = 10  # giorno del mese successivo a cui slitta la scadenza
+    due_soon_days: int = 7  # «in scadenza»: scade entro questi giorni (interfaccia web)
 
 
 @dataclass(frozen=True)

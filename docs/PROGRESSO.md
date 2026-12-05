@@ -1900,3 +1900,40 @@ rifatti, poi via Streamlit.
 serve un utente nel database `sollecito_demo` (creato `giulia.ferri@lorvani.example`, operatore
 inventato; la password la imposta l'utente con `web.cli password`). Le prove della demo e il
 video passeranno alla nuova interfaccia al passo 7.
+
+### Passo 2 — Dashboard (fatto, 2026-12-05)
+- **Stato delle fatture** (`app/reporting/invoices.py`, servirà anche a Fatture e Clienti):
+  uno solo per fattura, nell'ordine deciso dall'utente: Pagata → In contestazione → Sollecito
+  inviato → Scaduta → Parzialmente pagata → In scadenza → Da saldare. «In scadenza» = la prima
+  rata aperta scade entro `scheduling.due_soon_days` giorni (nuova voce nel file dell'azienda,
+  7 per Lorvani, Valbruna e il modello). Per ogni fattura anche residuo, ritardo, ultimo
+  sollecito e prossima azione in parole (approva, ferma, promessa, passo della pratica).
+  Note di credito escluse. Date di lavoro (`planned_on`, data contabile), non dell'orologio:
+  la demo su una data simulata torna.
+- **Numeri** (`app/reporting/dashboard.py`): Da incassare, Fatture scadute, Insoluti (confronto
+  con 30 giorni prima), Solleciti inviati (ultimi 30 giorni), Incassato nel mese (stessi giorni
+  del mese prima), Fatture recuperate (delle sollecitate negli ultimi 90 giorni, quante pagate
+  per intero; confronto con i 90 giorni prima). Ogni numero con andamento di 6 mesi, freccia
+  e colore separati (più insoluti = rosso, più incassi = verde, più credito = neutro) e una
+  spiegazione al passaggio del mouse. Sulla demo al 7/9: 0,8 secondi.
+- **Grafici** (`web/charts.py`, SVG dal codice, regole della skill dataviz): incassi per mese
+  (12 mesi, il mese in corso più chiaro), evoluzione degli insoluti (area con linea verticale
+  al passaggio), fatture per stato (barre orizzontali con conteggio, residuo nel suggerimento),
+  solleciti inviati e incassato dopo un sollecito (due grafici affiancati: niente doppio asse).
+  Suggerimento con mouse e tastiera, testo con `textContent`; sotto ogni grafico «Vedi i dati»
+  con la tabella. Ogni grafico è disegnato in due misure (pagina e telefono) perché le scritte
+  di un SVG rimpiccioliscono con lui.
+- **Pagina:** saluto, 6 numeri, incassi accanto a «Da fare oggi», grafici, «Fatture che
+  richiedono attenzione» (le 8 più pesanti per residuo × ritardo, con collegamenti a fattura e
+  cliente; su telefono diventano schede), «Attività recenti» (solleciti, incassi, scadenze,
+  risposte degli ultimi 15 giorni, al massimo 3 per tipo) e «Azioni rapide».
+- **Azioni rapide:** «Prepara i solleciti» e «Ricevi le risposte» fanno quello che facevano i
+  pulsanti della pagina Oggi (motore + testi; esiti di consegna + risposte con classificazione,
+  che chiama Claude per ogni risposta nuova); la pagina si aggiorna con il messaggio. Vietate
+  al ruolo sola lettura (403) e senza codice CSRF; in caso di errore si annulla tutto.
+  «Abbina un incasso» e «Importa fatture» portano alle sezioni (passi 5 e 3).
+- Guardata con Playwright a 1440, 1024 e 390 pixel: nessun errore nella console.
+- Test: 10 nuovi in `tests/test_web_dashboard.py`; 663 passati, `alembic check` e `ruff` puliti.
+
+**Aperto:** l'utente guarda la dashboard; poi il passo 3 (fatture e dettaglio). I collegamenti
+a `/fatture/N` e `/clienti/N` portano per ora alla pagina «in arrivo».

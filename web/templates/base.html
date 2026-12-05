@@ -15,7 +15,7 @@
 {% block body %}
 <body hx-boost="true">
 {% from "macros.html" import brand %}
-<div class="shell" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+<div class="shell" id="shell" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
   <aside class="sb" aria-label="Navigazione">
     {{ brand(company) }}
     <nav class="sb-nav" aria-label="Menu principale">
@@ -131,6 +131,7 @@
 </dialog>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="chart-tip" id="chart-tip" role="tooltip" hidden><b></b><span></span><small></small></div>
 {% if flash %}<template id="flash" data-kind="{{ flash.kind }}" data-text="{{ flash.text }}"></template>{% endif %}
 </body>
 {% endblock %}

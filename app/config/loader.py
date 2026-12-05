@@ -171,12 +171,15 @@ def _parse(slug: str, data: dict) -> TenantConfig:
             default_terms=sched_raw.get("default_terms"),
             excluded_months=tuple(int(x) for x in sched_raw.get("excluded_months") or ()),
             excluded_shift_day=int(sched_raw.get("excluded_shift_day", 10)),
+            due_soon_days=int(sched_raw.get("due_soon_days", 7)),
         )
     except ValueError as exc:
         raise ConfigError(f"scheduling: {exc}") from exc
     buckets = scheduling.aging_buckets
     if not buckets or list(buckets) != sorted(set(buckets)) or buckets[0] < 1:
         raise ConfigError("scheduling.aging_buckets: servono soglie crescenti maggiori di 0")
+    if scheduling.due_soon_days < 0:
+        raise ConfigError("scheduling.due_soon_days: serve un numero di giorni, 0 o più")
 
     payment_terms = {}
     for code, entry in (data.get("payment_terms") or {}).items():

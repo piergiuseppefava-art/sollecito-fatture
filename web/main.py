@@ -19,8 +19,10 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.sending.transport import SendError
 from web import auth
 from web.charts import sparkline
 from web.context import Ctx, database_name, db, is_demo, make_ctx, working_day
@@ -29,6 +31,7 @@ from web.icons import icon
 from web.nav import GROUP_OF, GROUPS, ITEMS
 from web.notifications import notices
 from web.search import search
+from web.views import dashboard as dashboard_view
 
 HERE = Path(__file__).parent
 FLASH = "sollecito_avviso"
@@ -216,7 +219,31 @@ def section(request: Request, c: Ctx, slug: str, crumb: str | None = None) -> HT
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, c: PageCtx):
-    return section(request, c, "dashboard")
+    return render(request, "pages/dashboard.html", c, active="dashboard", title="Dashboard",
+                  group=None, todo=notices(c), **dashboard_view.context(c))  # fmt: skip
+
+
+def run_action(request: Request, c: Ctx, fn, page) -> Response:
+    """Azione di una persona: commit e pagina aggiornata con il messaggio, o annulla tutto."""
+    if not c.login.can_act:
+        raise HTTPException(status_code=403, detail="Il tuo ruolo è di sola lettura.")
+    try:
+        text = fn(c)
+        c.db.commit()
+    except (ValueError, SendError, SQLAlchemyError) as exc:
+        c.db.rollback()
+        return toast(Response(status_code=204), f"Non fatto: {exc}", "err")
+    return toast(page(request, c), text)
+
+
+@router.post("/azioni/prepara-solleciti", response_class=HTMLResponse)
+def prepare_dunning(request: Request, c: ActionCtx):
+    return run_action(request, c, dashboard_view.prepare, dashboard)
+
+
+@router.post("/azioni/ricevi-risposte", response_class=HTMLResponse)
+def receive_replies(request: Request, c: ActionCtx):
+    return run_action(request, c, dashboard_view.receive, dashboard)
 
 
 @router.get("/componenti", response_class=HTMLResponse)

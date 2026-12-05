@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, notice_rows, empty, kpi_card, chart_table %}
+{% block crumbs %}<a href="/">Sollecito</a>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Buongiorno, {{ login.user.full_name.split()[0] }}.</h2>
+    <p>{{ today | data_lunga | capitalize }} · {{ company }}</p>
+  </div>
+</div>
+
+<div class="grid grid-3 kpis">
+  {% for k in kpis %}{{ kpi_card(k) }}{% endfor %}
+</div>
+
+<div class="grid grid-main">
+  {% set chart, pts = charts.collected %}
+  <section class="card chart-card">
+    <div class="card-head">
+      <div><h2>Incassi</h2><p>Pagamenti abbinati alle fatture, per mese</p></div>
+      <div class="head-figure"><b>{{ collected_year | eur_short }}</b><span>negli ultimi 12 mesi</span></div>
+    </div>
+    <div class="chart-body">{{ chart }}</div>
+    {{ chart_table(pts, "Mese", "Incassato") }}
+  </section>
+
+  <section class="card todo-card">
+    <div class="card-head">
+      <div><h2>Da fare oggi</h2><p>Dalla più urgente</p></div>
+      {% if todo %}<span class="badge badge-blue no-dot">{{ todo | length }}</span>{% endif %}
+    </div>
+    {% if todo %}
+      <div class="notice-list">{{ notice_rows(todo) }}</div>
+    {% else %}
+      {{ empty("circle-check", "Niente da fare, per ora", "Estratti conto, incassi, solleciti e risposte sono a posto.") }}
+    {% endif %}
+  </section>
+</div>
+
+<div class="grid grid-2">
+  {% set chart, pts = charts.overdue %}
+  <section class="card chart-card">
+    <div class="card-head">
+      <div><h2>Evoluzione degli insoluti</h2><p>Scaduto non pagato a fine mese</p></div>
+      <div class="head-figure"><b>{{ d.kpis[2].value | eur_short }}</b><span>oggi</span></div>
+    </div>
+    <div class="chart-body">{{ chart }}</div>
+    {{ chart_table(pts, "Mese", "Scaduto") }}
+  </section>
+
+  <section class="card chart-card">
+    <div class="card-head">
+      <div><h2>Fatture per stato</h2><p>Emesse negli ultimi 12 mesi e quelle ancora aperte</p></div>
+      <div class="head-figure"><b>{{ open_residual | eur_short }}</b><span>ancora aperto</span></div>
+    </div>
+    <ul class="hbars" aria-label="Numero di fatture per stato">
+      {% for s in d.statuses %}
+      <li class="hbar hit" tabindex="0" data-tt-title="{{ s.status }}"
+          data-tt-value="{{ s.count | num }} {{ 'fattura' if s.count == 1 else 'fatture' }}"
+          data-tt-note="{{ ('residuo ' ~ (s.residual | eur)) if s.residual else ('importo ' ~ (s.total | eur)) }}"
+          aria-label="{{ s.status }}: {{ s.count }} fatture">
+        <span class="hbar-label">{{ status(s.status) }}</span>
+        <span class="hbar-track">{% if s.count %}<i style="width: {{ '%.1f' % (s.count / status_max * 100) }}%"></i>{% endif %}</span>
+        <span class="hbar-value">{{ s.count | num }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="card chart-card">
+  <div class="card-head">
+    <div><h2>Solleciti e pagamenti recuperati</h2><p>Per mese: solleciti inviati e incassi arrivati su fatture già sollecitate</p></div>
+  </div>
+  <div class="grid grid-2 twin">
+    {% set chart, pts = charts.sent %}
+    <div>
+      <h3 class="chart-sub">Solleciti inviati</h3>
+      <div class="chart-body">{{ chart }}</div>
+      {{ chart_table(pts, "Mese", "Solleciti") }}
+    </div>
+    {% set chart, pts = charts.recovered %}
+    <div>
+      <h3 class="chart-sub">Incassato dopo un sollecito</h3>
+      <div class="chart-body">{{ chart }}</div>
+      {{ chart_table(pts, "Mese", "Incassato") }}
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div><h2>Fatture che richiedono attenzione</h2><p>Le più importanti per importo e ritardo</p></div>
+    <a class="btn btn-ghost btn-sm" href="/fatture">Tutte le fatture {{ icon("arrow-right", 15) }}</a>
+  </div>
+  {% if d.attention %}
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr>
+        <th>Cliente</th><th>Fattura</th><th>Scadenza</th><th class="right">Ritardo</th>
+        <th class="right">Residuo</th><th>Stato</th><th>Prossima azione</th>
+      </tr></thead>
+      <tbody>
+        {% for r in d.attention %}
+        <tr>
+          <td data-label="Cliente"><a class="row-link" href="/clienti/{{ r.customer_id }}">{{ r.customer_name }}</a></td>
+          <td data-label="Fattura"><a class="row-link mono" href="/fatture/{{ r.invoice_id }}">{{ r.number }}</a>
+            <span class="sub">del {{ r.issue_date | data }}</span></td>
+          <td data-label="Scadenza" class="tabular">{{ r.due_date | data }}</td>
+          <td data-label="Ritardo" class="right"><span class="late">{{ r.days_overdue }} gg</span></td>
+          <td data-label="Residuo" class="right strong">{{ r.residual | eur }}</td>
+          <td data-label="Stato">{{ status(r.status) }}{% if r.last_dunning_on %}<span class="sub">ultimo il {{ r.last_dunning_on | data }}</span>{% endif %}</td>
+          <td data-label="Prossima azione" class="next">{{ r.next_action }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    {{ empty("circle-check", "Nessuna fattura scaduta", "Tutte le fatture sono pagate o non ancora scadute.") }}
+  {% endif %}
+</section>
+
+<div class="grid grid-main">
+  <section class="card">
+    <div class="card-head"><div><h2>Attività recenti</h2><p>Ultimi 15 giorni</p></div></div>
+    {% if d.activity %}
+    <ul class="activity">
+      {% for a in d.activity %}
+      <li>
+        <span class="act-ic act-{{ a.kind }}">{{ icon(activity_icons[a.kind], 15) }}</span>
+        <div class="act-text">
+          {% if a.href %}<a href="{{ a.href }}">{{ a.title }}</a>{% else %}<b>{{ a.title }}</b>{% endif %}
+          <span>{{ a.who }}{% if a.amount is not none %} · {{ a.amount | eur }}{% endif %}</span>
+        </div>
+        <time>{{ a.on | data }}</time>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      {{ empty("clock", "Nessuna attività recente", "Solleciti, incassi e risposte degli ultimi 15 giorni compariranno qui.") }}
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div><h2>Azioni rapide</h2><p>Quello che fai più spesso</p></div></div>
+    <div class="quick">
+      <button class="quick-tile" type="button" hx-post="/azioni/prepara-solleciti"
+              hx-target="#shell" hx-select="#shell" hx-swap="outerHTML" {% if not login.can_act %}disabled{% endif %}>
+        <span class="quick-ic">{{ icon("send", 18) }}</span>
+        <b>Prepara i solleciti</b><span>Il sistema propone il passo giusto per chi è in ritardo</span>
+        <span class="quick-spin htmx-indicator">{{ icon("loader-circle", 16) }}</span>
+      </button>
+      <button class="quick-tile" type="button" hx-post="/azioni/ricevi-risposte"
+              hx-target="#shell" hx-select="#shell" hx-swap="outerHTML" {% if not login.can_act %}disabled{% endif %}>
+        <span class="quick-ic">{{ icon("inbox", 18) }}</span>
+        <b>Ricevi le risposte</b><span>Legge e classifica le email dei clienti</span>
+        <span class="quick-spin htmx-indicator">{{ icon("loader-circle", 16) }}</span>
+      </button>
+      <a class="quick-tile" href="/incassi">
+        <span class="quick-ic">{{ icon("arrow-right-left", 18) }}</span>
+        <b>Abbina un incasso</b><span>Un movimento della banca a una fattura</span>
+      </a>
+      <a class="quick-tile" href="/fatture">
+        <span class="quick-ic">{{ icon("file-up", 18) }}</span>
+        <b>Importa fatture</b><span>File XML FatturaPA dal gestionale</span>
+      </a>
+    </div>
+  </section>
+</div>
+{% endblock %}
