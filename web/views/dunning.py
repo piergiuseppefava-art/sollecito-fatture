@@ -5,17 +5,32 @@ dalle funzioni che usano già i comandi: `approve`/`discard` del motore, `edit_m
 `pipeline.send_messages`. Qui solo la loro forma per la pagina e i testi per le persone.
 """
 
-from dataclasses import dataclass, replace
+from collections import defaultdict
+from dataclasses import dataclass, field, replace
 from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
 from urllib.parse import urlencode
 
+from sqlalchemy import select
+
 from app import pipeline
-from app.dunning.engine import approve
-from app.messaging.compose import Composer, task_sheet
-from app.messaging.edit import VARIABLES, prepare_edit, text_html
-from app.models import DunningAction, Message
+from app.dunning import personalized
+from app.dunning.engine import DunningError, approve
+from app.messaging.compose import ComposeError, Composer, task_sheet
+from app.messaging.edit import VARIABLES, Draft, EditError, prepare_edit, text_html
+from app.models import Customer, DunningAction, Invoice, Message
 from app.models.enums import ActionKind, ActionStatus, MessageChannel, MessageStatus
-from app.reporting.dunning import GROUPS, ActionRow, action_rows, group_counts, rows_for
+from app.receivables.aging import installment_lines
+from app.reporting.dunning import (
+    GROUPS,
+    ActionRow,
+    action_rows,
+    group_counts,
+    label_for,
+    rows_for,
+)
+from app.reporting.invoice_detail import _names, person
 from app.sending.dispatcher import (
     DispatchResult,
     pause_reason,
@@ -167,6 +182,7 @@ class ActionView:
     lang: str
     lines: list  # rate citate, con importi e date calcolati dal codice (Composer.rows)
     preview: str | None  # documento HTML dell'email, lo stesso che parte
+    decided_by: str = ""  # nome di chi ha deciso (o «Sistema»)
 
     @property
     def is_task(self) -> bool:
@@ -197,8 +213,9 @@ def action_view(c: Ctx, action: DunningAction) -> ActionView:
                                  msg.subject or "", lang)  # fmt: skip
     mc = c.cfg.messaging
     lines = Composer(c.db, c.cfg, c.tenant).rows(action)
+    who = person(action.decided_by, _names(c.db, c.tenant.id))
     return ActionView(row, action, msg, editable, sheet, values, VARIABLES,
-                      f"{mc.from_name} <{mc.from_address}>", lang, lines, preview)  # fmt: skip
+                      f"{mc.from_name} <{mc.from_address}>", lang, lines, preview, who)  # fmt: skip
 
 
 def email_document(body_html: str, subject: str, lang: str) -> str:
@@ -251,3 +268,123 @@ def sent_text(r: DispatchResult) -> tuple[str, str]:
     if not parts:
         parts.append("Nessun sollecito da inviare")
     return "; ".join(parts), "ok" if n and not r.error else "err"
+
+
+# --- sollecito personalizzato ---------------------------------------------------------------
+
+
+@dataclass
+class NewChoice:
+    customer_id: int | None
+    installment_ids: set[int]
+    level: str
+    channel: str
+    subject: str | None  # testo scritto a mano (None: quello del modello)
+    body: str | None
+
+    @classmethod
+    def parse(cls, data) -> "NewChoice":
+        def number(raw):
+            return int(raw) if raw and str(raw).isdigit() else None
+
+        ids = {int(x) for x in data.getlist("rata") if x.isdigit()}
+        fresh = data.get("rigenera") == "1" or "testo" not in data
+        return cls(number(data.get("cliente")), ids, data.get("livello") or "",
+                   data.get("canale") or "", None if fresh else data.get("oggetto") or "",
+                   None if fresh else data.get("testo") or "")  # fmt: skip
+
+
+def overdue_customers(c: Ctx) -> list[tuple[int, str, Decimal]]:
+    """Clienti con rate scadute non pagate: (id, nome, scaduto), per nome."""
+    totals: dict[int, Decimal] = defaultdict(Decimal)
+    for x in installment_lines(c.db, c.cfg, c.tenant.id, c.day, open_only=True):
+        if x.days_overdue and x.days_overdue > 0 and x.residual > 0:
+            totals[x.customer_id] += x.residual
+    if not totals:
+        return []
+    names = {cid: name for cid, name in c.db.execute(select(Customer.id, Customer.legal_name)
+             .where(Customer.tenant_id == c.tenant.id, Customer.id.in_(list(totals))))}  # fmt: skip
+    return sorted(((cid, names[cid], amount) for cid, amount in totals.items()),
+                  key=lambda t: t[1].casefold())  # fmt: skip
+
+
+def new_context(c: Ctx, params) -> dict:
+    """Pagina del sollecito personalizzato: dal cliente o dalla fattura (pulsante Sollecita)."""
+    customer_id = int(params["cliente"]) if (params.get("cliente") or "").isdigit() else None
+    invoice_id = int(params["fattura"]) if (params.get("fattura") or "").isdigit() else None
+    if customer_id is None and invoice_id is not None:
+        inv = c.db.get(Invoice, invoice_id)
+        if inv is not None and inv.tenant_id == c.tenant.id:
+            customer_id = inv.customer_id
+    data: dict = {"customers": overdue_customers(c), "customer_id": customer_id, "opts": None}
+    if customer_id is not None:
+        try:
+            opts = personalized.options(c.db, c.cfg, c.tenant, customer_id, c.day)
+        except DunningError:
+            return data | {"customer_id": None}
+        only_invoice = invoice_id if any(x.invoice_id == invoice_id for x in opts.lines) else None
+        data |= {"opts": opts, "only_invoice": only_invoice}
+    return data
+
+
+@dataclass
+class NewPreview:
+    error: str | None = None
+    is_task: bool = False
+    level: str = ""
+    sheet: str | None = None
+    view: object = None  # per partials/email_preview.html: message, from_line, preview
+    draft: Draft | None = None
+    subject: str = ""
+    body: str = ""
+    values: dict = field(default_factory=dict)
+    channel: str = ""
+    recipients: list = field(default_factory=list)
+    total: Decimal = Decimal("0.00")
+
+
+def new_preview(c: Ctx, choice: NewChoice) -> NewPreview:
+    """Il sollecito com'è se lo si crea ora: creato e composto dentro una transazione che si
+    annulla subito, con le stesse funzioni della creazione vera. Niente resta salvato."""
+    if choice.customer_id is None:
+        return NewPreview(error="scegli il cliente")
+    point = c.db.begin_nested()
+    try:
+        action = personalized.create(c.db, c.cfg, c.tenant, choice.customer_id,
+                                     choice.installment_ids, choice.level, choice.channel,
+                                     c.login.user.email, c.day, approve_now=False)  # fmt: skip
+        out = NewPreview(level=label_for(c.cfg, action), total=action.total)
+        if action.kind == ActionKind.TASK:
+            out.is_task = True
+            out.sheet = task_sheet(c.db, c.cfg, c.tenant, action)
+            return out
+        msg = c.db.get(Message, action.message_id)
+        lang = (msg.generation or {}).get("lingua", "it")
+        subject = msg.subject if choice.subject is None else choice.subject
+        body = msg.body_text if choice.body is None else choice.body
+        draft = prepare_edit(c.db, c.cfg, c.tenant, action, subject, body)
+        mc = c.cfg.messaging
+        out.draft = draft if choice.body is not None else None
+        out.subject, out.body, out.values = subject, body, draft.values
+        out.channel, out.recipients = action.channel, list(msg.to_addresses or [])
+        out.view = SimpleNamespace(
+            message=SimpleNamespace(to_addresses=list(msg.to_addresses or []),
+                                    cc_addresses=list(msg.cc_addresses or []),
+                                    subject=draft.subject, attachments=list(msg.attachments or [])),
+            from_line=f"{mc.from_name} <{mc.from_address}>",
+            preview=email_document(draft.body_html or text_html(draft.body_text),
+                                   draft.subject, lang),
+        )  # fmt: skip
+        return out
+    except (DunningError, EditError, ComposeError) as exc:
+        return NewPreview(error=str(exc))
+    finally:
+        point.rollback()
+
+
+def create_new(c: Ctx, choice: NewChoice) -> DunningAction:
+    if choice.customer_id is None:
+        raise DunningError("scegli il cliente")
+    return personalized.create(c.db, c.cfg, c.tenant, choice.customer_id, choice.installment_ids,
+                               choice.level, choice.channel, c.login.user.email, c.day,
+                               subject=choice.subject, body=choice.body)  # fmt: skip

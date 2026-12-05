@@ -10,7 +10,7 @@
 <div class="page-intro">
   <div>
     <h2>{% if r.rank %}{{ level(r.rank, r.level, custom=r.manual) }}{% else %}<span class="level level-0">{{ r.level }}</span>{% endif %} {{ badge(st[0], st[1]) }}</h2>
-    <p><a class="row-link" href="/clienti/{{ r.customer_id }}">{{ r.customer_name }}</a> · proposto il {{ a.planned_on | data }}{% if a.decided_by %} · deciso da {{ a.decided_by }} il {{ a.decided_on | data }}{% endif %}</p>
+    <p><a class="row-link" href="/clienti/{{ r.customer_id }}">{{ r.customer_name }}</a> · proposto il {{ a.planned_on | data }}{% if a.decided_by %} · deciso da {{ v.decided_by }} il {{ a.decided_on | data }}{% endif %}</p>
   </div>
   <a class="btn btn-secondary" href="/solleciti">{{ icon("arrow-left", 16) }} Tutti i solleciti</a>
 </div>
@@ -95,6 +95,7 @@
     <section class="card">
       <div class="card-head"><div><h2>{{ icon("lock", 15) }} Dati calcolati dal codice</h2><p>Non si modificano a mano: vengono da fatture e incassi.</p></div></div>
       <div class="card-pad">
+        <div class="table-wrap">
         <table class="table table-compact locked">
           <thead><tr><th>Fattura</th><th>Scadenza</th><th class="right">Residuo</th></tr></thead>
           <tbody>
@@ -104,6 +105,7 @@
           </tbody>
           <tfoot><tr><td colspan="2">Totale</td><td class="right tabular strong">{{ r.total | eur }}</td></tr></tfoot>
         </table>
+        </div>
         {% if v.values %}
         <dl class="facts facts-1">
           <div><dt>IBAN per il pagamento</dt><dd class="mono">{{ v.values.iban }}</dd></div>

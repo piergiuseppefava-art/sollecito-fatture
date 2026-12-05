@@ -1985,3 +1985,67 @@ esporta e contestazione, «Visualizza documento» = download dell'XML originale.
 
 **Aperto:** l'utente guarda le fatture; poi il passo 4 (solleciti). «Sollecita» e «Abbina un
 incasso» del dettaglio portano per ora alle sezioni «in arrivo» (passi 4 e 5).
+
+### Passo 4 — Solleciti (fatto, 2026-12-05)
+Confermati dall'utente: il sollecito personalizzato si approva subito nella stessa schermata
+(in attesa il motore lo sostituirebbe con la sua proposta su tutte le rate); «Approva e invia
+ora» di un solo sollecito con una piccola aggiunta al dispatcher. Nessuna dipendenza nuova.
+- **Pagina `/solleciti`** (`web/routes/dunning.py`, `web/views/dunning.py`, dati in
+  `app/reporting/dunning.py`), quattro schede con il conteggio; si apre dove c'è da lavorare:
+  - *Da approvare*: cliente, fatture, importo, ritardo, livello con le barre (badge
+    «personalizzato» per quelli creati a mano), canale, destinatario (avviso se manca),
+    approvazione in blocco dei selezionati con conferma;
+  - *Pronti da inviare*: «Invia ora» con conferma (quanti e a chi; in sviluppo solo Mailpit),
+    con tutti i controlli del dispatcher; volume anomalo → messaggio e pulsante «Invia comunque»
+    (conferma di una persona, come `invia --conferma-volume`); per la PEC «Lettera» (PDF) e
+    «PEC inviata»;
+  - *Attività*: telefonate e recupero legale approvati, «Fatta» con l'esito obbligatorio
+    (`complete_task` in `app/dunning/manual.py`, evento `dunning_task_done` con l'autore);
+  - *Inviati*: storico con data d'invio, canale, esito (pagato dopo, pagato in parte, risposta
+    con la sua classificazione, consegnato, non consegnato, invio da verificare) e prossima
+    azione della pratica; ricerca, livello, canale, esito, periodo nell'indirizzo; pagine.
+  Avvisi in cima: invii sospesi, oggi non è giorno d'invio, invii interrotti da verificare.
+  «Prepara i solleciti di oggi» anche qui.
+- **Scheda del sollecito `/solleciti/N`**: riepilogo (cliente, canale, destinatari, fatture,
+  importo, ritardo; esito e prossima azione se inviato); a lato i **dati calcolati dal codice**
+  (rate con scadenza, giorni e residuo, totale, IBAN), non modificabili. **Testo modificabile**
+  finché è da approvare, con i pulsanti delle variabili `{cliente}`, `{fatture}`, `{importo}`,
+  `{scadenza}`, `{giorni_ritardo}`, `{iban}`: le sostituisce il codice
+  (`app/messaging/edit.py`: `VARIABLES`, `prepare_edit`), poi il controllo di sempre rifiuta
+  importi, date o IBAN non calcolati. **Anteprima** mentre si scrive, senza salvare, con la
+  stessa funzione del salvataggio e lo stesso documento HTML che parte (`html_document`), in un
+  iframe senza script; se nel testo modificato resta la tabella del codice, nell'HTML torna la
+  tabella vera. «Approva» salva prima il testo sullo schermo (e lo ricontrolla); «Approva e
+  invia ora» chiede conferma e manda solo questo sollecito; se l'invio non riesce l'approvazione
+  resta e il messaggio lo dice. «Rimanda» (3, 7, 14 o 30 giorni, con il motivo: è lo scarto
+  con `retry_days`) e «Scarta» con il motivo. Per la PEC lettera e «Segna come inviata», per le
+  attività la scheda e «Fatta».
+- **Invio di un solo sollecito:** `Outbox.dispatch(..., only=...)` e
+  `pipeline.send_messages(..., only=...)`: stessi controlli (sospensione, estratti, giorno
+  d'invio, volume, ricontrollo di importi e blocchi, destinatari).
+- **Nuovo sollecito `/solleciti/nuovo`** (`app/dunning/personalized.py`): cliente (tra quelli
+  con fatture scadute) o direttamente dalla fattura («Sollecita» del dettaglio porta qui con
+  solo quella fattura scelta); fatture scadute non pagate con i residui di oggi; livello e
+  canale. Stessi controlli del motore: cliente escluso o bloccato, promessa aperta, abbinamento
+  in attesa, movimento in coda, estratti non aggiornati → non si crea e la pagina dice perché;
+  fatture contestate o bloccate non si possono scegliere; Ri.Ba. senza esito escluse. **Niente
+  doppioni:** se il cliente ha già un sollecito da approvare, da inviare o un'attività da fare,
+  la pagina porta a quello. I livelli partono da quello già raggiunto nella pratica (uno più
+  basso verrebbe superato prima dell'invio); proposto quello che sceglierebbe il motore. Testo
+  dal modello del livello (frasi fisse, nessuna chiamata a Claude), modificabile con le
+  variabili; l'anteprima crea e compone dentro una transazione che si annulla subito, quindi è
+  esattamente ciò che verrà creato. «Crea e approva» (approvato a nome di chi lo crea, evento
+  `dunning_action_manual`) o «Crea, approva e invia ora». Entra nella pratica come un passo
+  normale: il motore lo stesso giorno non ne propone un altro e il livello successivo conta da
+  qui.
+- Sola lettura: vede tutto, nessuna azione (403).
+- Guardato con Playwright a 1440 e 390 pixel su una copia della demo (`sollecito_prova4`, la
+  demo vera non è stata toccata): elenco, scheda, variabili, errore del controllo dei dati,
+  pronti, storico con filtri, nuovo sollecito da email e da attività, creazione. Corretti:
+  colonne che andavano a capo, pulsante «Apri» fuori posto su telefono, tabella dei dati
+  bloccati che sbordava; l'anteprima di un testo modificato perdeva la tabella HTML.
+- Test: 21 nuovi in `tests/test_web_dunning.py`; tutti passati, `alembic check` e `ruff` puliti.
+
+**Aperto:** l'utente guarda i solleciti; poi il passo 5 (clienti, scadenzario, incassi:
+«Abbina un incasso» del dettaglio porta ancora alla sezione «in arrivo»). Lo storico degli
+inviati della demo è quasi tutto simulato, senza email: l'esito «risposta» lì non compare.

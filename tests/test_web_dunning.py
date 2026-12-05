@@ -1,6 +1,7 @@
 """Interfaccia web, passo 4: pagina Solleciti, scheda del sollecito, modifica, approvazione."""
 
 import json
+import re
 from datetime import date, timedelta
 from email.message import EmailMessage
 
@@ -11,7 +12,9 @@ from sqlalchemy import select
 from app import pipeline
 from app.api import main as api
 from app.config import load_tenant_config, sync_tenant
-from app.dunning.engine import approve
+from app.dunning import personalized
+from app.dunning.engine import DunningError, approve
+from app.dunning.manual import dispute_invoice, promise
 from app.messaging.edit import EditError, edit_message, fill_variables, prepare_edit
 from app.models import Contact, DunningAction, Event, Message
 from app.models.enums import ActionKind, ActionStatus, MessageChannel, MessageStatus
@@ -339,3 +342,137 @@ def test_sola_lettura(client, session, tenant, proposal):
     assert client.post("/solleciti/invia", headers=h).status_code == 403
     session.refresh(proposal)
     assert proposal.status == ActionStatus.PENDING_APPROVAL
+
+
+# --- sollecito personalizzato -----------------------------------------------------------------
+
+WHO = "giulia@lorvani.example"
+
+
+@pytest.fixture
+def two(session, make, customer):
+    """Due fatture scadute dello stesso cliente, nessuna azione."""
+    a = make.invoice(customer, "1000.00", number="91/2026", issue_date=date(2026, 3, 1))
+    b = make.invoice(customer, "250.00", number="95/2026", issue_date=date(2026, 3, 5))
+    return a, b
+
+
+def test_personalizzato_su_una_fattura_approvato_subito(session, cfg, tenant, customer, two):
+    a, b = two
+    opts = personalized.options(session, cfg, tenant, customer.id, DAY)
+    assert opts.can_create and {x.number for x in opts.lines} == {"91/2026", "95/2026"}
+    assert opts.suggested == "sollecito_1" and opts.channels == ["email"]
+    only_b = {b.installments[0].id}
+    action = personalized.create(session, cfg, tenant, customer.id, only_b, "sollecito_2",
+                                 "email", WHO, DAY)  # fmt: skip
+    assert action.status == ActionStatus.APPROVED and action.decided_by == WHO
+    assert str(action.total) == "250.00" and action.level == "sollecito_2"
+    msg = session.get(Message, action.message_id)
+    assert "95/2026" in msg.body_text and "91/2026" not in msg.body_text
+    (row,) = action_rows(session, cfg, tenant.id, DAY, "pronti")
+    assert row.manual and row.level == "Sollecito 2"
+    ev = session.scalars(select(Event).where(Event.event_type == personalized.MANUAL_EVENT)).one()
+    assert (ev.actor, ev.entity_id) == (WHO, action.id)
+    # il motore, lo stesso giorno, non lo sostituisce e non ne propone un altro
+    pipeline.run_engine(session, cfg, tenant, DAY)
+    assert session.scalars(select(DunningAction)).all() == [action]
+    assert action.status == ActionStatus.APPROVED
+    # niente doppioni: c'è già un sollecito in corso
+    with pytest.raises(personalized.ExistingAction) as exc:
+        personalized.create(session, cfg, tenant, customer.id, {a.installments[0].id},
+                            "sollecito_1", "email", WHO, DAY)  # fmt: skip
+    assert exc.value.action_id == action.id
+    # nella pratica conta come un passo: i livelli offerti ripartono da qui
+    action.status = ActionStatus.DONE
+    session.flush()
+    assert personalized.options(session, cfg, tenant, customer.id, DAY).levels[0].level == (
+        "sollecito_2"
+    )
+
+
+def test_personalizzato_con_i_controlli_del_motore(session, cfg, tenant, customer, two):
+    a, b = two
+    ids = {a.installments[0].id}
+    with pytest.raises(DunningError, match="scegli"):  # rata di un altro o inventata
+        personalized.create(session, cfg, tenant, customer.id, {999999}, "sollecito_1",
+                            "email", WHO, DAY)  # fmt: skip
+    with pytest.raises(DunningError, match="indirizzo"):
+        personalized.create(session, cfg, tenant, customer.id, ids, "sollecito_1", "pec",
+                            WHO, DAY)  # fmt: skip
+    # fattura contestata: non si offre e non si può scegliere
+    dispute_invoice(session, tenant, b, WHO, "merce resa", on=DAY)
+    opts = personalized.options(session, cfg, tenant, customer.id, DAY)
+    assert [x.number for x in opts.lines] == ["91/2026"] and opts.held[0].number == "95/2026"
+    with pytest.raises(DunningError):
+        personalized.create(session, cfg, tenant, customer.id, {b.installments[0].id},
+                            "sollecito_1", "email", WHO, DAY)  # fmt: skip
+    # promessa aperta: oggi non si sollecita
+    promise(session, tenant, customer, WHO, DAY + timedelta(days=5), on=DAY)
+    assert "promessa" in personalized.options(session, cfg, tenant, customer.id, DAY).blocker
+    with pytest.raises(DunningError, match="promessa"):
+        personalized.create(session, cfg, tenant, customer.id, ids, "sollecito_1", "email",
+                            WHO, DAY)  # fmt: skip
+    assert session.scalars(select(DunningAction)).all() == []
+
+
+def test_pagina_nuovo_dalla_fattura(client, session, tenant, customer, two):
+    a, b = two
+    log_in(client, session, tenant)
+    r = client.get(f"/solleciti/nuovo?fattura={b.id}")
+    assert r.status_code == 200 and "Rossi Impianti S.r.l." in r.text
+    checked = re.findall(r'value="(\d+)" id="rata-\d+"\s*checked', r.text)
+    assert checked == [str(b.installments[0].id)]  # solo la fattura da cui si parte
+    assert client.get(f"/fatture/{b.id}").text.count(f"/solleciti/nuovo?fattura={b.id}") == 1
+
+
+def test_anteprima_del_nuovo_non_salva_nulla(client, session, tenant, customer, two):
+    a, b = two
+    h = log_in(client, session, tenant)
+    form = {"cliente": str(customer.id), "rata": [str(a.installments[0].id)],
+            "livello": "sollecito_1", "canale": "email", "rigenera": "1"}  # fmt: skip
+    r = client.post("/solleciti/nuovo/anteprima", headers=h, data=form)
+    assert r.status_code == 200 and "91/2026" in r.text and "Crea e approva" in r.text
+    assert "95/2026" not in r.text and 'sandbox=""' in r.text
+    assert session.scalars(select(DunningAction)).all() == []
+    assert session.scalars(select(Message)).all() == []
+    bad = form | {"rigenera": "0", "oggetto": "x", "testo": "Restano 7,00 sulla 91/2026"}
+    r = client.post("/solleciti/nuovo/anteprima", headers=h, data=bad)
+    assert "non passa il controllo" in r.text
+    r = client.post("/solleciti/nuovo/anteprima", headers=h,
+                    data=form | {"livello": "telefonata"})  # fmt: skip
+    assert "Scheda dell'attività" in r.text
+    assert session.scalars(select(DunningAction)).all() == []
+
+
+def test_crea_approva_e_invia_ora(client, session, tenant, customer, two, sender):
+    a, b = two
+    h = log_in(client, session, tenant)
+    form = {"cliente": str(customer.id), "rata": [str(a.installments[0].id)],
+            "livello": "sollecito_1", "canale": "email", "oggetto": "Fattura {fatture}",
+            "testo": "Resta {importo} della fattura {fatture}. IBAN {iban}."}  # fmt: skip
+    # testo sbagliato: nulla si crea
+    r = client.post("/solleciti/nuovo", headers=h, data=form | {"testo": "Pagate 5,00"})
+    assert r.status_code == 204 and session.scalars(select(DunningAction)).all() == []
+    r = client.post("/solleciti/nuovo", headers=h, data=form | {"invia": "1"})
+    action = session.scalars(select(DunningAction)).one()
+    assert r.headers["HX-Redirect"] == f"/solleciti/{action.id}"
+    assert action.status == ActionStatus.DONE and len(sender.sent) == 1
+    assert sender.sent[0]["Subject"] == "Fattura 91/2026"
+    # quello è già partito: se ne può creare un altro
+    r = client.post(
+        "/solleciti/nuovo",
+        headers=h,
+        data=form | {"rata": [str(b.installments[0].id)], "livello": "sollecito_2"},
+    )
+    second = session.scalars(select(DunningAction).where(DunningAction.id != action.id)).one()
+    assert second.status == ActionStatus.APPROVED
+    # ora ce n'è uno in corso: si viene portati lì
+    r = client.post("/solleciti/nuovo", headers=h, data=form)
+    assert r.headers["HX-Redirect"] == f"/solleciti/{second.id}"
+
+
+def test_nuovo_in_sola_lettura(client, session, tenant, customer, two):
+    h = log_in(client, session, tenant, role="viewer")
+    assert "Crea e approva" not in client.get(f"/solleciti/nuovo?cliente={customer.id}").text
+    assert client.post("/solleciti/nuovo", headers=h).status_code == 403
+    assert client.post("/solleciti/nuovo/anteprima", headers=h).status_code == 403

@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
+from app.dunning.personalized import MANUAL_EVENT
 from app.models import (
     Contact,
     Customer,
@@ -39,7 +40,6 @@ from app.reporting.invoice_detail import CATEGORY_WORDS, CHANNELS
 from app.reporting.invoices import level_name
 
 ZERO = Decimal("0.00")
-MANUAL_EVENT = "dunning_action_manual"  # sollecito personalizzato, creato da una persona
 
 KIND_LABELS = {
     ActionKind.MESSAGE: "Sollecito",

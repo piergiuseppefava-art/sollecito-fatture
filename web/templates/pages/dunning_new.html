@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{{ icon("chevron-right", 12) }}<a href="/solleciti">Solleciti</a>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Nuovo sollecito</h2>
+    <p>Scegli cliente, fatture scadute, livello e canale. Lo approvi subito: prima dell'invio passa dagli stessi controlli dei solleciti del sistema.</p>
+  </div>
+  <a class="btn btn-secondary" href="/solleciti">{{ icon("arrow-left", 16) }} Tutti i solleciti</a>
+</div>
+
+<form class="card card-pad new-customer" action="/solleciti/nuovo" method="get"
+      hx-get="/solleciti/nuovo" hx-trigger="change" hx-target="#shell" hx-select="#shell" hx-swap="outerHTML" hx-push-url="true">
+  <label for="new-customer">Cliente</label>
+  <select class="select" id="new-customer" name="cliente">
+    <option value="">Scegli tra i clienti con fatture scadute…</option>
+    {% for id, name, amount in customers %}
+    <option value="{{ id }}" {{ 'selected' if id == customer_id }}>{{ name }} · {{ amount | eur }} scaduti</option>
+    {% endfor %}
+  </select>
+  <noscript><button class="btn btn-secondary btn-sm" type="submit">Scegli</button></noscript>
+</form>
+
+{% if opts %}
+  {% if opts.blocker %}
+  <div class="alert alert-crit">{{ icon("octagon-alert", 18) }}<div><b>Oggi non si sollecita {{ opts.customer.legal_name }}</b><p>{{ opts.blocker | capitalize }}.</p></div></div>
+  {% elif opts.existing %}
+  <div class="alert alert-warn">{{ icon("triangle-alert", 18) }}<div><b>C'è già un sollecito in corso per questo cliente</b>
+    <p>Per non mandarne due, apri quello e modificalo o scartalo. <a class="row-link" href="/solleciti/{{ opts.existing.id }}">Apri il sollecito in corso</a></p></div></div>
+  {% elif not opts.lines %}
+  <div class="alert alert-info">{{ icon("info", 18) }}<div><b>Niente da sollecitare</b><p>{{ opts.customer.legal_name }} non ha fatture scadute da sollecitare.</p></div></div>
+  {% elif not opts.levels %}
+  <div class="alert alert-info">{{ icon("info", 18) }}<div><b>Ultimo livello già raggiunto</b><p>La pratica di questo cliente è già all'ultimo livello della scala.</p></div></div>
+  {% endif %}
+  {% if opts.held %}
+  <div class="alert alert-info">{{ icon("shield-alert", 18) }}<div><b>Fatture contestate o bloccate</b><p>{% for x in opts.held %}{{ x.number }}{{ ", " if not loop.last }}{% endfor %}: non si sollecitano.</p></div></div>
+  {% endif %}
+
+  {% if opts.can_create and login.can_act %}
+  <form id="new-form" class="new-form" hx-boost="false">
+    <input type="hidden" name="cliente" value="{{ opts.customer.id }}">
+    <section class="card">
+      <div class="card-head"><div><h2>Cosa sollecitare</h2><p>Le fatture scadute e non pagate di {{ opts.customer.legal_name }}, con i residui di oggi.</p></div></div>
+      <fieldset class="card-pad new-choice" hx-post="/solleciti/nuovo/anteprima" hx-trigger="load, change" hx-include="#new-form"
+                hx-vals='{"rigenera": "1"}' hx-target="#new-compose" hx-swap="innerHTML">
+        <legend class="sr-only">Fatture, livello e canale</legend>
+        <div class="table-wrap">
+          <table class="table table-compact">
+            <thead><tr><th class="check"><span class="sr-only">Sollecita</span></th><th>Fattura</th><th>Scadenza</th><th class="right">Ritardo</th><th class="right">Residuo</th></tr></thead>
+            <tbody>
+              {% for x in opts.lines %}
+              <tr>
+                <td class="check"><input class="checkbox" type="checkbox" name="rata" value="{{ x.installment_id }}" id="rata-{{ x.installment_id }}"
+                     {{ 'checked' if not only_invoice or x.invoice_id == only_invoice }}></td>
+                <td><label class="mono" for="rata-{{ x.installment_id }}">{{ x.number }}{% if x.seq > 1 %} · rata {{ x.seq }}{% endif %}</label></td>
+                <td>{{ x.due_date | data }}</td>
+                <td class="right"><span class="late">{{ x.days_overdue }} gg</span></td>
+                <td class="right tabular">{{ x.residual | eur }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="new-selects">
+          <div class="field">
+            <label for="new-level">Livello</label>
+            <select class="select" id="new-level" name="livello">
+              {% for lv in opts.levels %}
+              <option value="{{ lv.level }}" {{ 'selected' if lv.level == opts.suggested }}>{{ lv.level | replace("_", " ") | capitalize }}{{ " · attività per una persona" if lv.kind == "task" }}{{ " · proposto dal sistema" if lv.level == opts.suggested }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="new-channel">Canale dei messaggi</label>
+            <select class="select" id="new-channel" name="canale">
+              {% set preferred = (opts.levels | selectattr("level", "equalto", opts.suggested) | map(attribute="channel") | first) if opts.suggested else None %}
+              {% for ch in opts.channels %}<option value="{{ ch }}" {{ 'selected' if ch == preferred }}>{{ "Email" if ch == "email" else "PEC" }}</option>{% endfor %}
+              {% if not opts.channels %}<option value="">Nessun indirizzo email o PEC</option>{% endif %}
+            </select>
+          </div>
+        </div>
+      </fieldset>
+    </section>
+    <div id="new-compose" aria-live="polite">
+      <section class="card card-pad"><p class="muted">Preparo l'anteprima…</p></section>
+    </div>
+  </form>
+  {% endif %}
+{% endif %}
+{% endblock %}

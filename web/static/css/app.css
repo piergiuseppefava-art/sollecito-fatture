@@ -3748,6 +3748,16 @@ html.drawer-open .drawer-overlay {
   background: #fff;
 }
 
+.table.locked th,
+.table.locked td,
+.table.locked th:first-child,
+.table.locked td:first-child,
+.table.locked th:last-child,
+.table.locked td:last-child {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
 .locked tfoot td {
   border-top: 1px solid var(--border);
   font-weight: 600;
@@ -3792,5 +3802,51 @@ html.drawer-open .drawer-overlay {
 
   .mail-body {
     height: 440px;
+  }
+}
+
+.new-customer {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  margin-bottom: 16px;
+}
+
+.new-customer label,
+.new-selects label {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.new-form {
+  display: grid;
+  gap: 20px;
+}
+
+.new-choice {
+  margin: 0;
+  border: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.new-choice label.mono {
+  cursor: pointer;
+}
+
+.new-selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 280px));
+  gap: 16px;
+}
+
+.new-selects .field {
+  display: grid;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .new-selects {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

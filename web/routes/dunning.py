@@ -15,16 +15,17 @@ from starlette.datastructures import QueryParams
 
 from app.dunning.engine import DunningError, approve, discard
 from app.dunning.manual import complete_task
+from app.dunning.personalized import ExistingAction
 from app.messaging.compose import ComposeError
 from app.messaging.edit import EditError, edit_message, text_html
 from app.messaging.pdf import letter_pdf
 from app.models import Message
-from app.models.enums import ActionStatus, MessageChannel
+from app.models.enums import ActionKind, ActionStatus, MessageChannel
 from app.sending.dispatcher import mark_sent_manually
 from app.sending.transport import SendError
 from web.context import Ctx
 from web.formats import plural
-from web.main import ActionCtx, PageCtx, render
+from web.main import ActionCtx, PageCtx, flash, render
 from web.routes.invoices import can_act, form_lists, notify, who
 from web.views import dashboard as dashboard_view
 from web.views import dunning as view
@@ -133,6 +134,60 @@ def prepare(request: Request, c: ActionCtx):
         c.db.rollback()
         return failed(str(exc))
     return notify(refreshed(back(request, c)), text)
+
+
+# --- sollecito personalizzato (prima di /solleciti/{id}) ----------------------------------------
+
+
+@router.get("/solleciti/nuovo", response_class=HTMLResponse)
+def new_page(request: Request, c: PageCtx):
+    return render(request, "pages/dunning_new.html", c, active="solleciti", group="Gestione",
+                  title="Nuovo sollecito", **view.new_context(c, request.query_params))  # fmt: skip
+
+
+@router.post("/solleciti/nuovo/anteprima", response_class=HTMLResponse)
+async def new_preview(request: Request, c: ActionCtx):
+    can_act(c)
+    choice = view.NewChoice.parse(await form_lists(request))
+    p = view.new_preview(c, choice)
+    return render(request, "partials/dunning_new_compose.html", c, p=p, v=p.view, draft=p.draft,
+                  preview_doc=p.view.preview if p.view else None,
+                  variables=view.VARIABLES)  # fmt: skip
+
+
+@router.post("/solleciti/nuovo", response_class=HTMLResponse)
+async def new_create(request: Request, c: ActionCtx):
+    can_act(c)
+    data = await form_lists(request)
+    choice = view.NewChoice.parse(data)
+    try:
+        action = view.create_new(c, choice)
+        c.db.commit()
+    except ExistingAction as exc:
+        c.db.rollback()
+        return go_to(f"/solleciti/{exc.action_id}",
+                     "C'è già un sollecito in corso per questo cliente: eccolo", "err")  # fmt: skip
+    except DECISION_ERRORS as exc:
+        c.db.rollback()
+        return failed(str(exc))
+    text, kind = "Sollecito creato e approvato", "ok"
+    if action.kind == ActionKind.TASK:
+        text = "Attività creata e approvata: è tra le attività da fare"
+    elif data.get("invia") == "1" and action.channel == MessageChannel.EMAIL:
+        try:
+            text, kind = view.sent_text(view.send(c, only={action.id}))
+            c.db.commit()
+            if kind == "err":
+                text = f"Creato e approvato, ma non inviato ora: {text}"
+        except DECISION_ERRORS as exc:
+            c.db.rollback()
+            text, kind = f"Creato e approvato, ma non inviato ora: {exc}", "err"
+    return go_to(f"/solleciti/{action.id}", text, kind)
+
+
+def go_to(url: str, text: str, kind: str = "ok") -> Response:
+    """Pagina nuova (indirizzo diverso): htmx la carica intera, il messaggio la segue."""
+    return flash(Response(status_code=200, headers={"HX-Redirect": url}), text, kind)
 
 
 # --- un sollecito ---------------------------------------------------------------------------

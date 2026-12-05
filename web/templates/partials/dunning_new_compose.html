@@ -1,0 +1,57 @@
+{# Testo e anteprima del sollecito personalizzato, calcolati senza salvare nulla. #}
+{% if p.error %}
+<div class="alert alert-crit" role="alert">{{ icon("octagon-alert", 18) }}<div><b>Non si può creare così</b><p>{{ p.error | capitalize }}.</p></div></div>
+{% else %}
+<div class="dun-grid">
+  <div class="dun-main">
+    {% if p.is_task %}
+    <section class="card">
+      <div class="card-head"><div><h2>Scheda dell'attività</h2><p>Nessuna email: l'attività va tra quelle da fare, con fatture, referenti e storico.</p></div></div>
+      <pre class="task-sheet">{{ p.sheet }}</pre>
+    </section>
+    {% else %}
+    <section class="card" data-var-editor hx-post="/solleciti/nuovo/anteprima" hx-trigger="input changed delay:700ms" hx-include="#new-form"
+             hx-target="#email-preview" hx-select="#email-preview" hx-swap="outerHTML">
+      <div class="card-head"><div><h2>Testo</h2><p>Dal modello del livello scelto. Importi, date e IBAN: usa le variabili, li scrive il codice.</p></div></div>
+      <div class="card-pad editor">
+        <label for="msg-subject">Oggetto</label>
+        <input class="input" id="msg-subject" name="oggetto" value="{{ p.subject }}" maxlength="300" required>
+        <div class="var-bar" role="toolbar" aria-label="Inserisci un dato calcolato">
+          <span>Inserisci</span>
+          {% for key, label in variables.items() %}
+          <button class="chip var-chip" type="button" data-insert="{{ '{' ~ key ~ '}' }}" title="{{ label }}: {{ p.values[key] }}">{{ label }}</button>
+          {% endfor %}
+        </div>
+        <label for="msg-body">Testo dell'email</label>
+        <textarea class="input textarea mail-text" id="msg-body" name="testo" rows="18" required>{{ p.body }}</textarea>
+        <span class="muted small">L'anteprima si aggiorna mentre scrivi.</span>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><div><h2>Anteprima</h2><p>L'email come la riceve il cliente.</p></div></div>
+      <div class="card-pad">{% include "partials/email_preview.html" %}</div>
+    </section>
+    {% endif %}
+  </div>
+  <aside class="dun-side">
+    <section class="card">
+      <div class="card-head"><div><h2>Crea e approva</h2></div></div>
+      <div class="card-pad decide">
+        <dl class="facts facts-1">
+          <div><dt>Livello</dt><dd>{{ p.level }}</dd></div>
+          <div><dt>Importo</dt><dd>{{ p.total | eur }}</dd></div>
+          {% if not p.is_task %}<div><dt>{{ "PEC" if p.channel == "pec" else "Email" }} a</dt><dd>{{ p.recipients | join(", ") or "–" }}</dd></div>{% endif %}
+        </dl>
+        <button class="btn btn-primary" type="button" hx-post="/solleciti/nuovo" hx-include="#new-form">{{ icon("check", 16) }} Crea e approva</button>
+        {% if p.channel == "email" %}
+        <button class="btn btn-secondary" type="button" hx-post="/solleciti/nuovo" hx-include="#new-form" hx-vals='{"invia": "1"}'
+                hx-confirm="Parte subito questa email a {{ p.recipients | join(', ') }}{{ ' (in sviluppo: solo verso Mailpit)' if sample_data }}. Prima dell'invio il sistema ricontrolla importi, blocchi e pagamenti."
+                data-confirm-title="Creare e inviare ora?" data-confirm-ok="Crea e invia">{{ icon("send", 16) }} Crea, approva e invia ora</button>
+        {% endif %}
+        <p class="muted small">Approvato a tuo nome ed entra nella pratica del cliente: il livello successivo conta i giorni da oggi.
+          {%- if p.channel == "pec" %} Poi scarichi la lettera e la mandi dalla casella PEC.{% endif %}</p>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endif %}

@@ -36,7 +36,7 @@
   {% if login.can_act %}
   <div class="inv-actions">
     {% if r.is_open %}
-      <a class="btn btn-primary btn-sm" href="/solleciti?fattura={{ r.invoice_id }}">{{ icon("send", 15) }} Sollecita</a>
+      <a class="btn btn-primary btn-sm" href="/solleciti/nuovo?fattura={{ r.invoice_id }}">{{ icon("send", 15) }} Sollecita</a>
       <a class="btn btn-secondary btn-sm" href="/incassi?fattura={{ r.invoice_id }}">{{ icon("arrow-right-left", 15) }} Abbina un incasso</a>
     {% endif %}
     {% if d.disputes %}
