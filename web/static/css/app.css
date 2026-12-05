@@ -4653,3 +4653,49 @@ td.neg {
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+
+/* Report: barra dentro la cella di una tabella, con il valore accanto */
+.inline-bar {
+  display: grid;
+  grid-template-columns: minmax(60px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 200px;
+}
+
+.inline-bar b {
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.report-top td:first-child,
+.report-levels td:first-child {
+  min-width: 180px;
+}
+
+#report-body > .filters {
+  margin-bottom: 16px;
+}
+
+#report-results > .grid + .grid,
+#report-results > .grid + .card,
+#report-results > .card + .grid,
+#report-results > .card + .card {
+  margin-top: 16px;
+}
+
+.report-buckets .hbar {
+  grid-template-columns: 110px minmax(0, 1fr) 90px;
+}
+
+.inline-bar {
+  grid-template-columns: minmax(60px, 1fr) 104px;
+}
+
+.inline-bar b {
+  text-align: right;
+}
+
+.report-levels .inline-bar {
+  grid-template-columns: minmax(60px, 1fr) 48px;
+}

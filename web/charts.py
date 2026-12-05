@@ -105,12 +105,13 @@ def _svg(body: list[str], title: str, w: int, size: str) -> Markup:
 
 
 def columns(points: Sequence[Point], title: str, fmt: Callable[[float], str] = axis_eur,
-            size: str = "wide") -> Markup:  # fmt: skip
-    """Colonne verticali, una per periodo, dalla stessa base."""
+            size: str = "wide", top: float | None = None) -> Markup:  # fmt: skip
+    """Colonne verticali, una per periodo, dalla stessa base. `top`: massimo comune a più
+    grafici da confrontare (stessa scala)."""
     if not points:
         return Markup("")
     w = SIZES[size]
-    ticks = nice_ticks(max(float(p.value) for p in points))
+    ticks = nice_ticks(max(float(p.value) for p in points) if top is None else top)
     top = ticks[-1]
     band = (w - LEFT - RIGHT) / len(points)
     bar = min(24.0, band * 0.56)
@@ -166,10 +167,12 @@ def area(points: Sequence[Point], title: str, fmt: Callable[[float], str] = axis
 
 
 def responsive(draw: Callable[..., Markup], points: Sequence[Point], title: str,
-               fmt: Callable[[float], str] = axis_eur, size: str = "wide") -> Markup:  # fmt: skip
+               fmt: Callable[[float], str] = axis_eur, size: str = "wide",
+               **extra) -> Markup:  # fmt: skip
     """Lo stesso grafico in due misure: quella dello spazio e quella per il telefono (il CSS
     mostra l'una o l'altra). Il testo di un SVG cresce con il disegno: così resta leggibile."""
-    return draw(points, title, fmt, size=size) + draw(points, title, fmt, size="compact")
+    return (draw(points, title, fmt, size=size, **extra)
+            + draw(points, title, fmt, size="compact", **extra))  # fmt: skip
 
 
 def sparkline(values: Sequence[Decimal | int], width: int = 96, height: int = 32,

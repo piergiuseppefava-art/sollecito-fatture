@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, kpi, chart_table %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Analisi</span>{% endblock %}
+{% block content %}
+<div id="report-body">
+<div class="page-intro">
+  <div>
+    <h2>Report e statistiche</h2>
+    <p>Dal {{ start | data }} al {{ end | data }}{% if customer_name %} · solo <a class="cell-link" href="/clienti/{{ f.customer_id }}">{{ customer_name }}</a>{% endif %}. Numeri calcolati sulle fatture, sugli incassi della banca e sui solleciti eseguiti.</p>
+  </div>
+  <div class="stack">
+    <a class="btn btn-secondary" href="{{ f.url('/report/esporta') }}" hx-boost="false" download>{{ icon("download", 16) }} Esporta CSV</a>
+  </div>
+</div>
+
+<form class="card filters" id="report-filters" action="/report" method="get"
+      hx-get="/report" hx-target="#report-body" hx-select="#report-body" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, submit">
+  <div class="filters-row">
+    <div class="field">
+      <label class="sr-only" for="r-periodo">Periodo</label>
+      <select class="select" id="r-periodo" name="periodo">
+        {% for key, label in periods.items() %}<option value="{{ key }}" {{ 'selected' if f.period == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if f.period == "libero" %}
+    <div class="field field-date"><label for="r-dal">dal</label><input class="input" id="r-dal" name="dal" type="date" value="{{ f.start.isoformat() if f.start else '' }}"></div>
+    <div class="field field-date"><label for="r-al">al</label><input class="input" id="r-al" name="al" type="date" value="{{ f.end.isoformat() if f.end else '' }}"></div>
+    {% endif %}
+    <div class="field">
+      <label class="sr-only" for="r-cliente">Cliente</label>
+      <select class="select" id="r-cliente" name="cliente">
+        <option value="">Tutti i clienti</option>
+        {% for cid, name in customers %}<option value="{{ cid }}" {{ 'selected' if f.customer_id == cid }}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if f.customer_id or f.period != "12m" %}<a class="btn btn-ghost btn-sm" href="/report">{{ icon("x", 14) }} Togli i filtri</a>{% endif %}
+    <noscript><button class="btn btn-secondary" type="submit">Mostra</button></noscript>
+  </div>
+</form>
+
+{# modulo e risultati si rifanno insieme: le date compaiono scegliendo «Date scelte» #}
+<div id="report-results">
+  <div class="grid grid-3 kpis">
+    {{ kpi("Fatturato", r.invoiced | eur_short, ic="file-text", note=(r.invoices_issued | num) ~ (" fattura emessa" if r.invoices_issued == 1 else " fatture emesse"), tip=tips.invoiced) }}
+    {{ kpi("Incassato", r.collected | eur_short, ic="landmark", note=(("pari al " ~ (collected_share | num(1)) ~ "% del fatturato") if collected_share is not none else "nessun fatturato nel periodo"), tip=tips.collected) }}
+    {{ kpi("Insoluto a fine periodo", r.outstanding | eur_short, ic="wallet", note=("di cui scaduto " ~ (r.overdue | eur_short)), tip=tips.outstanding) }}
+    {{ kpi("Tempo medio di incasso", (r.days_to_pay | num(0)) if r.days_to_pay is not none else "–", unit=(" giorni" if r.days_to_pay is not none else ""), ic="timer", note=(("ritardo medio " ~ (r.days_late | num(0)) ~ " gg · " ~ (r.paid_invoices | num) ~ " fatture saldate") if r.days_late is not none else "nessuna fattura saldata nel periodo"), tip=tips.time) }}
+    {{ kpi("Tasso di recupero", (r.recovery_pct | num(1)) if r.recovery_pct is not none else "–", unit=("%" if r.recovery_pct is not none else ""), ic="trending-up", note=((r.recovered_invoices | num) ~ " di " ~ (r.dunned_invoices | num) ~ " fatture sollecitate ora pagate") if r.dunned_invoices else "nessun sollecito nel periodo", tip=tips.recovery) }}
+    {{ kpi("Solleciti per fattura", (r.dunning_per_invoice | num(1)) if r.dunning_per_invoice is not none else "–", ic="send", note=(((r.without_dunning_pct | num(0)) ~ "% delle fatture pagate senza sollecito") if r.without_dunning_pct is not none else "nessuna fattura pagata nel periodo"), tip=tips.dunning) }}
+  </div>
+
+  {% if r.months %}
+  <section class="card chart-card">
+    <div class="card-head">
+      <div><h2>Fatturato e incassato</h2><p>Per mese, sulla stessa scala; il mese tagliato dal periodo è più chiaro</p></div>
+    </div>
+    <div class="grid grid-2 twin">
+      {% set chart, pts = charts.invoiced %}
+      <div>
+        <h3 class="chart-sub">Fatturato</h3>
+        <div class="chart-body">{{ chart }}</div>
+        {{ chart_table(pts, "Mese", "Fatturato") }}
+      </div>
+      {% set chart, pts = charts.collected %}
+      <div>
+        <h3 class="chart-sub">Incassato</h3>
+        <div class="chart-body">{{ chart }}</div>
+        {{ chart_table(pts, "Mese", "Incassato") }}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
+  <div class="grid grid-2">
+    {% set chart, pts = charts.overdue %}
+    <section class="card chart-card">
+      <div class="card-head">
+        <div><h2>Evoluzione degli insoluti</h2><p>Scaduto non pagato a fine mese</p></div>
+        <div class="head-figure"><b>{{ r.overdue | eur_short }}</b><span>al {{ end | data }}</span></div>
+      </div>
+      {% if pts %}
+      <div class="chart-body">{{ chart }}</div>
+      {{ chart_table(pts, "Mese", "Scaduto") }}
+      {% else %}{{ empty("chart-column", "Nessun dato", "Nel periodo scelto non ci sono fatture.") }}{% endif %}
+    </section>
+
+    <section class="card chart-card">
+      <div class="card-head">
+        <div><h2>Scaduto per ritardo</h2><p>Al {{ end | data }}, per fascia di giorni dopo la scadenza</p></div>
+      </div>
+      {% if r.overdue > 0 %}
+      <ul class="hbars report-buckets" aria-label="Scaduto per fascia di ritardo">
+        {% for label, value in buckets %}
+        <li class="hbar hit" tabindex="0" data-tt-title="{{ label }}" data-tt-value="{{ value | eur }}" aria-label="{{ label }}: {{ value | eur }}">
+          <span class="hbar-label">{{ label }}</span>
+          <span class="hbar-track tone-{{ loop.index }}">{% if value > 0 %}<i style="width: {{ '%.1f' % (value / bucket_max * 100) }}%"></i>{% endif %}</span>
+          <span class="hbar-value">{{ value | eur_short }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ empty("circle-check", "Niente di scaduto", "A fine periodo non ci sono rate scadute e non pagate.") }}{% endif %}
+    </section>
+  </div>
+
+  {% if not f.customer_id %}
+  <section class="card">
+    <div class="card-head">
+      <div><h2>Clienti con più scaduto</h2><p>Al {{ end | data }}; solleciti e ritardo medio di pagamento nel periodo</p></div>
+    </div>
+    {% if r.top %}
+    <div class="table-wrap">
+      <table class="table table-cards report-top">
+        <thead><tr>
+          <th>Cliente</th><th>Scaduto</th><th class="right">Insoluto</th><th class="right">Ritardo massimo</th>
+          <th class="right">Ritardo medio di pagamento</th><th class="right">Solleciti</th>
+        </tr></thead>
+        <tbody>
+          {% for t in r.top %}
+          <tr>
+            <td data-label="Cliente"><a class="row-link" href="/clienti/{{ t.customer_id }}">{{ t.name }}</a></td>
+            <td data-label="Scaduto">
+              <div class="inline-bar"><span class="hbar-track"><i style="width: {{ '%.1f' % (t.overdue / top_max * 100) }}%"></i></span><b class="tabular">{{ t.overdue | eur }}</b></div>
+            </td>
+            <td data-label="Insoluto" class="right tabular">{{ t.outstanding | eur }}</td>
+            <td data-label="Ritardo massimo" class="right"><span class="late">{{ t.max_days }} gg</span></td>
+            <td data-label="Ritardo medio" class="right tabular">{{ (t.average_delay | num(0) ~ " gg") if t.average_delay is not none else "–" }}</td>
+            <td data-label="Solleciti" class="right tabular">{{ t.dunning }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}{{ empty("circle-check", "Nessun cliente con scaduto", "A fine periodo nessun cliente ha rate scadute.") }}{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <div class="card-head">
+      <div><h2>Solleciti per livello</h2><p>Eseguiti nel periodo, e quanti hanno poi visto tutte le rate pagate</p></div>
+    </div>
+    {% if levels %}
+    <div class="table-wrap">
+      <table class="table table-cards report-levels">
+        <thead><tr><th>Livello</th><th>Eseguiti</th><th class="right">Poi pagati</th><th class="right">Quota</th></tr></thead>
+        <tbody>
+          {% for lv, pct in levels %}
+          <tr>
+            <td data-label="Livello"><b>{{ lv.label }}</b></td>
+            <td data-label="Eseguiti">
+              <div class="inline-bar"><span class="hbar-track"><i style="width: {{ '%.1f' % (lv.done / level_max * 100) }}%"></i></span><b class="tabular">{{ lv.done | num }}</b></div>
+            </td>
+            <td data-label="Poi pagati" class="right tabular">{{ lv.paid | num }}</td>
+            <td data-label="Quota" class="right tabular">{{ (pct | num(0) ~ "%") if pct is not none else "–" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}{{ empty("send", "Nessun sollecito", "Nel periodo scelto non è stato eseguito nessun sollecito.") }}{% endif %}
+  </section>
+</div>
+</div>
+{% endblock %}
