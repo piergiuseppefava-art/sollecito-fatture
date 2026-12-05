@@ -29,8 +29,8 @@
 {%- endmacro %}
 
 {# Livello di sollecito: 1 primo · 2 secondo · 3 ultimo · 4 diffida/personalizzato #}
-{% macro level(n, label) -%}
-<span class="level level-{{ n }}"><span class="level-bars" aria-hidden="true"><i></i><i></i><i></i></span>{{ label }}</span>
+{% macro level(n, label, custom=False) -%}
+<span class="level level-{{ n }}"><span class="level-bars" aria-hidden="true"><i></i><i></i><i></i></span>{{ label }}{% if custom %}<span class="tag-custom">personalizzato</span>{% endif %}</span>
 {%- endmacro %}
 
 {# Numero principale: valore e unità separati, confronto col periodo precedente, sparkline. #}

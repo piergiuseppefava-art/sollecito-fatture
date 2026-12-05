@@ -115,8 +115,9 @@ class Outbox:
             raise SendError("database della demo: si invia solo a Mailpit")
         self.session, self.cfg, self.tenant, self.sender = session, cfg, tenant, sender
 
-    def candidates(self) -> list[tuple[DunningAction, Message]]:
-        return list(
+    def candidates(self, only: set[int] | None = None) -> list[tuple[DunningAction, Message]]:
+        """Azioni approvate con l'email in bozza; `only`: solo queste azioni."""
+        rows = list(
             self.session.execute(
                 select(DunningAction, Message)
                 .join(
@@ -134,9 +135,13 @@ class Outbox:
                 .order_by(DunningAction.planned_on, DunningAction.id)
             ).tuples()
         )
+        return rows if only is None else [(a, m) for a, m in rows if a.id in only]
 
-    def dispatch(self, today: date, confirmed_by: str | None = None) -> DispatchResult:
-        """`confirmed_by`: chi conferma l'invio di un volume oltre il limite di sicurezza."""
+    def dispatch(self, today: date, confirmed_by: str | None = None,
+                 only: set[int] | None = None) -> DispatchResult:  # fmt: skip
+        """`confirmed_by`: chi conferma l'invio di un volume oltre il limite di sicurezza.
+        `only`: invia solo queste azioni (un sollecito dalla sua scheda), con gli stessi
+        controlli di tutti gli altri."""
         result = DispatchResult(today)
         paused = pause_reason(self.session, self.tenant)
         if paused:
@@ -148,7 +153,7 @@ class Outbox:
             self.blocked(today, bank)
             return result
         result.unverified = unverified_sends(self.session, self.tenant)
-        candidates = self.candidates()
+        candidates = self.candidates(only)
         volume = self.volume_problem(today, len(candidates))
         if volume and not confirmed_by:
             result.not_allowed, result.volume_blocked = volume, True

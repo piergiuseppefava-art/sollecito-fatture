@@ -74,9 +74,12 @@ def compose_messages(session: Session, cfg: TenantConfig, tenant: Tenant):
 
 
 def send_messages(session: Session, cfg: TenantConfig, tenant: Tenant, day: date,
-                  sender: Sender, confirmed_by: str | None = None) -> DispatchResult:  # fmt: skip
-    """`confirmed_by`: chi conferma un volume oltre il limite di sicurezza."""
-    return Outbox(session, cfg, tenant, sender).dispatch(day, confirmed_by=confirmed_by)
+                  sender: Sender, confirmed_by: str | None = None,
+                  only: set[int] | None = None) -> DispatchResult:  # fmt: skip
+    """`confirmed_by`: chi conferma un volume oltre il limite di sicurezza; `only`: solo
+    queste azioni."""
+    return Outbox(session, cfg, tenant, sender).dispatch(day, confirmed_by=confirmed_by,
+                                                         only=only)  # fmt: skip
 
 
 def delivery_outcomes(session: Session, cfg: TenantConfig, tenant: Tenant, day: date):

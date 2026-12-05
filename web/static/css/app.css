@@ -1840,6 +1840,7 @@ html.drawer-open .drawer-overlay {
 
 .facts dd {
   margin: 2px 0 0;
+  overflow-wrap: anywhere;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
@@ -3405,6 +3406,12 @@ html.drawer-open .drawer-overlay {
   .invoices td {
     white-space: normal;
   }
+  .table-cards.dunning td.actions {
+    display: flex;
+    width: auto;
+    justify-content: flex-end;
+    padding-top: 8px;
+  }
   .filters .field,
   .filters .select,
   .field-date,
@@ -3443,5 +3450,347 @@ html.drawer-open .drawer-overlay {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------------------------------------------- solleciti */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 16px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--muted-strong);
+  text-decoration: none;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab.is-active {
+  color: var(--royal);
+  border-bottom-color: var(--royal);
+}
+
+.tab-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--mist);
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-count.is-hot {
+  background: var(--ice);
+  color: var(--royal);
+}
+
+.level-0 {
+  color: var(--muted-strong);
+}
+
+.tag-custom {
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ice);
+  color: var(--royal);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.table.dunning .recipient {
+  display: inline-block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.table.dunning td.right,
+.locked .tabular {
+  white-space: nowrap;
+}
+
+.table.dunning td[data-label="Cliente"] {
+  min-width: 170px;
+}
+
+.table.dunning td[data-label="Fatture"] {
+  min-width: 120px;
+}
+
+.card-head h2 .ic {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+.table.dunning .issue {
+  margin-left: 6px;
+}
+
+.table.dunning .actions {
+  white-space: nowrap;
+}
+
+.table.dunning .actions .btn + .btn {
+  margin-left: 6px;
+}
+
+.table.dunning .next {
+  font-size: 13px;
+  color: var(--muted-strong);
+}
+
+.outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.outcome::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.outcome-ok::before {
+  background: var(--ok);
+}
+
+.outcome-warn::before {
+  background: var(--warn);
+}
+
+.outcome-crit::before {
+  background: var(--crit);
+}
+
+.outcome-blue::before {
+  background: var(--sapphire);
+}
+
+.task-list {
+  display: grid;
+  gap: 16px;
+}
+
+.task-done {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.task-done label {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.task-done .textarea {
+  width: 100%;
+}
+
+.dun-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  align-items: start;
+}
+
+.dun-main,
+.dun-side {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.dun-side {
+  position: sticky;
+  top: 84px;
+}
+
+.facts-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.facts-1 {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 16px;
+}
+
+.editor {
+  display: grid;
+  gap: 8px;
+}
+
+.editor label {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.var-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+
+.var-bar > span {
+  font-size: 12px;
+  color: var(--muted-strong);
+  margin-right: 2px;
+}
+
+.var-chip {
+  cursor: pointer;
+  color: var(--royal);
+  border-color: var(--ice);
+  background: #f5f8ff;
+}
+
+.var-chip:hover,
+.var-chip:focus-visible {
+  border-color: var(--sapphire);
+}
+
+.mail-text {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.task-sheet {
+  margin: 0;
+  padding: 18px 20px;
+  white-space: pre-wrap;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.email-preview {
+  display: grid;
+  gap: 12px;
+}
+
+.preview-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ok);
+}
+
+.mail-head {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--mist);
+  font-size: 13px;
+}
+
+.mail-head > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mail-head dt {
+  color: var(--muted-strong);
+}
+
+.mail-head dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 10px;
+}
+
+.mail-body {
+  width: 100%;
+  height: 560px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.locked tfoot td {
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.locked .sub {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-strong);
+}
+
+.decide {
+  display: grid;
+  gap: 10px;
+}
+
+.decide > .btn {
+  justify-content: center;
+}
+
+.decide-more {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 1100px) {
+  .dun-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dun-side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .facts-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mail-body {
+    height: 440px;
   }
 }

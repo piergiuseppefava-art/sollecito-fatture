@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% from "macros.html" import level, empty, badge %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{% endblock %}
+
+{% macro level_cell(r) -%}
+  {% if r.rank %}{{ level(r.rank, r.level, custom=r.manual) }}{% else %}<span class="level level-0">{{ r.level }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro invoices_cell(r) -%}
+  <span>{% for id, n in r.invoices[:2] %}<a class="row-link mono" href="/fatture/{{ id }}">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}
+  {%- if r.invoices | length > 2 %} <span class="sub">e altre {{ r.invoices | length - 2 }}</span>{% endif %}
+  {%- if not r.invoices %}<span class="muted">–</span>{% endif %}</span>
+{%- endmacro %}
+
+{% macro recipient_cell(r) -%}
+  {% if r.recipients %}<span class="recipient">{{ r.recipients[0] }}</span>{% if r.recipients | length > 1 %}<span class="sub">+{{ r.recipients | length - 1 }}</span>{% endif %}
+  {% elif r.action.kind == "task" %}<span class="muted">–</span>
+  {% else %}<span class="badge badge-warn">{{ icon("triangle-alert", 12) }} nessun destinatario</span>{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Solleciti</h2>
+    <p>Le proposte del motore, i solleciti da inviare, le attività per una persona e lo storico con l'esito.</p>
+  </div>
+  {% if login.can_act %}
+  <div class="stack">
+    <button class="btn btn-secondary" type="button" hx-post="/solleciti/prepara"
+            hx-confirm="Il sistema guarda chi è in ritardo oggi e propone il passo giusto. Le proposte restano da approvare."
+            data-confirm-title="Preparare i solleciti di oggi?" data-confirm-ok="Prepara">
+      {{ icon("refresh-cw", 16) }} Prepara i solleciti di oggi</button>
+  </div>
+  {% endif %}
+</div>
+
+{% for tone, title, text in banners %}
+<div class="alert alert-{{ tone }}">{{ icon("triangle-alert" if tone != "crit" else "octagon-alert", 18) }}<div><b>{{ title }}</b><p>{{ text }}</p></div></div>
+{% endfor %}
+
+<nav class="tabs" aria-label="Gruppi di solleciti">
+  {% for key, label in tabs.items() %}
+  <a class="tab {{ 'is-active' if tab == key }}" href="/solleciti?scheda={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>
+    {{ label }}<span class="tab-count {{ 'is-hot' if counts[key] and key != 'inviati' }}">{{ counts[key] | num }}</span></a>
+  {% endfor %}
+</nav>
+
+{% if tab == "inviati" %}
+<form class="card filters" id="history-filters" action="/solleciti" method="get"
+      hx-get="/solleciti" hx-target="#dunning-results" hx-select="#dunning-results" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, input from:#hq delay:300ms, submit">
+  <input type="hidden" name="scheda" value="inviati">
+  <div class="filters-row">
+    <div class="field field-search">
+      <label class="sr-only" for="hq">Cerca per cliente o fattura</label>
+      <span class="field-icon">{{ icon("search", 16) }}</span>
+      <input class="input" id="hq" name="q" type="search" value="{{ hf.q }}" placeholder="Cliente o fattura" autocomplete="off">
+    </div>
+    <div class="field"><label class="sr-only" for="h-livello">Livello</label>
+      <select class="select" id="h-livello" name="livello"><option value="">Tutti i livelli</option>
+        {% for l in levels %}<option {{ 'selected' if hf.level == l }}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="sr-only" for="h-canale">Canale</label>
+      <select class="select" id="h-canale" name="canale"><option value="">Tutti i canali</option>
+        {% for ch in channels %}<option {{ 'selected' if hf.channel == ch }}>{{ ch }}</option>{% endfor %}</select></div>
+    <div class="field"><label class="sr-only" for="h-esito">Esito</label>
+      <select class="select" id="h-esito" name="esito"><option value="">Tutti gli esiti</option>
+        {% for k, l in outcome_labels.items() %}<option value="{{ k }}" {{ 'selected' if hf.outcome == k }}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="field field-date"><label for="h-dal">dal</label><input class="input" id="h-dal" name="dal" type="date" value="{{ hf.start.isoformat() if hf.start else '' }}"></div>
+    <div class="field field-date"><label for="h-al">al</label><input class="input" id="h-al" name="al" type="date" value="{{ hf.end.isoformat() if hf.end else '' }}"></div>
+  </div>
+</form>
+{% endif %}
+
+<div id="dunning-results">
+{% if tab == "approvare" %}
+  <form class="card" id="dunning-table" hx-boost="false">
+    {% if page.rows %}
+    <div class="bulk-bar" id="bulk-bar" hidden>
+      <span><b data-selected-count>0</b> selezionati</span>
+      {% if login.can_act %}
+      <div class="stack">
+        <button class="btn btn-primary btn-sm" type="button" hx-post="/solleciti/approva" hx-include="#dunning-table [name=id]:checked"
+                hx-confirm="I solleciti selezionati saranno approvati così come sono, senza aprirli uno per uno."
+                data-confirm-title="Approvare i selezionati?" data-confirm-ok="Approva">{{ icon("check", 15) }} Approva i selezionati</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-select-none>Deseleziona</button>
+      </div>
+      {% endif %}
+    </div>
+    <div class="table-head"><span>{{ page.total | num }} da approvare: aprili per rivedere il testo e l'anteprima</span></div>
+    <div class="table-wrap">
+      <table class="table table-cards dunning">
+        <thead><tr>
+          <th class="check"><input class="checkbox" type="checkbox" data-select-all aria-label="Seleziona tutti"></th>
+          <th>Cliente</th><th>Fatture</th><th class="right">Importo</th><th class="right">Ritardo</th>
+          <th>Livello</th><th>Canale</th><th>Destinatario</th><th>Proposto il</th><th class="right"><span class="sr-only">Azioni</span></th>
+        </tr></thead>
+        <tbody>
+          {% for r in page.rows %}
+          <tr>
+            <td class="check"><input class="checkbox" type="checkbox" name="id" value="{{ r.id }}" aria-label="Seleziona il sollecito a {{ r.customer_name }}"></td>
+            <td data-label="Cliente"><a class="row-link" href="/solleciti/{{ r.id }}">{{ r.customer_name }}</a>
+              {% for issue in r.issues %}<span class="badge badge-warn issue">{{ issue }}</span>{% endfor %}</td>
+            <td data-label="Fatture">{{ invoices_cell(r) }}</td>
+            <td data-label="Importo" class="right tabular strong">{{ r.total | eur }}</td>
+            <td data-label="Ritardo" class="right">{% if r.days_overdue %}<span class="late">{{ r.days_overdue }} gg</span>{% else %}–{% endif %}</td>
+            <td data-label="Livello">{{ level_cell(r) }}</td>
+            <td data-label="Canale">{{ r.channel }}</td>
+            <td data-label="Destinatario">{{ recipient_cell(r) }}</td>
+            <td data-label="Proposto il" class="tabular">{{ r.action.planned_on | data }}</td>
+            <td class="right actions"><a class="btn btn-secondary btn-sm" href="/solleciti/{{ r.id }}">Apri {{ icon("arrow-right", 14) }}</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {% call empty("circle-check", "Niente da approvare", "Le proposte del motore compaiono qui dopo «Prepara i solleciti di oggi».") %}{% endcall %}
+    {% endif %}
+  </form>
+
+{% elif tab == "pronti" %}
+  <section class="card">
+    {% if page.rows %}
+    <div class="table-head">
+      <span>{{ page.total | num }} approvati: le email partono con «Invia ora», le PEC si inviano dalla casella PEC</span>
+      {% if login.can_act and emails_ready %}
+      <span class="stack">
+        <button class="btn btn-primary btn-sm" type="button" hx-post="/solleciti/invia"
+                hx-confirm="Partono {{ emails_ready }} email ai destinatari indicati{{ ' (in sviluppo: solo verso Mailpit)' if sample_data }}. Prima dell'invio il sistema ricontrolla importi, blocchi e pagamenti."
+                data-confirm-title="Inviare {{ emails_ready }} {{ 'sollecito' if emails_ready == 1 else 'solleciti' }}?" data-confirm-ok="Invia ora">
+          {{ icon("send", 15) }} Invia ora ({{ emails_ready }})</button>
+        {% if volume_blocked %}
+        <button class="btn btn-danger btn-sm" type="button" hx-post="/solleciti/invia" hx-vals='{"conferma_volume": "1"}'
+                hx-confirm="Oggi i solleciti sono molti più del solito. Confermi che è tutto giusto?"
+                data-confirm-title="Invia comunque" data-confirm-ok="Invia comunque" data-danger>Invia comunque</button>
+        {% endif %}
+      </span>
+      {% endif %}
+    </div>
+    <div class="table-wrap">
+      <table class="table table-cards dunning">
+        <thead><tr><th>Cliente</th><th>Fatture</th><th class="right">Importo</th><th>Livello</th><th>Canale</th><th>Destinatario</th><th>Approvato</th><th class="right"><span class="sr-only">Azioni</span></th></tr></thead>
+        <tbody>
+          {% for r in page.rows %}
+          <tr>
+            <td data-label="Cliente"><a class="row-link" href="/solleciti/{{ r.id }}">{{ r.customer_name }}</a></td>
+            <td data-label="Fatture">{{ invoices_cell(r) }}</td>
+            <td data-label="Importo" class="right tabular strong">{{ r.total | eur }}</td>
+            <td data-label="Livello">{{ level_cell(r) }}</td>
+            <td data-label="Canale">{{ r.channel }}</td>
+            <td data-label="Destinatario">{{ recipient_cell(r) }}</td>
+            <td data-label="Approvato" class="tabular">{{ r.action.decided_on | data if r.action.decided_on else "–" }}</td>
+            <td class="right actions">
+              {% if r.is_pec and login.can_act %}
+                <a class="btn btn-secondary btn-sm" href="/solleciti/{{ r.id }}/lettera.pdf" hx-boost="false" download>{{ icon("download", 14) }} Lettera</a>
+                <button class="btn btn-secondary btn-sm" type="button" hx-post="/solleciti/{{ r.id }}/pec-inviata"
+                        hx-confirm="Registra la messa in mora come inviata con la PEC di oggi." data-confirm-title="PEC inviata?" data-confirm-ok="Sì, inviata">{{ icon("check", 14) }} PEC inviata</button>
+              {% else %}
+                <a class="btn btn-ghost btn-sm" href="/solleciti/{{ r.id }}">Apri {{ icon("arrow-right", 14) }}</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      {{ empty("send", "Nessun sollecito da inviare", "Quelli approvati compaiono qui finché non partono.") }}
+    {% endif %}
+  </section>
+
+{% elif tab == "attivita" %}
+  {% if page.rows %}
+  <div class="task-list">
+    {% for r in page.rows %}
+    <section class="card task">
+      <div class="card-head">
+        <div>
+          <h2>{{ level_cell(r) }}</h2>
+          <p><a class="row-link" href="/clienti/{{ r.customer_id }}">{{ r.customer_name }}</a> · {{ r.total | eur }}{% if r.days_overdue %} · <span class="late">{{ r.days_overdue }} gg</span>{% endif %} · approvata il {{ r.action.decided_on | data if r.action.decided_on else "–" }}</p>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="/solleciti/{{ r.id }}">Scheda {{ icon("arrow-right", 14) }}</a>
+      </div>
+      {% if login.can_act %}
+      <form class="card-pad task-done" hx-post="/solleciti/{{ r.id }}/fatta">
+        <label for="esito-{{ r.id }}">Com'è andata</label>
+        <textarea class="input textarea" id="esito-{{ r.id }}" name="esito" rows="2" required maxlength="2000" placeholder="Es. parlato con l'amministrazione: pagano entro venerdì"></textarea>
+        <button class="btn btn-primary btn-sm" type="submit">{{ icon("check", 15) }} Fatta</button>
+      </form>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+    <section class="card">{{ empty("phone", "Nessuna attività da fare", "Telefonate e recupero legale approvati compaiono qui.") }}</section>
+  {% endif %}
+
+{% else %}
+  <section class="card">
+    <div class="table-head"><span>{{ page.total | num }} {{ 'sollecito' if page.total == 1 else 'solleciti' }}{% if hf.active %} con questi filtri{% endif %}</span></div>
+    {% if page.rows %}
+    <div class="table-wrap">
+      <table class="table table-cards dunning">
+        <thead><tr><th>Cliente</th><th>Fatture</th><th class="right">Importo</th><th class="right">Ritardo</th><th>Livello</th><th>Inviato il</th><th>Canale</th><th>Esito</th><th>Prossima azione</th></tr></thead>
+        <tbody>
+          {% for r in page.rows %}
+          <tr>
+            <td data-label="Cliente"><a class="row-link" href="/solleciti/{{ r.id }}">{{ r.customer_name }}</a></td>
+            <td data-label="Fatture">{{ invoices_cell(r) }}</td>
+            <td data-label="Importo" class="right tabular">{{ r.total | eur }}</td>
+            <td data-label="Ritardo" class="right">{% if r.action.kind == "message" %}{{ r.days_overdue }} gg{% else %}–{% endif %}</td>
+            <td data-label="Livello">{{ level_cell(r) }}</td>
+            <td data-label="Inviato il" class="tabular">{{ r.sent_on | data if r.sent_on else "–" }}</td>
+            <td data-label="Canale">{{ r.channel }}</td>
+            <td data-label="Esito"><span class="outcome outcome-{{ r.outcome_tone or 'none' }}">{{ r.outcome }}</span></td>
+            <td data-label="Prossima azione" class="next">{{ r.next_action }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-foot pager">
+      <span>{{ page.first | num }}–{{ page.last | num }} di {{ page.total | num }}</span>
+      <nav class="pages" aria-label="Pagine">
+        {% set nav = 'hx-target="#dunning-results" hx-select="#dunning-results" hx-swap="outerHTML" hx-push-url="true"' %}
+        {% if page.page > 1 %}<a class="icon-btn" href="{{ hf.url(page=page.page - 1) }}" {{ nav | safe }} aria-label="Pagina precedente">{{ icon("chevron-left", 16) }}</a>{% endif %}
+        {% for n in page.window %}
+          {% if n is none %}<span class="gap">…</span>{% elif n == page.page %}<span class="page is-current" aria-current="page">{{ n }}</span>{% else %}<a class="page" href="{{ hf.url(page=n) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}
+        {% endfor %}
+        {% if page.page < page.pages %}<a class="icon-btn" href="{{ hf.url(page=page.page + 1) }}" {{ nav | safe }} aria-label="Pagina successiva">{{ icon("chevron-right", 16) }}</a>{% endif %}
+      </nav>
+      <span></span>
+    </div>
+    {% else %}
+      {{ empty("send", "Nessun sollecito inviato" ~ (" con questi filtri" if hf.active else ""), "Qui compaiono i solleciti partiti, con l'esito: pagato, risposta, non consegnato.") }}
+    {% endif %}
+  </section>
+{% endif %}
+</div>
+{% endblock %}

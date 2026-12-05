@@ -38,7 +38,7 @@ from app.models.enums import (
 
 __all__ = [
     "approve", "block", "create_hold", "create_promise", "discard", "dispute_invoice",
-    "find_action", "find_customer", "promise", "release", "undo_dispute",
+    "complete_task", "find_action", "find_customer", "promise", "release", "undo_dispute",
 ]  # fmt: skip
 
 
@@ -203,6 +203,23 @@ def undo_dispute(session: Session, tenant: Tenant, invoice: Invoice, who: str,
     for h in holds:
         release(session, tenant, h.id, who, on=on)
     return len(holds)
+
+
+def complete_task(session: Session, tenant: Tenant, action: DunningAction, who: str,
+                  note: str, *, on: date) -> None:  # fmt: skip
+    """Attività di una persona (telefonata, recupero legale) segnata come fatta, con l'esito."""
+    _check_person(who)
+    if action.tenant_id != tenant.id or action.kind != ActionKind.TASK:
+        raise DunningError(f"azione {action.id}: non è un'attività")
+    if action.status != ActionStatus.APPROVED:
+        raise DunningError(f"azione {action.id}: non è un'attività da fare ({action.status})")
+    if not note.strip():
+        raise DunningError("scrivi com'è andata")
+    action.status = ActionStatus.DONE
+    session.flush()
+    _event(session, tenant, who, "dunning_task_done", "dunning_action", action.id,
+           action.customer_id, note.strip()[:2000],
+           {"data": on.isoformat(), "livello": action.level})  # fmt: skip
 
 
 def promise(

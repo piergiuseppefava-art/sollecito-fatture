@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% from "macros.html" import level, badge, empty %}
+{% set r = v.row %}
+{% set a = v.action %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{{ icon("chevron-right", 12) }}<a href="/solleciti">Solleciti</a>{% endblock %}
+{% block content %}
+{% set STATUS = {"pending_approval": ("Da approvare", "warn"), "approved": ("Da fare" if v.is_task else ("Da inviare con la PEC" if r.is_pec else "Approvato, da inviare"), "blue"),
+                 "done": ("Fatta" if v.is_task else "Inviato", "ok"), "discarded": ("Scartato", ""), "superseded": ("Superato", "")} %}
+{% set st = STATUS.get(a.status, (a.status, "")) %}
+<div class="page-intro">
+  <div>
+    <h2>{% if r.rank %}{{ level(r.rank, r.level, custom=r.manual) }}{% else %}<span class="level level-0">{{ r.level }}</span>{% endif %} {{ badge(st[0], st[1]) }}</h2>
+    <p><a class="row-link" href="/clienti/{{ r.customer_id }}">{{ r.customer_name }}</a> · proposto il {{ a.planned_on | data }}{% if a.decided_by %} · deciso da {{ a.decided_by }} il {{ a.decided_on | data }}{% endif %}</p>
+  </div>
+  <a class="btn btn-secondary" href="/solleciti">{{ icon("arrow-left", 16) }} Tutti i solleciti</a>
+</div>
+
+{% for issue in r.issues %}
+<div class="alert alert-warn">{{ icon("triangle-alert", 18) }}<div><b>Da verificare</b><p>{{ issue }}</p></div></div>
+{% endfor %}
+{% if a.decision_note and a.status in ("discarded", "superseded") %}
+<div class="alert alert-info">{{ icon("info", 18) }}<div><b>{{ st[0] }}</b><p>{{ a.decision_note }}</p></div></div>
+{% endif %}
+
+<div class="dun-grid">
+  <div class="dun-main">
+    <section class="card card-pad">
+      <dl class="facts facts-3">
+        <div><dt>Cliente</dt><dd><a class="row-link" href="/clienti/{{ r.customer_id }}">{{ r.customer_name }}</a></dd></div>
+        <div><dt>Canale</dt><dd>{{ r.channel | capitalize }}</dd></div>
+        <div><dt>{{ "Per" if v.is_task else "Destinatario" }}</dt><dd>
+          {% if v.is_task %}{{ c.cfg.routing.assignee(a.assign_to) }}
+          {% elif r.recipients %}{{ r.recipients | join(", ") }}
+          {% else %}<span class="badge badge-warn">{{ icon("triangle-alert", 12) }} nessun destinatario: aggiungi un referente al cliente</span>{% endif %}</dd></div>
+        <div><dt>Fatture</dt><dd>{% for id, n in r.invoices %}<a class="row-link mono" href="/fatture/{{ id }}">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}</dd></div>
+        <div><dt>Importo</dt><dd>{{ r.total | eur }}</dd></div>
+        <div><dt>Ritardo massimo</dt><dd>{% if r.days_overdue %}<span class="late">{{ r.days_overdue }} giorni</span>{% else %}–{% endif %}</dd></div>
+        {% if a.status == "done" %}
+        <div><dt>Esito</dt><dd><span class="outcome outcome-{{ r.outcome_tone or 'none' }}">{{ r.outcome }}</span></dd></div>
+        <div><dt>Prossima azione</dt><dd>{{ r.next_action }}</dd></div>
+        {% endif %}
+      </dl>
+    </section>
+
+    {% if v.is_task %}
+    <section class="card">
+      <div class="card-head"><div><h2>Scheda dell'attività</h2><p>Fatture, referenti e storico della pratica, per la telefonata o per il legale.</p></div></div>
+      <pre class="task-sheet">{{ v.sheet }}</pre>
+    </section>
+
+    {% elif not v.message %}
+    <section class="card">
+      {% call empty("file-warning", "Testo non ancora generato", "La preparazione del testo non è riuscita o non è stata ancora fatta.") %}
+        {% if login.can_act and a.status == "pending_approval" %}<button class="btn btn-primary btn-sm" type="button" hx-post="/solleciti/{{ a.id }}/genera">Genera il testo</button>{% endif %}
+      {% endcall %}
+    </section>
+
+    {% elif v.editable and login.can_act %}
+    <form class="card" id="message-form" hx-post="/solleciti/{{ a.id }}/anteprima" hx-trigger="input changed delay:700ms"
+          hx-target="#email-preview" hx-swap="outerHTML" hx-disinherit="*" data-var-editor>
+      <div class="card-head"><div><h2>Testo</h2><p>Modificabile prima dell'approvazione. Importi, date e IBAN: usa le variabili, li scrive il codice.</p></div></div>
+      <div class="card-pad editor">
+        <label for="msg-subject">Oggetto</label>
+        <input class="input" id="msg-subject" name="oggetto" value="{{ v.message.subject }}" maxlength="300" required>
+        <div class="var-bar" role="toolbar" aria-label="Inserisci un dato calcolato">
+          <span>Inserisci</span>
+          {% for key, label in v.variables.items() %}
+          <button class="chip var-chip" type="button" data-insert="{{ '{' ~ key ~ '}' }}" title="{{ label }}: {{ v.values[key] }}">{{ label }}</button>
+          {% endfor %}
+        </div>
+        <label for="msg-body">Testo dell'email</label>
+        <textarea class="input textarea mail-text" id="msg-body" name="testo" rows="18" required>{{ v.message.body_text }}</textarea>
+        <div class="stack">
+          <button class="btn btn-secondary btn-sm" type="button" hx-post="/solleciti/{{ a.id }}/testo">{{ icon("save", 15) }} Salva il testo</button>
+          <span class="muted small">L'anteprima si aggiorna mentre scrivi.</span>
+        </div>
+      </div>
+    </form>
+    {% else %}
+    <section class="card">
+      <div class="card-head"><div><h2>Testo</h2><p>{% if a.status == "pending_approval" %}Sola lettura{% else %}Il testo {{ "inviato" if a.status == "done" else "approvato" }}{% endif %}.</p></div></div>
+      <pre class="task-sheet">{{ v.message.body_text }}</pre>
+    </section>
+    {% endif %}
+
+    {% if v.message %}
+    <section class="card">
+      <div class="card-head"><div><h2>Anteprima</h2><p>L'email come la riceve il cliente{{ ", con le fatture in PDF allegate" if v.message.attachments }}.</p></div></div>
+      <div class="card-pad">{% include "partials/email_preview.html" %}</div>
+    </section>
+    {% endif %}
+  </div>
+
+  <aside class="dun-side">
+    <section class="card">
+      <div class="card-head"><div><h2>{{ icon("lock", 15) }} Dati calcolati dal codice</h2><p>Non si modificano a mano: vengono da fatture e incassi.</p></div></div>
+      <div class="card-pad">
+        <table class="table table-compact locked">
+          <thead><tr><th>Fattura</th><th>Scadenza</th><th class="right">Residuo</th></tr></thead>
+          <tbody>
+            {% for l in v.lines %}
+            <tr><td class="mono">{{ l.number }}</td><td>{{ l.due_date | data }}{% if l.days_overdue > 0 %}<span class="sub">{{ l.days_overdue }} gg</span>{% endif %}</td><td class="right tabular">{{ l.residual | eur }}</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><td colspan="2">Totale</td><td class="right tabular strong">{{ r.total | eur }}</td></tr></tfoot>
+        </table>
+        {% if v.values %}
+        <dl class="facts facts-1">
+          <div><dt>IBAN per il pagamento</dt><dd class="mono">{{ v.values.iban }}</dd></div>
+          {% if r.residual != r.total and a.status != "done" %}<div><dt>Ancora da pagare oggi</dt><dd>{{ r.residual | eur }}</dd></div>{% endif %}
+        </dl>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if login.can_act %}
+    <section class="card">
+      <div class="card-head"><div><h2>Decisione</h2></div></div>
+      <div class="card-pad decide">
+      {% if a.status == "pending_approval" %}
+        {% set include = 'hx-include="#message-form"' if v.editable else '' %}
+        <button class="btn btn-primary" type="button" hx-post="/solleciti/{{ a.id }}/approva" {{ include | safe }}>{{ icon("check", 16) }} Approva</button>
+        {% if v.message and not r.is_pec and not v.is_task %}
+        <button class="btn btn-secondary" type="button" hx-post="/solleciti/{{ a.id }}/approva" hx-vals='{"invia": "1"}' {{ include | safe }}
+                hx-confirm="Parte subito questa email a {{ r.recipients | join(', ') or 'nessun destinatario' }}{{ ' (in sviluppo: solo verso Mailpit)' if sample_data }}. Prima dell'invio il sistema ricontrolla importi, blocchi e pagamenti."
+                data-confirm-title="Approvare e inviare ora?" data-confirm-ok="Approva e invia">{{ icon("send", 16) }} Approva e invia ora</button>
+        {% endif %}
+        <p class="muted small">{% if r.is_pec %}Dopo l'approvazione scarichi la lettera e la mandi dalla casella PEC.{% elif v.is_task %}Dopo l'approvazione è tra le attività da fare.{% else %}Approvato, parte con il prossimo «Invia ora» nei giorni d'invio.{% endif %}</p>
+        <div class="decide-more">
+          <button class="btn btn-ghost btn-sm" type="button" data-toggle="postpone-form">{{ icon("clock", 15) }} Rimanda</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-toggle="discard-form">{{ icon("x", 15) }} Scarta</button>
+        </div>
+        <form class="inline-form" id="postpone-form" hidden hx-post="/solleciti/{{ a.id }}/scarta">
+          <label for="postpone-days">Riproponi tra</label>
+          <select class="select" id="postpone-days" name="giorni">
+            {% for n in (3, 7, 14, 30) %}<option value="{{ n }}" {{ 'selected' if n == 7 }}>{{ n }} giorni</option>{% endfor %}
+          </select>
+          <label for="postpone-why">Perché</label>
+          <input class="input" id="postpone-why" name="motivo" required maxlength="500" placeholder="Es. il cliente ha chiesto qualche giorno">
+          <div class="stack"><button class="btn btn-primary btn-sm" type="submit">Rimanda</button></div>
+        </form>
+        <form class="inline-form" id="discard-form" hidden hx-post="/solleciti/{{ a.id }}/scarta">
+          <label for="discard-why">Motivo</label>
+          <input class="input" id="discard-why" name="motivo" required maxlength="500" placeholder="Es. pagamento già concordato al telefono">
+          <p class="muted small">Il sistema non lo ripropone finché la situazione non cambia.</p>
+          <div class="stack"><button class="btn btn-danger btn-sm" type="submit">Scarta</button></div>
+        </form>
+
+      {% elif a.status == "approved" and v.is_task %}
+        <form class="task-done" hx-post="/solleciti/{{ a.id }}/fatta">
+          <label for="task-outcome">Com'è andata</label>
+          <textarea class="input textarea" id="task-outcome" name="esito" rows="3" required maxlength="2000" placeholder="Es. parlato con l'amministrazione: pagano entro venerdì"></textarea>
+          <button class="btn btn-primary" type="submit">{{ icon("check", 16) }} Fatta</button>
+        </form>
+
+      {% elif a.status == "approved" and r.is_pec %}
+        <a class="btn btn-secondary" href="/solleciti/{{ a.id }}/lettera.pdf" hx-boost="false" download>{{ icon("download", 16) }} Scarica la lettera per la PEC</a>
+        <button class="btn btn-primary" type="button" hx-post="/solleciti/{{ a.id }}/pec-inviata"
+                hx-confirm="Registra la messa in mora come inviata con la PEC di oggi." data-confirm-title="PEC inviata?" data-confirm-ok="Sì, inviata">{{ icon("check", 16) }} Segna come inviata</button>
+
+      {% elif a.status == "approved" and v.message and v.message.status == "draft" %}
+        <button class="btn btn-primary" type="button" hx-post="/solleciti/{{ a.id }}/invia"
+                hx-confirm="Parte subito questa email a {{ r.recipients | join(', ') or 'nessun destinatario' }}{{ ' (in sviluppo: solo verso Mailpit)' if sample_data }}."
+                data-confirm-title="Inviare ora?" data-confirm-ok="Invia ora">{{ icon("send", 16) }} Invia ora</button>
+        <p class="muted small">Oppure parte con tutti gli altri da «Pronti da inviare».</p>
+
+      {% else %}
+        <p class="muted small">Nessuna decisione da prendere.</p>
+      {% endif %}
+      </div>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

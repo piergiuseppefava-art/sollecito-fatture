@@ -1,0 +1,20 @@
+{# Anteprima dell'email: intestazioni e corpo HTML, lo stesso documento che parte.
+   `draft` c'è quando l'anteprima viene da un testo modificato e non ancora salvato. #}
+{% set m = v.message %}
+<div id="email-preview" class="email-preview">
+  {% if draft and draft.problems %}
+  <div class="alert alert-crit" role="alert">{{ icon("octagon-alert", 18) }}<div><b>Il testo non passa il controllo dei dati</b>
+    <p>Non si può salvare né approvare così: {{ draft.problems | join("; ") }}. Usa le variabili per importi, date e IBAN.</p></div></div>
+  {% elif draft %}
+  <p class="preview-state">{{ icon("circle-check", 14) }} Controllo dei dati superato: anteprima del testo sullo schermo, non ancora salvato.</p>
+  {% endif %}
+  <dl class="mail-head">
+    <div><dt>Da</dt><dd>{{ v.from_line }}</dd></div>
+    <div><dt>A</dt><dd>{% if m.to_addresses %}{{ m.to_addresses | join(", ") }}{% else %}<span class="badge badge-warn">nessun destinatario</span>{% endif %}</dd></div>
+    {% if m.cc_addresses %}<div><dt>Cc</dt><dd>{{ m.cc_addresses | join(", ") }}</dd></div>{% endif %}
+    <div><dt>Oggetto</dt><dd class="strong">{{ draft.subject if draft else m.subject }}</dd></div>
+    {% if m.attachments %}<div><dt>Allegati</dt><dd>{% for a in m.attachments %}<span class="attachment">{{ icon("paperclip", 13) }} Fattura {{ a.fattura }}.pdf</span>{% endfor %}</dd></div>{% endif %}
+  </dl>
+  <iframe class="mail-body" title="Testo dell'email" sandbox="" referrerpolicy="no-referrer"
+          srcdoc="{{ preview_doc if preview_doc is defined else v.preview }}"></iframe>
+</div>

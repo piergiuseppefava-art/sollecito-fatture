@@ -310,6 +310,30 @@
     }
   });
 
+  // ------------------------------------------------------------ variabili nel testo
+  // Un pulsante data-insert scrive la variabile ({importo}, {iban}...) dove si trova il
+  // cursore, nell'oggetto o nel testo: il valore lo mette il codice, al salvataggio.
+  let lastField = null;
+  document.addEventListener("focusin", (e) => {
+    if (e.target.closest && e.target.closest("[data-var-editor]") && e.target.matches("input, textarea")) {
+      lastField = e.target;
+    }
+  });
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-insert]");
+    if (!btn) return;
+    const editor = btn.closest("[data-var-editor]");
+    let field = lastField && editor && editor.contains(lastField) ? lastField : null;
+    if (!field && editor) field = editor.querySelector("textarea");
+    if (!field) return;
+    const text = btn.dataset.insert;
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    field.setRangeText(text, start, end, "end");
+    field.focus();
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
   // ------------------------------------------------------------ dopo ogni cambio di pagina
   function settle() {
     showFlash();
