@@ -78,16 +78,16 @@
     <section>
       <h3 class="block-title">Rate</h3>
       <div class="table-wrap">
-        <table class="table table-compact">
+        <table class="table table-compact table-cards">
           <thead><tr><th>Rata</th><th>Scadenza</th><th class="right">Importo</th><th class="right">Pagato</th><th class="right">Residuo</th></tr></thead>
           <tbody>
             {% for x in d.installments %}
             <tr>
-              <td>{{ x.seq }}{% if x.payment_method %}<span class="sub">{{ x.payment_method }}</span>{% endif %}</td>
-              <td class="tabular">{{ x.due_date | data if x.due_date else "–" }}{% if x.days_overdue %}<span class="sub late">{{ x.days_overdue }} gg</span>{% endif %}</td>
-              <td class="right tabular">{{ x.amount | eur }}</td>
-              <td class="right tabular">{{ x.paid | eur }}</td>
-              <td class="right tabular strong">{{ x.residual | eur if x.residual else "–" }}</td>
+              <td data-label="Rata"><span class="m-only">Rata </span>{{ x.seq }}{% if x.payment_method %}<span class="sub">{{ x.payment_method }}</span>{% endif %}</td>
+              <td data-label="Scadenza" class="tabular">{{ x.due_date | data if x.due_date else "–" }}{% if x.days_overdue %}<span class="sub late">{{ x.days_overdue }} gg</span>{% endif %}</td>
+              <td data-label="Importo" class="right tabular">{{ x.amount | eur }}</td>
+              <td data-label="Pagato" class="right tabular">{{ x.paid | eur }}</td>
+              <td data-label="Residuo" class="right tabular strong">{{ x.residual | eur if x.residual else "–" }}</td>
             </tr>
             {% endfor %}
           </tbody>

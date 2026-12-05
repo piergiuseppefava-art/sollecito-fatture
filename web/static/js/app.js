@@ -388,10 +388,41 @@
     if (box) allocTotal(box);
   });
 
+  // ------------------------------------------------------------ tabelle in schede (telefono)
+  // celle vuote nascoste e valori lunghi su tutta la riga: lo decide il CSS sotto i 640 pixel
+  function markCells() {
+    document.querySelectorAll(".table-cards td:not([data-cell])").forEach((td) => {
+      const text = td.textContent.replace(/\s+/g, " ").trim();
+      td.dataset.cell = "1";
+      if (text === "" || text === "–" || text === "-") td.classList.add("is-empty");
+      else if (text.length > 24) td.classList.add("is-wide");
+    });
+  }
+
+  // ------------------------------------------------------------ schede che scorrono di lato
+  function scrollHint(el) {
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    const more = left && right ? "both" : left ? "left" : right ? "right" : "";
+    if (more) el.dataset.more = more; else delete el.dataset.more;
+  }
+  function scrollHints() {
+    document.querySelectorAll(".status-tabs, .tabs").forEach((el) => {
+      scrollHint(el);
+      if (!el.dataset.hint) {
+        el.dataset.hint = "1";
+        el.addEventListener("scroll", () => scrollHint(el), { passive: true });
+      }
+    });
+  }
+  window.addEventListener("resize", scrollHints);
+
   // ------------------------------------------------------------ dopo ogni cambio di pagina
   function settle() {
     showFlash();
     document.querySelectorAll("[data-alloc]").forEach(allocTotal);
+    markCells();
+    scrollHints();
   }
   document.addEventListener("DOMContentLoaded", settle);
   document.body.addEventListener("htmx:afterSettle", settle);

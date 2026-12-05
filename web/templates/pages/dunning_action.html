@@ -32,7 +32,7 @@
           {% if v.is_task %}{{ c.cfg.routing.assignee(a.assign_to) }}
           {% elif r.recipients %}{{ r.recipients | join(", ") }}
           {% else %}<span class="badge badge-warn">{{ icon("triangle-alert", 12) }} nessun destinatario: aggiungi un referente al cliente</span>{% endif %}</dd></div>
-        <div><dt>Fatture</dt><dd>{% for id, n in r.invoices %}<a class="row-link mono" href="/fatture/{{ id }}">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}</dd></div>
+        <div><dt>Fatture</dt><dd>{% for id, n in r.invoices %}<a class="row-link mono" href="/fatture/{{ id }}">{{ n }}</a>{{ ", " if not loop.last }}{% else %}–{% endfor %}</dd></div>
         <div><dt>Importo</dt><dd>{{ r.total | eur }}</dd></div>
         <div><dt>Ritardo massimo</dt><dd>{% if r.days_overdue %}<span class="late">{{ r.days_overdue }} giorni</span>{% else %}–{% endif %}</dd></div>
         {% if a.status == "done" %}

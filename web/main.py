@@ -28,7 +28,7 @@ from web.charts import sparkline
 from web.context import Ctx, database_name, db, is_demo, make_ctx, working_day
 from web.formats import FILTERS
 from web.icons import icon
-from web.nav import GROUP_OF, GROUPS, ITEMS
+from web.nav import GROUPS
 from web.notifications import notices
 from web.search import search
 from web.views import dashboard as dashboard_view
@@ -204,18 +204,6 @@ def notifications(request: Request, c: PageCtx):
 
 # --- pagine --------------------------------------------------------------------------------
 
-STEPS = {  # in quale passo del redesign arriva ogni pagina (piano del 5/12/2026)
-    "dashboard": 2, "fatture": 3, "solleciti": 4, "clienti": 5, "scadenzario": 5,
-    "incassi": 5, "report": 6, "automazioni": 6, "impostazioni": 6,
-}  # fmt: skip
-
-
-def section(request: Request, c: Ctx, slug: str, crumb: str | None = None) -> HTMLResponse:
-    item = ITEMS[slug]
-    return render(request, "pages/coming.html", c, active=slug, title=item.label, item=item,
-                  group=GROUP_OF[slug], crumb=crumb, step=STEPS[slug],
-                  todo=notices(c) if slug == "dashboard" else [])  # fmt: skip
-
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, c: PageCtx):
@@ -264,13 +252,6 @@ def components_drawer(request: Request, c: PageCtx):
 def components_action(c: ActionCtx):
     """Azione di prova del catalogo: non cambia nulla, mostra solo il messaggio."""
     return toast(Response(status_code=204), "Messaggio di prova: nessun dato è stato modificato.")
-
-
-@router.get("/{slug}", response_class=HTMLResponse)
-def section_page(request: Request, c: PageCtx, slug: str):
-    if slug not in ITEMS or slug == "dashboard":
-        raise HTTPException(status_code=404)
-    return section(request, c, slug)
 
 
 # --- installazione -------------------------------------------------------------------------
