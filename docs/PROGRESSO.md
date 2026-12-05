@@ -2046,6 +2046,68 @@ ora» di un solo sollecito con una piccola aggiunta al dispatcher. Nessuna dipen
   bloccati che sbordava; l'anteprima di un testo modificato perdeva la tabella HTML.
 - Test: 21 nuovi in `tests/test_web_dunning.py`; tutti passati, `alembic check` e `ruff` puliti.
 
-**Aperto:** l'utente guarda i solleciti; poi il passo 5 (clienti, scadenzario, incassi:
-«Abbina un incasso» del dettaglio porta ancora alla sezione «in arrivo»). Lo storico degli
-inviati della demo è quasi tutto simulato, senza email: l'esito «risposta» lì non compare.
+**Aperto (risolto nel passo 5):** «Abbina un incasso» porta ora agli incassi del cliente. Lo
+storico degli inviati della demo è quasi tutto simulato, senza email: l'esito «risposta» lì non
+compare.
+
+### Passo 5 — Clienti, scadenzario, incassi (fatto, 2026-12-05)
+Confermati dall'utente: estratti conto caricabili dalla pagina Incassi (CSV o camt.053, come il
+comando); promesse e blocchi gestiti dalla scheda del cliente. Nessuna dipendenza nuova.
+Tre commit (5a, 5b, 5c).
+- **Clienti `/clienti`** (`app/reporting/customers.py`, `web/views/customers.py`,
+  `web/routes/customers.py`): nome, partita IVA, contatto, fatture aperte, insoluto, scaduto,
+  ultimo pagamento (data contabile dell'ultimo incasso bancario confermato) e **stato**, in
+  quest'ordine di priorità: escluso (configurazione) › bloccato › promessa aperta › in
+  sollecito (con il livello) › scaduto (con i giorni) › in regola. Ricerca, schede per stato,
+  ordinamento, pagine, CSV.
+- **Scheda del cliente `/clienti/N`**: insoluto, scaduto, a scadere, **ritardo medio** (rate
+  saldate negli ultimi 12 mesi con un incasso: ultimo incasso − scadenza; % puntuali), scaduto
+  per fascia di ritardo (le fasce di `aging_buckets`), anagrafica in sola lettura. Schede:
+  fatture aperte (le pagate sono in Fatture), pagamenti, solleciti e messaggi (il testo delle
+  risposte solo come testo, mai interpretato), promesse e blocchi, note, referenti. Azioni con
+  l'autore, dalle funzioni dei comandi: nota, referente (aggiungi, principale, attiva o
+  disattiva), promessa (con l'avviso di conferma se acceso), blocco con motivo e scadenza,
+  sblocco; «Nuovo sollecito» porta al sollecito personalizzato del cliente.
+- **Scadenzario `/scadenzario`** (`app/reporting/schedule.py`): rate aperte per scadenza
+  effettiva (primo giorno lavorativo), scadute / imminenti (entro `scheduling.due_soon_days`) /
+  future, note di credito escluse. **Calendario** del mese fatto a mano (nessuna libreria):
+  totale e numero di rate per giorno, una barra rossa, arancione o blu per il tipo più urgente,
+  il giorno scelto a lato (o i prossimi giorni). **Lista** a schede (scadute, imminenti, in
+  attesa di pagamento, tutte) con cliente, periodo, residuo da/a, ordinamento, pagine. CSV con
+  fascia di ritardo e scadenza spostata. Metodi di pagamento in parole (bonifico, RiBa...).
+- **Incassi `/incassi`** (`app/reporting/payments.py`, `web/views/payments.py`,
+  `web/routes/payments.py`), quattro schede:
+  - *Da verificare*: la coda della riconciliazione, con ordinante e causale solo come testo e il
+    perché. Proposta → «Conferma», «Rifiuta» (motivo) o «Non paga fatture» (motivo). Senza
+    proposta → **abbinamento a mano**: cliente (quello riconosciuto, se c'è), rate aperte con
+    l'importo precompilato col residuo; il server controlla che ogni importo non superi il
+    residuo e il totale non superi il movimento (in `Decimal`), poi `manual.allocate`. Il
+    browser mostra il totale in centesimi interi e disattiva «Abbina» se qualcosa non torna, ma
+    decide sempre il server. Da una fattura («Abbina un incasso» → `/incassi?fattura=N`) la
+    coda mostra i movimenti del suo cliente e quelli senza cliente.
+  - *Movimenti*: tutti i movimenti con esito e tipo, cliente e fatture; ricerca, conto,
+    entrate/uscite, periodo, esito; «Annulla abbinamento» con il motivo.
+  - *IBAN da confermare*: conferma o rifiuto.
+  - *Estratti conto*: copertura per conto rispetto al giorno richiesto, estratti che non
+    quadrano con lo **sblocco** (motivo e nota obbligatori, come `sblocca-estratto`),
+    **caricamento** CSV o camt.053 (conto e «aggiornato al» facoltativi): stessa funzione della
+    dashboard (`pipeline.import_bank_statement`), idempotente, poi scadenze e riconciliazione.
+  «Riconcilia ora» lancia lo stesso motore dei comandi (nel dubbio mette in coda). L'LLM della
+  riconciliazione si usa solo se acceso in configurazione (per lorvani è spento: nessuna
+  chiamata a Claude). Gli avvisi sugli estratti portano alla scheda Estratti conto.
+- **Corretto:** il macro `badge` non trasformava il tono in classe (badge tutti grigi, anche
+  nella scheda del sollecito del passo 4).
+- Sola lettura: vede tutto, nessuna azione (403).
+- Guardato con Playwright a 1440 e 390 pixel su una copia della demo (`sollecito_prove5`, la
+  demo vera non è stata toccata): elenco e scheda cliente con nota, promessa e blocco;
+  calendario, giorno scelto, mese precedente, lista con filtri; caricamento degli estratti del
+  7 settembre dalla pagina (15 incassi abbinati, 1 proposta), rifiuto, abbinamento a mano con
+  importo oltre il residuo rifiutato, annullamento, conferma IBAN. Corretti: nomi e importi che
+  andavano a capo, contatto diviso su telefono, scheda della lista persa cambiando filtro,
+  moduli nascosti che comparivano.
+- Test: 11 in `tests/test_web_customers.py`, 6 in `tests/test_web_schedule.py`, 8 in
+  `tests/test_web_payments.py`; 721 passati, `alembic check` e `ruff` puliti.
+
+**Aperto:** l'utente guarda clienti, scadenzario e incassi; poi il passo 6 (report,
+automazioni, impostazioni). Nella demo del 7 settembre la coda degli incassi si riempie solo
+caricando gli estratti del giorno (`data/demo/estratti/`), come nel copione.
