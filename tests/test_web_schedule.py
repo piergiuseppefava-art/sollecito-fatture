@@ -32,6 +32,7 @@ def tenant(session, cfg):
 @pytest.fixture
 def rates(session, make, tenant):
     """Una rata scaduta (30/4), una imminente (15/5), una futura (30/6), una pagata."""
+
     def invoice(customer, amount, number, due):
         inv = make.invoice(customer, amount, number=number)
         inv.installments[0].due_date = due
@@ -95,7 +96,13 @@ def test_filtri(cfg):
     f = view.Filters.parse({"vista": "lista", "scheda": "boh", "mese": "2026-13",
                             "min": "1.000,00", "max": "x", "cliente": "abc"}, today)  # fmt: skip
     assert (f.view, f.tab, f.month, f.low, f.high, f.customer_id) == (
-        "lista", "tutte", date(2026, 5, 1), Decimal("1000.00"), None, None)
+        "lista",
+        "tutte",
+        date(2026, 5, 1),
+        Decimal("1000.00"),
+        None,
+        None,
+    )
     assert f.url() == "/scadenzario?vista=lista&min=1000.00"
     cal = view.Filters.parse({"mese": "2026-12"}, today)
     assert cal.month_url(1) == "/scadenzario?mese=2027-01"

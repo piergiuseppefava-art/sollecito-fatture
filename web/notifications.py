@@ -33,7 +33,8 @@ def notices(c: Ctx) -> list[Notice]:
                           "/solleciti", "circle-x", "critical"))  # fmt: skip
     for block in open_blocks(s, tenant):
         out.append(Notice("Estratto conto non coerente",
-                          f"{block.payload.get('conto', '')}: {block.reason}.", "/incassi",
+                          f"{block.payload.get('conto', '')}: {block.reason}.",
+                          "/incassi?scheda=estratti",
                           "circle-alert", "critical"))  # fmt: skip
     if n := len(unverified_sends(s, tenant)):
         out.append(Notice("Invio da verificare",
@@ -50,12 +51,13 @@ def notices(c: Ctx) -> list[Notice]:
     late = stale_accounts(s, cfg, tenant, day)
     if late:
         names = ", ".join(f"{a.bank_name} …{a.iban[-4:]}" for a in late)
-        out.append(Notice("Carica l'estratto conto di oggi", f"Mancano: {names}.", "/incassi",
+        out.append(Notice("Carica l'estratto conto di oggi", f"Mancano: {names}.",
+                          "/incassi?scheda=estratti",
                           "landmark", "warning"))  # fmt: skip
     else:
         status = bank_data_status(s, cfg, tenant, day)
         if status.problem:
-            out.append(Notice("Dati della banca", f"{status.problem}.", "/incassi",
+            out.append(Notice("Dati della banca", f"{status.problem}.", "/incassi?scheda=estratti",
                               "landmark", "critical"))  # fmt: skip
     if p.reconciliation:
         out.append(Notice(

@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% from "macros.html" import alloc_lines, badge, empty %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Incassi</h2>
+    <p>Movimenti degli estratti conto e abbinamento alle rate. Quando non è sicuro, il sistema chiede a te.</p>
+  </div>
+  {% if login.can_act %}
+  <div class="stack">
+    <button class="btn btn-secondary" type="button" hx-post="/incassi/riconcilia"
+            hx-confirm="Abbina i movimenti nuovi o in coda con le regole: nel dubbio restano da verificare." data-confirm-title="Riconciliare adesso?" data-confirm-ok="Riconcilia">
+      {{ icon("refresh-cw", 16) }} Riconcilia ora</button>
+    <a class="btn btn-primary" href="/incassi?scheda=estratti#carica">{{ icon("file-up", 16) }} Carica estratto conto</a>
+  </div>
+  {% endif %}
+</div>
+
+{% if statements.problems %}
+<div class="alert alert-warn">{{ icon("triangle-alert", 18) }}<div><b>Solleciti fermi finché gli estratti non sono a posto</b>
+  <p>{{ statements.problems | join("; ") }}. <a href="/incassi?scheda=estratti">Vai agli estratti conto</a></p></div></div>
+{% endif %}
+
+<nav class="tabs" aria-label="Sezioni degli incassi">
+  {% for key, label in tabs.items() %}
+  <a class="tab {{ 'is-active' if tab == key }}" href="/incassi?scheda={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>
+    {{ label }}{% if counts[key] %}<span class="tab-count">{{ counts[key] }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+{# ------------------------------------------------------------------ da verificare #}
+{% if tab == "verifica" %}
+  {% if focus %}
+  <div class="alert alert-info">{{ icon("filter", 18) }}<div>
+    <b>Incassi per la fattura {{ focus.invoice.number }} · {{ focus.customer.legal_name }}</b>
+    <p>Qui sotto i movimenti da verificare di questo cliente e quelli senza cliente riconosciuto. Il pagamento può essere già abbinato: cercalo nei <a href="/incassi?scheda=movimenti&q={{ focus.invoice.number | urlencode }}">movimenti</a>.</p></div>
+    <a class="btn btn-ghost btn-sm" href="/incassi">{{ icon("x", 14) }} Tutta la coda ({{ queue_total }})</a></div>
+  {% endif %}
+  {% if not queue %}
+    <section class="card">
+      {% if focus %}{{ empty("circle-check", "Nessun movimento da verificare per questo cliente", "Se il cliente dice di aver pagato, controlla che l'estratto conto del giorno sia caricato.") }}
+      {% else %}{{ empty("circle-check", "Tutto in ordine", "Nessun movimento da verificare: gli incassi sono abbinati.") }}{% endif %}
+    </section>
+  {% endif %}
+  {% for r in queue %}
+  {% set tx = r.tx %}{% set res = r.item.result %}
+  <section class="card pay-item" id="tx-{{ tx.id }}">
+    <div class="pay-head">
+      <div>
+        <div class="pay-title">
+          {{ badge("Da confermare" if r.proposed else "Da abbinare a mano", "warn") }}
+          <span class="muted">Movimento del {{ tx.booking_date | data }} · conto {{ r.account }}</span>
+        </div>
+        <h2>{% if r.item.customer %}<a class="cell-link" href="/clienti/{{ r.item.customer.id }}">{{ r.item.customer.legal_name }}</a>{% else %}Cliente non riconosciuto{% endif %}</h2>
+        {% if r.match_by %}<span class="sub">cliente riconosciuto {{ r.match_by }}</span>{% endif %}
+      </div>
+      <div class="pay-amount tabular">{{ tx.amount | eur }}</div>
+    </div>
+    <dl class="bank-lines">
+      <div><dt>Ordinante</dt><dd>{{ tx.payer_name or "–" }}{% if tx.payer_iban %} <span class="mono muted">{{ tx.payer_iban }}</span>{% endif %}</dd></div>
+      <div><dt>Causale</dt><dd class="bank-text">{{ tx.description or "–" }}</dd></div>
+      {% if res.reason or not r.proposed %}<div><dt>Perché chiede a te</dt><dd>{{ res.reason or "nessuna fattura corrisponde con sicurezza" }}</dd></div>{% endif %}
+    </dl>
+
+    {% if r.item.proposals %}
+    <div class="pay-body">
+      <h3>Proposta</h3>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Fattura</th><th>Rata</th><th class="right">Importo</th></tr></thead>
+        <tbody>{% for a, number, seq in r.item.proposals %}<tr><td class="mono">{{ number }}</td><td>{{ seq }}</td><td class="right tabular">{{ a.amount | eur }}</td></tr>{% endfor %}</tbody>
+        <tfoot><tr><td colspan="2">Totale proposto</td><td class="right tabular strong">{{ r.proposal_total | eur }}</td></tr></tfoot>
+      </table></div>
+      {% if login.can_act %}
+      <div class="stack pay-actions">
+        <button class="btn btn-primary" type="button" hx-post="/incassi/{{ tx.id }}/conferma">{{ icon("check", 16) }} Conferma l'abbinamento</button>
+        <button class="btn btn-secondary" type="button" data-toggle="reject-{{ tx.id }}">Rifiuta la proposta</button>
+        <button class="btn btn-ghost" type="button" data-toggle="ignore-{{ tx.id }}">Non paga fatture</button>
+      </div>
+      <form class="reason-form" id="reject-{{ tx.id }}" hidden hx-post="/incassi/{{ tx.id }}/rifiuta">
+        <label for="rj-{{ tx.id }}">Perché la proposta è sbagliata? Il movimento resta da abbinare a mano.</label>
+        <div class="stack"><input class="input" id="rj-{{ tx.id }}" name="motivo" required maxlength="500" placeholder="Es. il cliente paga un'altra fattura">
+          <button class="btn btn-secondary" type="submit">Rifiuta</button></div>
+      </form>
+      {% endif %}
+    </div>
+    {% elif login.can_act %}
+    <form class="pay-body" hx-post="/incassi/{{ tx.id }}/abbina" data-alloc data-limit="{{ (tx.amount * 100) | int }}">
+      <h3>Abbina a mano</h3>
+      <div class="field alloc-customer">
+        <label for="ac-{{ tx.id }}">Cliente che ha pagato</label>
+        <select class="select" id="ac-{{ tx.id }}" name="cliente" hx-get="/incassi/{{ tx.id }}/rate" hx-target="#lines-{{ tx.id }}" hx-trigger="change">
+          <option value="">Scegli il cliente…</option>
+          {% for cid, name in customers %}<option value="{{ cid }}" {{ 'selected' if r.item.customer and r.item.customer.id == cid }}>{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div id="lines-{{ tx.id }}">
+        {{ alloc_lines(tx.id, lines.get(tx.id)) }}
+      </div>
+      <p class="alloc-total" data-alloc-total aria-live="polite"></p>
+      <div class="stack pay-actions">
+        <button class="btn btn-primary" type="submit" disabled>{{ icon("link", 16) }} Abbina</button>
+        <button class="btn btn-ghost" type="button" data-toggle="ignore-{{ tx.id }}">Non paga fatture</button>
+      </div>
+    </form>
+    {% endif %}
+    {% if login.can_act %}
+    <form class="reason-form" id="ignore-{{ tx.id }}" hidden hx-post="/incassi/{{ tx.id }}/ignora">
+      <label for="ig-{{ tx.id }}">Perché il movimento non paga fatture?</label>
+      <div class="stack"><input class="input" id="ig-{{ tx.id }}" name="motivo" required maxlength="500" placeholder="Es. vendita di rottami, rimborso assicurativo">
+        <button class="btn btn-secondary" type="submit">Segna come non pertinente</button></div>
+    </form>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+{# ------------------------------------------------------------------ movimenti #}
+{% elif tab == "movimenti" %}
+  {% set nav = 'hx-target="#movement-results" hx-select="#movement-results" hx-swap="outerHTML" hx-push-url="true"' %}
+  <form class="card filters" id="movement-filters" action="/incassi" method="get"
+        hx-get="/incassi" hx-target="#movement-results" hx-select="#movement-results" hx-swap="outerHTML"
+        hx-push-url="true" hx-trigger="change, input from:#mq delay:300ms, submit">
+    <input type="hidden" name="scheda" value="movimenti">
+    <div class="filters-row">
+      <div class="field field-search">
+        <label class="sr-only" for="mq">Cerca</label>
+        <span class="field-icon">{{ icon("search", 16) }}</span>
+        <input class="input" id="mq" name="q" type="search" value="{{ f.q }}" placeholder="Ordinante, causale, cliente o fattura" autocomplete="off">
+      </div>
+      {% if accounts | length > 1 %}
+      <div class="field"><label class="sr-only" for="m-conto">Conto</label>
+        <select class="select" id="m-conto" name="conto"><option value="">Tutti i conti</option>
+          {% for k in accounts %}<option value="{{ k }}" {{ 'selected' if f.account == k }}>{{ k }}</option>{% endfor %}</select></div>
+      {% endif %}
+      <div class="field"><label class="sr-only" for="m-segno">Entrate o uscite</label>
+        <select class="select" id="m-segno" name="segno"><option value="">Entrate e uscite</option>
+          {% for k, v in signs.items() %}<option value="{{ k }}" {{ 'selected' if f.sign == k }}>{{ v }}</option>{% endfor %}</select></div>
+      <div class="field field-date"><label for="m-dal">dal</label><input class="input" id="m-dal" name="dal" type="date" value="{{ f.start.isoformat() if f.start else '' }}"></div>
+      <div class="field field-date"><label for="m-al">al</label><input class="input" id="m-al" name="al" type="date" value="{{ f.end.isoformat() if f.end else '' }}"></div>
+      <noscript><button class="btn btn-secondary" type="submit">Filtra</button></noscript>
+    </div>
+  </form>
+  <div id="movement-results">
+    {% if f.state %}<input type="hidden" form="movement-filters" name="stato" value="{{ f.state }}">{% endif %}
+    <nav class="status-tabs" aria-label="Movimenti per esito">
+      <a class="status-tab {{ 'is-active' if not f.state }}" href="{{ f.url(state='', page=1) }}" {{ nav | safe }}>Tutti <span>{{ state_counts.values() | sum | num }}</span></a>
+      {% for k, (label, _) in states.items() %}
+      <a class="status-tab {{ 'is-active' if f.state == k }}" href="{{ f.url(state='' if f.state == k else k, page=1) }}" {{ nav | safe }}>{{ label }} <span>{{ state_counts.get(k, 0) | num }}</span></a>
+      {% endfor %}
+    </nav>
+    <section class="card">
+      <div class="table-head">
+        <span>{{ page.total | num }} {{ 'movimento' if page.total == 1 else 'movimenti' }}{% if f.active %} con questi filtri{% endif %}</span>
+        <span>Entrate <b>{{ in_total | eur }}</b> · uscite {{ out_total | eur }}</span>
+      </div>
+      {% if page.rows %}
+      <div class="table-wrap">
+        <table class="table table-cards movements">
+          <thead><tr><th>Data</th><th>Conto</th><th>Ordinante e causale</th><th class="right">Importo</th><th>Esito</th><th>Cliente e fatture</th><th class="right"><span class="sr-only">Azioni</span></th></tr></thead>
+          <tbody>
+            {% for m in page.rows %}
+            <tr>
+              <td data-label="Data" class="tabular">{{ m.tx.booking_date | data }}</td>
+              <td data-label="Conto">{{ m.account }}</td>
+              <td data-label="Ordinante" class="bank-cell"><span class="cell-stack"><b>{{ m.tx.payer_name or "–" }}</b><span class="sub bank-text">{{ m.tx.description or "" }}</span></span></td>
+              <td data-label="Importo" class="right tabular strong {{ 'neg' if m.tx.amount < 0 }}">{{ m.tx.amount | eur }}</td>
+              <td data-label="Esito"><span class="cell-stack">{{ badge(m.status, m.tone) }}{% if m.category %}<span class="sub">{{ category_words.get(m.category, m.category) }}</span>{% endif %}</span></td>
+              <td data-label="Cliente"><span class="cell-stack">{% if m.customer_id %}<a class="cell-link" href="/clienti/{{ m.customer_id }}">{{ m.customer_name }}</a>{% else %}<span class="muted">–</span>{% endif %}
+                {% if m.invoices %}<span class="sub">{% for iid, n in m.invoices[:3] %}<a class="mono" href="/fatture/{{ iid }}" hx-get="/fatture/{{ iid }}" hx-target="#drawer" hx-swap="innerHTML" hx-push-url="false">{{ n }}</a>{{ ", " if not loop.last }}{% endfor %}{% if m.invoices | length > 3 %} e altre {{ m.invoices | length - 3 }}{% endif %}</span>{% endif %}</span></td>
+              <td class="right actions">
+                {% if m.can_cancel and login.can_act %}
+                <button class="btn btn-ghost btn-sm" type="button" data-toggle="cancel-{{ m.tx.id }}">Annulla abbinamento</button>
+                {% elif m.outcome in ("proposed", "queued") %}<a class="btn btn-ghost btn-sm" href="/incassi#tx-{{ m.tx.id }}">Verifica</a>{% endif %}
+              </td>
+            </tr>
+            {% if m.can_cancel and login.can_act %}
+            <tr class="cancel-row" id="cancel-{{ m.tx.id }}" hidden><td colspan="7">
+              <form class="reason-form" hx-post="/incassi/{{ m.tx.id }}/annulla">
+                <label for="cn-{{ m.tx.id }}">Annullare l'abbinamento di {{ m.allocated | eur }}? Le rate tornano aperte e il movimento da verificare.</label>
+                <div class="stack"><input class="input" id="cn-{{ m.tx.id }}" name="motivo" required maxlength="500" placeholder="Es. abbinato al cliente sbagliato">
+                  <button class="btn btn-secondary" type="submit">Annulla l'abbinamento</button></div>
+              </form>
+            </td></tr>
+            {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="table-foot pager">
+        <span>{{ page.first | num }}–{{ page.last | num }} di {{ page.total | num }}</span>
+        <nav class="pages" aria-label="Pagine">
+          {% if page.page > 1 %}<a class="icon-btn" href="{{ f.url(page=page.page - 1) }}" {{ nav | safe }} aria-label="Pagina precedente">{{ icon("chevron-left", 16) }}</a>{% endif %}
+          {% for n in page.window %}
+            {% if n is none %}<span class="gap">…</span>
+            {% elif n == page.page %}<span class="page is-current" aria-current="page">{{ n }}</span>
+            {% else %}<a class="page" href="{{ f.url(page=n) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}
+          {% endfor %}
+          {% if page.page < page.pages %}<a class="icon-btn" href="{{ f.url(page=page.page + 1) }}" {{ nav | safe }} aria-label="Pagina successiva">{{ icon("chevron-right", 16) }}</a>{% endif %}
+        </nav>
+        <span class="per-page">Righe:
+          {% for n in per_page_options %}{% if n == f.per_page %}<b>{{ n }}</b>{% else %}<a href="{{ f.url(per_page=n, page=1) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}{% endfor %}
+        </span>
+      </div>
+      {% elif f.active %}
+        {% call empty("search-x", "Nessun movimento con questi filtri", "Prova a togliere qualche filtro.") %}
+          <a class="btn btn-secondary" href="/incassi?scheda=movimenti">{{ icon("x", 15) }} Togli i filtri</a>
+        {% endcall %}
+      {% else %}
+        {{ empty("landmark", "Ancora nessun movimento", "Carica l'estratto conto della banca per cominciare.") }}
+      {% endif %}
+    </section>
+  </div>
+
+{# ------------------------------------------------------------------ IBAN #}
+{% elif tab == "iban" %}
+  <section class="card">
+    <div class="card-head"><div><h2>IBAN da confermare</h2><p>Conti nuovi visti nei pagamenti. Finché non li confermi non servono a riconoscere il cliente.</p></div></div>
+    {% if ibans %}
+    <div class="table-wrap"><table class="table table-cards">
+      <thead><tr><th>IBAN</th><th>Cliente</th><th>Visto nel pagamento</th><th>Nota</th><th class="right"><span class="sr-only">Azioni</span></th></tr></thead>
+      <tbody>{% for x in ibans %}<tr>
+        <td data-label="IBAN" class="mono">{{ x.account.iban }}</td>
+        <td data-label="Cliente"><a class="cell-link" href="/clienti/{{ x.account.customer_id }}">{{ x.customer_name }}</a></td>
+        <td data-label="Pagamento">{% if x.seen %}<span class="cell-stack">{{ x.seen.booking_date | data }} · {{ x.seen.amount | eur }}<span class="sub">{{ x.seen.payer_name or "" }}</span></span>{% else %}–{% endif %}</td>
+        <td data-label="Nota">{{ x.account.note or "–" }}</td>
+        <td class="right actions">{% if login.can_act %}
+          <button class="btn btn-secondary btn-sm" type="button" hx-post="/incassi/iban/{{ x.account.id }}/conferma">Conferma</button>
+          <button class="btn btn-ghost btn-sm" type="button" hx-post="/incassi/iban/{{ x.account.id }}/rifiuta"
+                  hx-confirm="L'IBAN non verrà usato per riconoscere {{ x.customer_name }}." data-confirm-title="Rifiutare l'IBAN?" data-confirm-ok="Rifiuta">Rifiuta</button>
+        {% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}{{ empty("shield-check", "Nessun IBAN da confermare", "I conti nuovi visti nei pagamenti compaiono qui.") }}{% endif %}
+  </section>
+
+{# ------------------------------------------------------------------ estratti #}
+{% else %}
+  <div class="grid grid-2 statements">
+    <section class="card">
+      <div class="card-head"><div><h2>Copertura degli estratti</h2><p>Oggi il motore deve vedere i movimenti almeno fino al {{ statements.required | data }}.</p></div></div>
+      <ul class="account-list">
+        {% for a in statements.accounts %}
+        <li>
+          <span class="acc-ic {{ 'is-late' if a.late else 'is-ok' }}">{{ icon("triangle-alert" if a.late else "circle-check", 16) }}</span>
+          <div><b>{{ a.key }}</b> · {{ a.bank_name }}<span class="sub mono">{{ a.iban }}</span></div>
+          <div class="right"><b>{{ ("al " ~ (a.until | data)) if a.until else "nessun estratto" }}</b>
+            <span class="sub">{% if not a.required %}non obbligatorio{% elif a.late %}in ritardo{% else %}aggiornato{% endif %}</span></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if statements.unprocessed %}
+      <div class="alert alert-info in-card">{{ icon("info", 18) }}<div><b>{{ statements.unprocessed }} movimenti importati non ancora riconciliati</b><p>Usa «Riconcilia ora» in alto.</p></div></div>
+      {% endif %}
+    </section>
+    <section class="card" id="carica">
+      <div class="card-head"><div><h2>Carica estratto conto</h2><p>CSV della banca o camt.053 (XML), riconosciuto dal contenuto. Ricaricare lo stesso file non crea doppioni; dopo l'importazione parte la riconciliazione.</p></div></div>
+      {% if login.can_act %}
+      <form class="upload card-pad" hx-post="/incassi/estratti" hx-encoding="multipart/form-data" hx-disabled-elt="find button[type=submit]">
+        <label class="dropzone" for="st-files">
+          <span class="dropzone-ic">{{ icon("file-up", 22) }}</span>
+          <b>Scegli i file</b>
+          <span>CSV o XML · fino a 20 MB per file</span>
+          <input id="st-files" name="file" type="file" multiple accept=".csv,.xml" required>
+          <span class="dropzone-files" data-file-names></span>
+        </label>
+        <div class="form-row">
+          <div class="field"><label for="st-conto">Conto</label>
+            <select class="select" id="st-conto" name="conto"><option value="">Dal nome del file o dall'IBAN</option>
+              {% for k in accounts %}<option value="{{ k }}">{{ k }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="st-al">Aggiornato al (se il file non lo dice)</label>
+            <input class="input" id="st-al" name="al" type="date" max="{{ today.isoformat() }}"></div>
+        </div>
+        <button class="btn btn-primary" type="submit">{{ icon("upload", 16) }} Importa e riconcilia
+          <span class="htmx-indicator spin">{{ icon("loader-circle", 15) }}</span></button>
+      </form>
+      {% else %}<p class="card-pad muted">Solo chi gestisce gli incassi può caricare gli estratti.</p>{% endif %}
+    </section>
+  </div>
+  <section class="card">
+    <div class="card-head"><div><h2>Estratti che non quadrano</h2><p>Saldi incoerenti o giorni mancanti: finché restano, i solleciti sono fermi. Si sbloccano a mano, con il motivo.</p></div></div>
+    {% if statements.blocks %}
+    <ul class="hold-list">
+      {% for b in statements.blocks %}
+      <li class="is-active">
+        <div><b>Conto {{ b.payload.get("conto", "") }} · {{ b.reason }}</b>
+          <span class="sub">{{ b.occurred_at | data }}{% if b.payload.get("file") %} · {{ b.payload.get("file") }}{% endif %}</span>
+          {% if login.can_act %}
+          <form class="reason-form inline" hx-post="/incassi/blocchi/{{ b.id }}/sblocca">
+            <div class="stack">
+              <select class="select" name="motivo" aria-label="Motivo dello sblocco">{% for k, v in statements.reasons.items() %}<option value="{{ k }}">{{ v | capitalize }}</option>{% endfor %}</select>
+              <input class="input" name="nota" required maxlength="500" placeholder="Nota: cosa hai controllato" aria-label="Nota">
+              <button class="btn btn-secondary btn-sm" type="submit">Sblocca</button>
+            </div>
+          </form>
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty("shield-check", "Nessun estratto bloccato", "I saldi degli estratti importati sono coerenti.") }}{% endif %}
+  </section>
+{% endif %}
+{% endblock %}

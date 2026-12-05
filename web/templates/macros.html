@@ -114,3 +114,30 @@
   </table>
 </details>
 {%- endmacro %}
+
+{# righe dell'abbinamento a mano: rate aperte del cliente con l'importo (Incassi) #}
+{% macro alloc_lines(tx_id, lines) -%}
+{% if lines is none %}
+  <p class="muted small alloc-hint">Scegli il cliente che ha pagato: compaiono le sue rate aperte.</p>
+{% elif not lines %}
+  <p class="muted small alloc-hint">Il cliente non ha rate aperte.</p>
+{% else %}
+<div class="table-wrap alloc-wrap">
+  <table class="table alloc-table">
+    <thead><tr><th class="check"><span class="sr-only">Scegli</span></th><th>Fattura</th><th>Scadenza</th><th class="right">Residuo</th><th class="right">Importo da abbinare</th></tr></thead>
+    <tbody>
+      {% for x in lines %}
+      <tr data-line data-residual="{{ (x.residual * 100) | int }}">
+        <td class="check"><input class="checkbox" type="checkbox" name="rata" value="{{ x.installment_id }}" id="r{{ tx_id }}-{{ x.installment_id }}"></td>
+        <td><label for="r{{ tx_id }}-{{ x.installment_id }}" class="mono">{{ x.number }}{% if x.seq > 1 %} · rata {{ x.seq }}{% endif %}</label>{% if x.pending %}<span class="sub">{{ x.pending | eur }} già proposti</span>{% endif %}</td>
+        <td class="tabular">{{ x.effective_due_date | data if x.effective_due_date else "–" }}{% if x.days_overdue %} <span class="late">{{ x.days_overdue }} gg</span>{% endif %}</td>
+        <td class="right tabular">{{ x.residual | eur }}</td>
+        <td class="right"><input class="input input-sm amount" name="importo-{{ x.installment_id }}" inputmode="decimal" data-amount
+                                 placeholder="{{ '%.2f' | format(x.residual) | replace('.', ',') }}" aria-label="Importo su {{ x.number }}" disabled></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{%- endmacro %}

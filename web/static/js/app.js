@@ -334,9 +334,62 @@
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
+  // ------------------------------------------------------------ abbinamento a mano
+  // Totale delle rate spuntate, in centesimi interi, solo come indicazione: i controlli
+  // veri (residuo, totale non oltre il movimento) li fa il server.
+  function cents(text) {
+    let t = String(text || "").replace(/[€\s]/g, "");
+    if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+    if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+    const [whole, dec = ""] = t.split(".");
+    return parseInt(whole, 10) * 100 + parseInt((dec + "00").slice(0, 2), 10);
+  }
+  function euros(c) {
+    const s = String(Math.abs(c) % 100).padStart(2, "0");
+    const w = Math.floor(Math.abs(c) / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (c < 0 ? "−" : "") + w + "," + s + " €";
+  }
+  function allocTotal(box) {
+    let total = 0;
+    let bad = false;
+    let overResidual = false;
+    box.querySelectorAll("tr[data-line]").forEach((row) => {
+      const check = row.querySelector("input[name=rata]");
+      const amount = row.querySelector("input[data-amount]");
+      if (amount) amount.disabled = !check.checked;
+      if (!check.checked) return;
+      const c = cents(amount.value || amount.placeholder);
+      const over = c !== null && c > parseInt(row.dataset.residual, 10);
+      amount.classList.toggle("is-invalid", c === null || over);
+      if (c === null) bad = true;
+      else if (over) overResidual = true;
+      else total += c;
+    });
+    const limit = parseInt(box.dataset.limit, 10);
+    const out = box.querySelector("[data-alloc-total]");
+    if (!out) return;
+    const left = limit - total;
+    if (overResidual) bad = true;
+    out.textContent = overResidual ? "un importo supera il residuo della rata"
+      : bad ? "importo non valido" : `Abbinati ${euros(total)} su ${euros(limit)}` +
+      (left > 0 && total ? ` · restano ${euros(left)}` : "") + (left < 0 ? " · oltre il movimento" : "");
+    out.classList.toggle("is-bad", bad || left < 0);
+    const submit = box.querySelector("button[type=submit]");
+    if (submit) submit.disabled = bad || left < 0 || total === 0;
+  }
+  document.addEventListener("input", (e) => {
+    const box = e.target.closest && e.target.closest("[data-alloc]");
+    if (box) allocTotal(box);
+  });
+  document.addEventListener("change", (e) => {
+    const box = e.target.closest && e.target.closest("[data-alloc]");
+    if (box) allocTotal(box);
+  });
+
   // ------------------------------------------------------------ dopo ogni cambio di pagina
   function settle() {
     showFlash();
+    document.querySelectorAll("[data-alloc]").forEach(allocTotal);
   }
   document.addEventListener("DOMContentLoaded", settle);
   document.body.addEventListener("htmx:afterSettle", settle);
