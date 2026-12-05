@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Fatture</h2>
+    <p>{{ all_count | num }} fatture emesse, dalle importazioni del gestionale. Note di credito escluse.</p>
+  </div>
+  <div class="stack">
+    <a class="btn btn-secondary" href="{{ f.url('/fatture/esporta', page=1) }}" hx-boost="false" download>
+      {{ icon("download", 16) }} Esporta CSV</a>
+    {% if login.can_act %}
+    <button class="btn btn-primary" type="button" hx-get="/fatture/importa" hx-target="#drawer">
+      {{ icon("file-up", 16) }} Importa fatture</button>
+    {% endif %}
+  </div>
+</div>
+
+<form class="card filters" id="invoice-filters" action="/fatture" method="get"
+      hx-get="/fatture" hx-target="#invoice-results" hx-select="#invoice-results" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, input from:#fq delay:300ms, submit">
+  <div class="filters-row">
+    <div class="field field-search">
+      <label class="sr-only" for="fq">Cerca per numero o cliente</label>
+      <span class="field-icon">{{ icon("search", 16) }}</span>
+      <input class="input" id="fq" name="q" type="search" value="{{ f.q }}" placeholder="Numero o cliente" autocomplete="off">
+    </div>
+    <div class="field">
+      <label class="sr-only" for="f-cliente">Cliente</label>
+      <select class="select" id="f-cliente" name="cliente">
+        <option value="">Tutti i clienti</option>
+        {% for cid, name in customers %}<option value="{{ cid }}" {{ 'selected' if f.customer_id == cid }}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="sr-only" for="f-campo">Periodo su</label>
+      <select class="select" id="f-campo" name="campo">
+        {% for key, label in fields.items() %}<option value="{{ key }}" {{ 'selected' if f.field == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field field-date">
+      <label for="f-dal">dal</label>
+      <input class="input" id="f-dal" name="dal" type="date" value="{{ f.start.isoformat() if f.start else '' }}">
+    </div>
+    <div class="field field-date">
+      <label for="f-al">al</label>
+      <input class="input" id="f-al" name="al" type="date" value="{{ f.end.isoformat() if f.end else '' }}">
+    </div>
+    <label class="switch">
+      <input type="checkbox" name="aperte" value="1" {{ 'checked' if f.open_only }}>
+      <span>Solo aperte</span>
+    </label>
+    <noscript><button class="btn btn-secondary" type="submit">Filtra</button></noscript>
+  </div>
+</form>
+
+<div id="invoice-results" hx-get="{{ f.url() }}" hx-trigger="invoices-changed from:body"
+     hx-select="#invoice-results" hx-swap="outerHTML" hx-disinherit="*">
+  {# Parte dei filtri che cambia con le schede e le intestazioni: resta legata al modulo sopra. #}
+  {% for s in f.statuses %}<input type="hidden" form="invoice-filters" name="stato" value="{{ s }}">{% endfor %}
+  {% if f.sort != "emissione" or not f.desc %}
+    <input type="hidden" form="invoice-filters" name="ordina" value="{{ f.sort }}">
+    <input type="hidden" form="invoice-filters" name="verso" value="{{ 'desc' if f.desc else 'asc' }}">
+  {% endif %}
+  {% if f.per_page != 25 %}<input type="hidden" form="invoice-filters" name="righe" value="{{ f.per_page }}">{% endif %}
+  <nav class="status-tabs" aria-label="Filtra per stato">
+    <a class="status-tab {{ 'is-active' if not f.statuses }}" href="{{ f.url(statuses=[], page=1) }}"
+       hx-target="#invoice-results" hx-select="#invoice-results" hx-swap="outerHTML" hx-push-url="true">
+      Tutte <span>{{ counts.values() | sum | num }}</span></a>
+    {% for s in statuses %}
+    <a class="status-tab {{ 'is-active' if s in f.statuses }}" href="{{ f.toggle_status(s) }}"
+       hx-target="#invoice-results" hx-select="#invoice-results" hx-swap="outerHTML" hx-push-url="true"
+       aria-pressed="{{ 'true' if s in f.statuses else 'false' }}">
+      <i class="dot-{{ loop.index }}"></i>{{ s }} <span>{{ counts.get(s, 0) | num }}</span></a>
+    {% endfor %}
+  </nav>
+
+  <form class="card" id="invoice-table" hx-boost="false">
+    <div class="bulk-bar" id="bulk-bar" hidden>
+      <span><b data-selected-count>0</b> selezionate</span>
+      <div class="stack">
+        <button class="btn btn-secondary btn-sm" type="submit" formaction="/fatture/esporta" formmethod="get">
+          {{ icon("download", 15) }} Esporta selezionate</button>
+        {% if login.can_act %}
+        <button class="btn btn-secondary btn-sm" type="button" data-dialog-open="dispute-dialog">
+          {{ icon("shield-alert", 15) }} Metti in contestazione</button>
+        {% endif %}
+        <button class="btn btn-ghost btn-sm" type="button" data-select-none>Deseleziona</button>
+      </div>
+    </div>
+    <div class="table-head">
+      <span>{{ page.total | num }} {{ 'fattura' if page.total == 1 else 'fatture' }}{% if f.active %} con questi filtri{% endif %}</span>
+      <span>Importo {{ filtered_total | eur }} · residuo <b>{{ filtered_residual | eur }}</b></span>
+    </div>
+    {% if page.rows %}
+    <div class="table-wrap">
+      <table class="table table-cards invoices">
+        <thead><tr>
+          <th class="check"><input class="checkbox" type="checkbox" data-select-all aria-label="Seleziona tutte le fatture della pagina"></th>
+          {% for key, label, cls in [("numero", "Numero", ""), ("cliente", "Cliente", ""), ("emissione", "Emissione", ""),
+                                     ("scadenza", "Scadenza", ""), ("importo", "Importo", "right"), ("residuo", "Residuo", "right"),
+                                     ("ritardo", "Ritardo", "right"), ("stato", "Stato", ""), ("sollecito", "Ultimo sollecito", "")] %}
+          <th class="{{ cls }}" aria-sort="{{ ('descending' if f.desc else 'ascending') if f.sort == key else 'none' }}">
+            <a class="sort {{ 'is-sorted' if f.sort == key }}" href="{{ f.sort_url(key) }}"
+               hx-target="#invoice-results" hx-select="#invoice-results" hx-swap="outerHTML" hx-push-url="true">
+              {{ label }}{% if f.sort == key %}{{ icon("arrow-down" if f.desc else "arrow-up", 13, stroke=2.2) }}{% else %}{{ icon("arrow-up-down", 13) }}{% endif %}</a>
+          </th>
+          {% endfor %}
+          <th class="right"><span class="sr-only">Azioni</span></th>
+        </tr></thead>
+        <tbody>
+          {% for r in page.rows %}
+          <tr>
+            <td class="check"><input class="checkbox" type="checkbox" name="id" value="{{ r.invoice_id }}" aria-label="Seleziona la fattura {{ r.number }}"></td>
+            <td data-label="Numero"><a class="row-link mono" href="/fatture/{{ r.invoice_id }}" hx-get="/fatture/{{ r.invoice_id }}" hx-target="#drawer" hx-swap="innerHTML" hx-push-url="false">{{ r.number }}</a></td>
+            <td data-label="Cliente"><a class="cell-link" href="/clienti/{{ r.customer_id }}">{{ r.customer_name }}</a></td>
+            <td data-label="Emissione" class="tabular">{{ r.issue_date | data }}</td>
+            <td data-label="Scadenza" class="tabular">{{ r.due_date | data if r.due_date else "–" }}</td>
+            <td data-label="Importo" class="right tabular">{{ r.total | eur }}</td>
+            <td data-label="Residuo" class="right tabular strong">{{ r.residual | eur if r.residual else "–" }}</td>
+            <td data-label="Ritardo" class="right">{% if r.days_overdue %}<span class="late">{{ r.days_overdue }} gg</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+            <td data-label="Stato">{{ status(r.status) }}</td>
+            <td data-label="Ultimo sollecito" class="tabular">{% if r.last_dunning_on %}{{ r.last_dunning_on | data }}<span class="sub">{{ r.last_dunning_level | replace("_", " ") | capitalize }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+            <td class="right actions">
+              <button class="icon-btn" type="button" hx-get="/fatture/{{ r.invoice_id }}" hx-target="#drawer" hx-swap="innerHTML" aria-label="Apri la fattura {{ r.number }}" data-tip="Apri">{{ icon("panel-right-open", 17) }}</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-foot pager">
+      <span>{{ page.first | num }}–{{ page.last | num }} di {{ page.total | num }}</span>
+      <nav class="pages" aria-label="Pagine">
+        {% set nav = 'hx-target="#invoice-results" hx-select="#invoice-results" hx-swap="outerHTML" hx-push-url="true"' %}
+        {% if page.page > 1 %}<a class="icon-btn" href="{{ f.url(page=page.page - 1) }}" {{ nav | safe }} aria-label="Pagina precedente">{{ icon("chevron-left", 16) }}</a>{% endif %}
+        {% for n in page.window %}
+          {% if n is none %}<span class="gap">…</span>
+          {% elif n == page.page %}<span class="page is-current" aria-current="page">{{ n }}</span>
+          {% else %}<a class="page" href="{{ f.url(page=n) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}
+        {% endfor %}
+        {% if page.page < page.pages %}<a class="icon-btn" href="{{ f.url(page=page.page + 1) }}" {{ nav | safe }} aria-label="Pagina successiva">{{ icon("chevron-right", 16) }}</a>{% endif %}
+      </nav>
+      <span class="per-page">Righe:
+        {% for n in per_page_options %}{% if n == f.per_page %}<b>{{ n }}</b>{% else %}<a href="{{ f.url(per_page=n, page=1) }}" {{ nav | safe }}>{{ n }}</a>{% endif %}{% endfor %}
+      </span>
+    </div>
+    {% else %}
+      {% if f.active %}
+        {% call empty("search-x", "Nessuna fattura con questi filtri", "Prova a togliere qualche filtro o a cercare un altro numero.") %}
+          <a class="btn btn-secondary" href="/fatture">{{ icon("x", 15) }} Togli i filtri</a>
+        {% endcall %}
+      {% else %}
+        {{ empty("file-text", "Ancora nessuna fattura", "Importa i file XML FatturaPA dal gestionale per cominciare.") }}
+      {% endif %}
+    {% endif %}
+  </form>
+</div>
+
+{% if login.can_act %}
+<dialog class="modal" id="dispute-dialog" aria-labelledby="dispute-title">
+  <form class="modal-body" hx-post="/fatture/contestazione" hx-include="#invoice-table [name=id]:checked"
+        hx-swap="none" data-dialog-close-on-success>
+    <div class="modal-ic">{{ icon("shield-alert", 20) }}</div>
+    <div>
+      <h2 id="dispute-title">Metti in contestazione</h2>
+      <p>Le fatture selezionate non riceveranno solleciti finché la contestazione resta. Quelle già pagate o già contestate si saltano.</p>
+      <div class="field" style="margin-top:14px">
+        <label for="dispute-note">Motivo</label>
+        <textarea class="input textarea" id="dispute-note" name="nota" rows="3" maxlength="2000" required placeholder="Es. merce resa, prezzo diverso dall'ordine"></textarea>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" type="button" data-dialog-close>Annulla</button>
+      <button class="btn btn-primary" type="submit">Metti in contestazione</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

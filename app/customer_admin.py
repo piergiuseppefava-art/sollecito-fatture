@@ -1,4 +1,4 @@
-"""Decisioni di una persona sulla scheda cliente (Fase 10): note e referenti.
+"""Decisioni di una persona sulla scheda cliente (Fase 10): note e referenti; note sulle fatture.
 
 Le note sono eventi (`customer_note`): il registro è in sola aggiunta, una nota non si
 modifica né si cancella. I referenti si aggiungono, si disattivano (mai cancellati: i
@@ -10,7 +10,7 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Contact, Customer, Event, Tenant
+from app.models import Contact, Customer, Event, Invoice, Tenant
 from app.models.enums import ActorType, ContactRole
 
 SYSTEM_ACTORS = {"dunning", "composer", "classificatore", "outbox", "inbound"}
@@ -49,6 +49,18 @@ def add_note(session: Session, tenant: Tenant, customer: Customer, who: str, tex
     if not text.strip():
         raise AdminError("la nota è vuota")
     _event(session, tenant, who, "customer_note", "customer", customer.id, customer.id,
+           text.strip()[:2000])  # fmt: skip
+
+
+def add_invoice_note(session: Session, tenant: Tenant, invoice: Invoice, who: str,
+                     text: str) -> None:  # fmt: skip
+    """Nota su una fattura: evento `invoice_note` (in sola aggiunta, come le note cliente)."""
+    _check(who)
+    if not text.strip():
+        raise AdminError("la nota è vuota")
+    if invoice.tenant_id != tenant.id:
+        raise AdminError("fattura non trovata")
+    _event(session, tenant, who, "invoice_note", "invoice", invoice.id, invoice.customer_id,
            text.strip()[:2000])  # fmt: skip
 
 

@@ -55,6 +55,11 @@
     } catch (_) { /* risposta non JSON */ }
     toast(text, "err");
   });
+  // pannello in caricamento e richiesta fallita: si chiude invece di restare vuoto
+  document.body.addEventListener("htmx:responseError", (e) => {
+    const t = e.detail.target;
+    if (t && t.id === "drawer" && t.querySelector(".skeleton")) closeDrawer();
+  });
   document.body.addEventListener("htmx:sendError", () =>
     toast("Server non raggiungibile. Controlla che sia acceso.", "err"));
 
@@ -226,6 +231,84 @@
   });
   document.addEventListener("focusout", hideTip);
   window.addEventListener("scroll", hideTip, { passive: true });
+
+  // ------------------------------------------------------------ selezione nelle tabelle
+  // Casella in intestazione (data-select-all) e barra delle azioni (#bulk-bar) con il numero.
+  function syncSelection(table) {
+    if (!table) return;
+    const boxes = Array.from(table.querySelectorAll("tbody input[name=id]"));
+    const checked = boxes.filter((b) => b.checked);
+    boxes.forEach((b) => b.closest("tr").classList.toggle("is-selected", b.checked));
+    const all = table.querySelector("[data-select-all]");
+    if (all) {
+      all.checked = boxes.length > 0 && checked.length === boxes.length;
+      all.indeterminate = checked.length > 0 && checked.length < boxes.length;
+    }
+    const bar = table.querySelector("#bulk-bar");
+    if (bar) {
+      bar.hidden = checked.length === 0;
+      const n = bar.querySelector("[data-selected-count]");
+      if (n) n.textContent = String(checked.length);
+    }
+  }
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.matches("[data-select-all]")) {
+      const table = t.closest("form, .card");
+      table.querySelectorAll("tbody input[name=id]").forEach((b) => { b.checked = t.checked; });
+      syncSelection(table);
+    } else if (t.matches("tbody input[name=id]")) {
+      syncSelection(t.closest("form, .card"));
+    }
+    // nomi dei file scelti nel caricamento
+    if (t.matches("input[type=file]")) {
+      const label = t.closest("label");
+      const out = label && label.querySelector("[data-file-names]");
+      if (out) {
+        const names = Array.from(t.files).map((f) => f.name);
+        out.textContent = names.length > 3
+          ? names.slice(0, 3).join(", ") + " e altri " + (names.length - 3)
+          : names.join(", ");
+      }
+    }
+  });
+  document.addEventListener("click", (e) => {
+    const none = e.target.closest("[data-select-none]");
+    if (none) {
+      const table = none.closest("form, .card");
+      table.querySelectorAll("tbody input[name=id]").forEach((b) => { b.checked = false; });
+      syncSelection(table);
+    }
+    // moduli a comparsa dentro una pagina (nota, contestazione)
+    const toggle = e.target.closest("[data-toggle]");
+    if (toggle) {
+      const box = document.getElementById(toggle.dataset.toggle);
+      if (box) {
+        box.hidden = !box.hidden;
+        const field = !box.hidden && box.querySelector("textarea, input:not([type=hidden])");
+        if (field) field.focus();
+      }
+    }
+    // finestre (dialog) aperte da un pulsante
+    const opener = e.target.closest("[data-dialog-open]");
+    if (opener) {
+      const dlg = document.getElementById(opener.dataset.dialogOpen);
+      if (dlg) dlg.showModal();
+    }
+    const closer = e.target.closest("[data-dialog-close]");
+    if (closer) {
+      const dlg = closer.closest("dialog");
+      if (dlg) dlg.close();
+    }
+  });
+  document.body.addEventListener("htmx:afterRequest", (e) => {
+    const elt = e.detail.elt;
+    if (e.detail.successful && elt && elt.matches && elt.matches("[data-dialog-close-on-success]")) {
+      const dlg = elt.closest("dialog");
+      if (dlg) dlg.close();
+      elt.reset();
+    }
+  });
 
   // ------------------------------------------------------------ dopo ogni cambio di pagina
   function settle() {

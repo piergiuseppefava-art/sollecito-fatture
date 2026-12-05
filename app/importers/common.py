@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
+from app.importers import archive
 from app.models import Event, ImportIssue, SourceFile, Tenant
 from app.models.enums import ActorType, IssueSeverity
 
@@ -108,6 +109,7 @@ def run_file(
 ) -> FileResult:
     data = path.read_bytes()
     digest = sha256(data)
+    archive.store(cfg.slug, digest, path.name, data)
     exists = session.scalar(
         select(SourceFile.id).where(SourceFile.tenant_id == tenant.id, SourceFile.sha256 == digest)
     )

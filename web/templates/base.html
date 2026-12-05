@@ -13,9 +13,10 @@
   <script src="/static/js/app.js" defer></script>
 </head>
 {% block body %}
-<body hx-boost="true">
+{# Codice CSRF su tutta la pagina: vale anche per il pannello laterale e le finestre, che stanno fuori da #shell. #}
+<body hx-boost="true" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
 {% from "macros.html" import brand %}
-<div class="shell" id="shell" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+<div class="shell" id="shell">
   <aside class="sb" aria-label="Navigazione">
     {{ brand(company) }}
     <nav class="sb-nav" aria-label="Menu principale">

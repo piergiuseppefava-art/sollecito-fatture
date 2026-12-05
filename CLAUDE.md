@@ -18,6 +18,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   dashboard Streamlit resta finché la nuova non copre tutto
 - Mailpit per le email in sviluppo, pytest per i test
 - uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
+- python-multipart per i file caricati dall'interfaccia web (importazione fatture)
 - dnspython per il controllo dei record DNS dell'invio reale (`valida --dns`); Brevo per l'invio reale
 - Struttura cartelle: vedi `README.md` (riorganizzata il 2026-11-24; la guida in `docs/GUIDA.md`
   descrive quella iniziale, i nomi vecchi → nuovi sono in `docs/PROGRESSO.md`)
@@ -98,6 +99,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · utenti: `uv run python -m web.cli aggiungi --tenant lorvani --email ... --nome "..." [--ruolo admin|operator|viewer]`
   (password chiesta a schermo) · `elenco --tenant ...` · `password EMAIL` · `disattiva|riattiva EMAIL`
   · catalogo dei componenti (non in produzione): http://127.0.0.1:8000/componenti
+  · copie dei file importati (per scaricare l'XML originale): `data/archivio/<azienda>/<sha256>.xml`
+  (`SOLLECITO_ARCHIVIO` per un'altra cartella; si riempie anche reimportando gli stessi file)
 - Dashboard (Fase 10, da sostituire): `uv run streamlit run dashboard/app.py` (http://localhost:8501)
   · sulla demo: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py`
   · demo della giornata: `uv run python -m scripts.demo.giornata_12_marzo` (svuota Mailpit, rifà

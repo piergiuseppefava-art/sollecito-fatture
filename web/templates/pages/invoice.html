@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "macros.html" import status %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Gestione</span>{{ icon("chevron-right", 12) }}<a href="/fatture">Fatture</a>{% endblock %}
+{% block heading %}Fattura {{ d.row.number }}{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Fattura {{ d.row.number }} {{ status(d.row.status) }}</h2>
+    <p><a class="row-link" href="/clienti/{{ d.customer.id }}">{{ d.customer.legal_name }}</a> · emessa il {{ d.row.issue_date | data }}</p>
+  </div>
+  <a class="btn btn-secondary" href="/fatture">{{ icon("arrow-left", 16) }} Tutte le fatture</a>
+</div>
+<div class="card card-pad">
+  {% include "partials/invoice_detail.html" %}
+</div>
+{% endblock %}

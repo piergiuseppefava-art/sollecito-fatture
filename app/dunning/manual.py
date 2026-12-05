@@ -37,8 +37,8 @@ from app.models.enums import (
 )
 
 __all__ = [
-    "approve", "block", "create_hold", "create_promise", "discard", "find_action",
-    "find_customer", "promise", "release",
+    "approve", "block", "create_hold", "create_promise", "discard", "dispute_invoice",
+    "find_action", "find_customer", "promise", "release", "undo_dispute",
 ]  # fmt: skip
 
 
@@ -167,6 +167,42 @@ def release(session: Session, tenant: Tenant, hold_id: int, who: str, *, on: dat
     _event(session, tenant, who, "hold_released", "hold", hold.id, hold.customer_id, None,
            {"data": on.isoformat()})  # fmt: skip
     return hold
+
+
+def dispute_invoice(session: Session, tenant: Tenant, invoice: Invoice, who: str, note: str,
+                    *, on: date) -> Hold | None:  # fmt: skip
+    """Fattura contestata: il motore smette di sollecitarla finché la contestazione resta.
+    Niente doppioni: se è già contestata non si crea un altro blocco (restituisce None)."""
+    _check_person(who)
+    if not note.strip():
+        raise DunningError("serve il motivo della contestazione")
+    if invoice.tenant_id != tenant.id or invoice.document_type in CREDIT_NOTE_TYPES:
+        raise DunningError("fattura non trovata")
+    existing = session.scalar(
+        select(Hold.id).where(
+            Hold.tenant_id == tenant.id, Hold.invoice_id == invoice.id,
+            Hold.reason == HoldReason.DISPUTE, Hold.released_at.is_(None),
+            (Hold.expires_on.is_(None)) | (Hold.expires_on >= on),
+        ).limit(1)
+    )  # fmt: skip
+    if existing:
+        return None
+    return create_hold(session, tenant, invoice.customer_id, who, note.strip()[:2000], on=on,
+                       reason=HoldReason.DISPUTE, invoice_id=invoice.id)  # fmt: skip
+
+
+def undo_dispute(session: Session, tenant: Tenant, invoice: Invoice, who: str,
+                 *, on: date) -> int:  # fmt: skip
+    """Toglie le contestazioni attive della fattura (non i blocchi su tutto il cliente)."""
+    holds = session.scalars(
+        select(Hold).where(
+            Hold.tenant_id == tenant.id, Hold.invoice_id == invoice.id,
+            Hold.reason == HoldReason.DISPUTE, Hold.released_at.is_(None),
+        )
+    ).all()  # fmt: skip
+    for h in holds:
+        release(session, tenant, h.id, who, on=on)
+    return len(holds)
 
 
 def promise(

@@ -1,0 +1,15 @@
+{% from "macros.html" import status %}
+<div class="drawer-head">
+  <div>
+    <div class="eyebrow">Fattura</div>
+    <h2 tabindex="-1">{{ d.row.number }}</h2>
+    <div class="stack" style="margin-top:8px">{{ status(d.row.status) }}<span class="kpi-note">{{ d.customer.legal_name }}</span></div>
+  </div>
+  <div class="stack">
+    <a class="icon-btn" href="/fatture/{{ d.row.invoice_id }}" aria-label="Apri a pagina intera" data-tip="Pagina intera">{{ icon("maximize-2", 17) }}</a>
+    <button class="icon-btn" type="button" data-drawer-close aria-label="Chiudi">{{ icon("x", 18) }}</button>
+  </div>
+</div>
+<div class="drawer-body">
+  {% include "partials/invoice_detail.html" %}
+</div>

@@ -1,0 +1,136 @@
+{# Dettaglio di una fattura: nel pannello laterale (mode «pannello») o a pagina intera. #}
+{% from "macros.html" import status, empty %}
+{% set r = d.row %}
+{% set TL_ICONS = {"importazione": "file-down", "emissione": "file-text", "scadenza": "calendar-clock",
+                   "sollecito": "send", "risposta": "inbox", "promessa": "handshake", "blocco": "shield-alert",
+                   "incasso": "landmark", "nota": "sticky-note", "saldo": "circle-check"} %}
+<div id="invoice-detail" class="invoice-detail mode-{{ mode }}">
+  <div class="inv-summary">
+    <div class="inv-amounts">
+      <div><span>Totale</span><b>{{ r.total | eur }}</b></div>
+      <div><span>Pagato</span><b>{{ r.paid | eur }}</b></div>
+      <div class="is-main"><span>Residuo</span><b>{{ r.residual | eur }}</b></div>
+    </div>
+    {% if r.total > 0 %}
+    <div class="paid-bar" role="img" aria-label="Pagato {{ '%.0f' % (r.paid / r.total * 100) }}%">
+      <i style="width: {{ '%.1f' % (r.paid / r.total * 100) }}%"></i>
+    </div>
+    {% endif %}
+    <dl class="facts">
+      <div><dt>Cliente</dt><dd><a class="row-link" href="/clienti/{{ d.customer.id }}">{{ d.customer.legal_name }}</a></dd></div>
+      <div><dt>Partita IVA</dt><dd class="tabular">{{ d.customer.vat_country or "" }}{{ d.customer.vat_number or "–" }}</dd></div>
+      <div><dt>Emessa il</dt><dd>{{ r.issue_date | data }}</dd></div>
+      <div><dt>Scadenza</dt><dd>{{ r.due_date | data if r.due_date else "senza scadenza" }}{% if r.days_overdue %} <span class="late">· {{ r.days_overdue }} gg di ritardo</span>{% endif %}</dd></div>
+      <div><dt>Ultimo sollecito</dt><dd>{% if r.last_dunning_on %}{{ r.last_dunning_on | data }} · {{ r.last_dunning_level | replace("_", " ") | capitalize }}{% else %}nessuno{% endif %}</dd></div>
+      <div><dt>Prossima azione</dt><dd>{{ r.next_action }}</dd></div>
+    </dl>
+  </div>
+
+  {% for h in d.disputes %}
+  <div class="alert alert-crit">{{ icon("shield-alert", 18) }}<div><b>Fattura contestata dal {{ h.starts_on | data }}</b><p>{{ h.note }}</p></div></div>
+  {% endfor %}
+  {% for h in d.customer_holds %}
+  <div class="alert alert-warn">{{ icon("pause", 18) }}<div><b>Solleciti fermi su tutto il cliente dal {{ h.starts_on | data }}</b><p>{{ h.note or "" }}</p></div></div>
+  {% endfor %}
+
+  {% if login.can_act %}
+  <div class="inv-actions">
+    {% if r.is_open %}
+      <a class="btn btn-primary btn-sm" href="/solleciti?fattura={{ r.invoice_id }}">{{ icon("send", 15) }} Sollecita</a>
+      <a class="btn btn-secondary btn-sm" href="/incassi?fattura={{ r.invoice_id }}">{{ icon("arrow-right-left", 15) }} Abbina un incasso</a>
+    {% endif %}
+    {% if d.disputes %}
+      <button class="btn btn-secondary btn-sm" type="button" hx-post="/fatture/{{ r.invoice_id }}/togli-contestazione"
+              hx-vals='{"vista": "{{ mode }}"}' hx-target="#invoice-detail" hx-swap="outerHTML"
+              hx-confirm="I solleciti di questa fattura riprenderanno alla prossima esecuzione."
+              data-confirm-title="Togliere la contestazione?" data-confirm-ok="Togli contestazione">
+        {{ icon("shield-off", 15) }} Togli contestazione</button>
+    {% elif r.is_open %}
+      <button class="btn btn-secondary btn-sm" type="button" data-toggle="dispute-form-{{ r.invoice_id }}">{{ icon("shield-alert", 15) }} Contesta</button>
+    {% endif %}
+    <button class="btn btn-ghost btn-sm" type="button" data-toggle="note-form-{{ r.invoice_id }}">{{ icon("sticky-note", 15) }} Nota</button>
+  </div>
+
+  <form class="inline-form" id="dispute-form-{{ r.invoice_id }}" hidden hx-post="/fatture/{{ r.invoice_id }}/contesta"
+        hx-target="#invoice-detail" hx-swap="outerHTML">
+    <input type="hidden" name="vista" value="{{ mode }}">
+    <label for="dispute-text-{{ r.invoice_id }}">Motivo della contestazione</label>
+    <textarea class="input textarea" id="dispute-text-{{ r.invoice_id }}" name="testo" rows="2" maxlength="2000" required placeholder="Es. merce resa, prezzo diverso dall'ordine"></textarea>
+    <div class="stack"><button class="btn btn-primary btn-sm" type="submit">Metti in contestazione</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-toggle="dispute-form-{{ r.invoice_id }}">Annulla</button></div>
+  </form>
+  <form class="inline-form" id="note-form-{{ r.invoice_id }}" hidden hx-post="/fatture/{{ r.invoice_id }}/nota"
+        hx-target="#invoice-detail" hx-swap="outerHTML">
+    <input type="hidden" name="vista" value="{{ mode }}">
+    <label for="note-text-{{ r.invoice_id }}">Nota sulla fattura</label>
+    <textarea class="input textarea" id="note-text-{{ r.invoice_id }}" name="testo" rows="2" maxlength="2000" required placeholder="Es. il cliente ha chiesto copia del DDT"></textarea>
+    <div class="stack"><button class="btn btn-primary btn-sm" type="submit">Aggiungi nota</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-toggle="note-form-{{ r.invoice_id }}">Annulla</button></div>
+  </form>
+  {% endif %}
+
+  <p class="data-origin">{{ icon("lock", 13) }} Dati dal gestionale: per correggerli si reimporta la fattura.
+    {% if d.source_available %}<a href="/fatture/{{ r.invoice_id }}/documento" hx-boost="false" download>{{ icon("download", 13) }} XML originale</a>
+    {% elif d.source_name %}<span class="muted">File {{ d.source_name }} non più disponibile.</span>{% endif %}
+  </p>
+
+  <div class="inv-grid">
+    <section>
+      <h3 class="block-title">Rate</h3>
+      <div class="table-wrap">
+        <table class="table table-compact">
+          <thead><tr><th>Rata</th><th>Scadenza</th><th class="right">Importo</th><th class="right">Pagato</th><th class="right">Residuo</th></tr></thead>
+          <tbody>
+            {% for x in d.installments %}
+            <tr>
+              <td>{{ x.seq }}{% if x.payment_method %}<span class="sub">{{ x.payment_method }}</span>{% endif %}</td>
+              <td class="tabular">{{ x.due_date | data if x.due_date else "–" }}{% if x.days_overdue %}<span class="sub late">{{ x.days_overdue }} gg</span>{% endif %}</td>
+              <td class="right tabular">{{ x.amount | eur }}</td>
+              <td class="right tabular">{{ x.paid | eur }}</td>
+              <td class="right tabular strong">{{ x.residual | eur if x.residual else "–" }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="block-title">Comunicazioni <span class="count">{{ d.messages | length }}</span></h3>
+      {% if d.messages %}
+      <ul class="messages">
+        {% for m in d.messages %}
+        <li>
+          <details>
+            <summary>
+              <span class="msg-ic {{ 'is-in' if m.inbound }}">{{ icon("inbox" if m.inbound else "send", 14) }}</span>
+              <span class="msg-main"><b>{{ m.subject }}</b>
+                <span>{{ "Da " if m.inbound else "A " }}{{ m.party }}{% if m.category %} · {{ m.category }}{% endif %}</span></span>
+              <time>{{ m.on | data if m.on else "" }}</time>
+            </summary>
+            {# Testo dell'email come testo semplice: per le risposte dei clienti è dato non fidato. #}
+            <pre class="msg-body">{{ m.body or "(testo vuoto)" }}</pre>
+          </details>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="muted small">Nessuna email inviata o ricevuta per questa fattura.</p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h3 class="block-title">Cronologia</h3>
+      <ol class="timeline">
+        {% for t in d.timeline %}
+        <li class="tl-{{ t.tone or 'none' }}">
+          <span class="tl-ic">{{ icon(TL_ICONS.get(t.kind, "dot"), 14) }}</span>
+          <div>
+            <b>{{ t.title }}{% if t.amount is not none %} · {{ t.amount | eur }}{% endif %}</b>
+            {% if t.text %}<p>{{ t.text }}</p>{% endif %}
+            <time>{{ t.on | data }}{% if t.at %} {{ t.at.astimezone().strftime("%H:%M") }}{% endif %}{% if t.who %} · {{ t.who }}{% endif %}</time>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+</div>

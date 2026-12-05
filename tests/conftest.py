@@ -51,6 +51,12 @@ def no_real_email(monkeypatch):
             monkeypatch.delenv(name)
 
 
+@pytest.fixture(autouse=True)
+def file_archive(monkeypatch, tmp_path_factory):
+    """Le copie dei file importati in una cartella temporanea, mai in data/archivio."""
+    monkeypatch.setenv("SOLLECITO_ARCHIVIO", str(tmp_path_factory.mktemp("archivio")))
+
+
 @pytest.fixture(scope="session")
 def test_url() -> str:
     url = database_url(test=True)

@@ -1937,3 +1937,51 @@ video passeranno alla nuova interfaccia al passo 7.
 
 **Aperto:** l'utente guarda la dashboard; poi il passo 3 (fatture e dettaglio). I collegamenti
 a `/fatture/N` e `/clienti/N` portano per ora alla pagina «in arrivo».
+
+### Passo 3 — Fatture e dettaglio (fatto, 2026-12-05)
+Confermati dall'utente: dipendenza `python-multipart`, azioni sulle righe selezionate solo
+esporta e contestazione, «Visualizza documento» = download dell'XML originale.
+- **Elenco `/fatture`** (`web/routes/invoices.py`, `web/views/invoices.py`): colonne del
+  documento (selezione, numero, cliente, emissione, scadenza, importo, residuo, ritardo, stato,
+  ultimo sollecito, azioni); ricerca per numero o cliente mentre si scrive; schede per stato
+  con il conteggio; cliente; periodo su emissione o scadenza; «solo aperte»; ordinamento dalle
+  intestazioni (numeri per anno e numero: 91/2026 prima di 126/2026); pagine da 25, 50 o 100.
+  I filtri stanno nell'indirizzo (preferiti e «indietro» funzionano, niente campi vuoti).
+  Sopra la tabella: quante fatture, importo e residuo di quelle filtrate.
+- **Esportazione CSV** di quelle filtrate o delle selezionate: punto e virgola, decimali con la
+  virgola, UTF-8 con BOM per Excel; un nome che comincia con «=», «+», «-» o «@» diventa testo
+  (niente formule eseguite dal foglio di calcolo).
+- **Contestazione** (singola o sulle selezionate) con motivo obbligatorio: blocco `dispute`
+  sulla sola fattura (`dispute_invoice` in `app/dunning/manual.py`, evento con l'autore); il
+  motore non la sollecita finché resta; niente doppioni; pagate saltate. «Togli
+  contestazione» dal dettaglio (`undo_dispute`). I blocchi su tutto il cliente si vedono ma si
+  tolgono dalla scheda cliente (passo 5).
+- **Dettaglio** nel pannello laterale (la tabella resta sotto) o a pagina intera
+  `/fatture/N`, stesso contenuto (`app/reporting/invoice_detail.py`): totale, pagato, residuo
+  con barra; cliente, P.IVA, date, ritardo, ultimo sollecito, prossima azione; rate; cronologia
+  (importazione, emissione, scadenze, solleciti e attività, risposte con la classificazione,
+  promesse, contestazioni e blocchi, incassi abbinati con chi li ha confermati, note, saldo)
+  con data, ora quando il sistema la conosce, autore; comunicazioni (email inviate e
+  risposte) con il testo mostrato solo come testo. Le voci dopo la data di lavoro non
+  compaiono (la demo non mostra il futuro). Dopo un'azione si aggiornano pannello o pagina e
+  l'elenco sotto.
+- **Note sulla fattura** (`add_invoice_note`, evento `invoice_note`, in sola aggiunta).
+- **Importazione** dal pannello: XML, p7m, zip o CSV (zip aperti solo per quei tipi, senza
+  percorsi, 20 MB per file, 100 MB in tutto); poi scadenzario aggiornato; reimportare non crea
+  doppioni. Riepilogo per file.
+- **XML originale:** il database teneva solo nome e impronta del file; ora ogni importazione
+  salva una copia in `data/archivio/<azienda>/<sha256>.<estensione>` (`app/importers/archive.py`,
+  fuori da git; i test usano una cartella temporanea). Si scarica sempre come allegato, mai
+  aperto nel browser. Le fatture importate prima di oggi non hanno la copia finché non si
+  reimportano i file (la preparazione della demo lo fa).
+- **Errore trovato nel browser:** il codice CSRF stava su `#shell` e il pannello laterale è
+  fuori: ogni azione dal pannello veniva rifiutata (403). Ora sta sul `<body>`; un test lo
+  controlla. Corretto anche un collegamento che ereditava `hx-select` dall'elenco e svuotava il
+  pannello.
+- Sola lettura: vede tutto, nessuna azione (403 anche senza codice CSRF).
+- Guardato con Playwright a 1440 e 390 pixel (elenco, filtri, selezione, pannello, pagina,
+  importazione, download): nessun errore nella console. Su telefono la tabella diventa schede.
+- Test: 12 nuovi in `tests/test_web_invoices.py`; 675 passati, `alembic check` e `ruff` puliti.
+
+**Aperto:** l'utente guarda le fatture; poi il passo 4 (solleciti). «Sollecita» e «Abbina un
+incasso» del dettaglio portano per ora alle sezioni «in arrivo» (passi 4 e 5).

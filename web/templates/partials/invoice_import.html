@@ -1,0 +1,40 @@
+<div class="drawer-head">
+  <div>
+    <div class="eyebrow">Fatture</div>
+    <h2 tabindex="-1">Importa fatture</h2>
+  </div>
+  <button class="icon-btn" type="button" data-drawer-close aria-label="Chiudi">{{ icon("x", 18) }}</button>
+</div>
+<div class="drawer-body">
+  {% if summary %}
+    <div class="alert {{ 'alert-ok' if not summary.rejected else 'alert-warn' }}">
+      {{ icon("circle-check" if not summary.rejected else "triangle-alert", 18) }}
+      <div><b>{{ summary.text }}</b>
+        <p>{{ summary.invoices | num }} {{ 'fattura nuova' if summary.invoices == 1 else 'fatture nuove' }}{% if summary.issues %} · {{ summary.issues | num }} dati da verificare{% endif %}. Lo scadenzario è aggiornato.</p></div>
+    </div>
+    <ul class="file-results">
+      {% for fr in summary.files[:50] %}
+      <li><span class="badge {{ {'importato': 'badge-ok', 'già importato': '', 'rifiutato': 'badge-crit'}[fr.status] }}">{{ fr.status }}</span>
+        <span class="mono">{{ fr.path.name }}</span>
+        {% if fr.issues %}<span class="muted">{{ fr.issues | length }} da verificare</span>{% endif %}</li>
+      {% endfor %}
+      {% if summary.files | length > 50 %}<li class="muted">e altri {{ summary.files | length - 50 }} file</li>{% endif %}
+    </ul>
+    <button class="btn btn-secondary" type="button" hx-get="/fatture/importa" hx-target="#drawer">{{ icon("file-up", 16) }} Importa altri file</button>
+  {% else %}
+    <p class="lead">I file XML FatturaPA (anche firmati .p7m) come escono dal gestionale, uno zip che li contiene, oppure il CSV delle fatture.
+      Reimportare lo stesso file non crea doppioni.</p>
+    <form class="upload" hx-post="/fatture/importa" hx-encoding="multipart/form-data" hx-target="#drawer"
+          hx-disabled-elt="find button[type=submit]">
+      <label class="dropzone" for="upload-files">
+        <span class="dropzone-ic">{{ icon("file-up", 22) }}</span>
+        <b>Scegli i file</b>
+        <span>XML, p7m, zip o CSV · fino a 20 MB per file</span>
+        <input id="upload-files" name="file" type="file" multiple accept=".xml,.p7m,.zip,.csv" required>
+        <span class="dropzone-files" data-file-names></span>
+      </label>
+      <button class="btn btn-primary" type="submit">{{ icon("upload", 16) }} Importa
+        <span class="htmx-indicator spin">{{ icon("loader-circle", 15) }}</span></button>
+    </form>
+  {% endif %}
+</div>
