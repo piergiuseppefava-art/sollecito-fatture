@@ -26,6 +26,7 @@ from app.receivables.apply import update_schedule
 from app.reporting.invoices import OPEN_STATUSES, STATUSES, InvoiceRow, invoice_rows
 from web.context import Ctx
 from web.formats import plural
+from web.views import anomalies as anomalies_view
 
 SORTS = {
     "numero": "Numero", "cliente": "Cliente", "emissione": "Emissione", "scadenza": "Scadenza",
@@ -220,6 +221,7 @@ def list_context(c: Ctx, params) -> dict:
         "filtered_total": sum((r.total for r in chosen), Decimal("0.00")),
         "filtered_residual": sum((r.residual for r in chosen), Decimal("0.00")),
         "all_count": len(rows),
+        "anomalies": anomalies_view.open_count(c),
     }  # fmt: skip
 
 

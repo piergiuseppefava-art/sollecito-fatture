@@ -289,6 +289,7 @@ SECURITY_HEADERS = {
 
 def install(app: FastAPI) -> None:
     from web.routes import (  # qui: le rotte importano gli aiuti di questo modulo
+        anomalies,
         automations,
         customers,
         dunning,
@@ -301,6 +302,7 @@ def install(app: FastAPI) -> None:
     )
 
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.include_router(anomalies.router)  # prima di «/fatture/{id}»
     app.include_router(invoices.router)  # prima delle pagine generiche «/{slug}»
     app.include_router(replies.router)  # prima di «/solleciti/{id}/...»
     app.include_router(dunning.router)

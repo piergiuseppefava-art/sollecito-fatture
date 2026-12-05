@@ -8,6 +8,7 @@
     <p>{{ all_count | num }} fatture emesse, dalle importazioni del gestionale. Note di credito escluse.</p>
   </div>
   <div class="stack">
+    <a class="btn btn-ghost" href="/fatture/anomalie">{{ icon("triangle-alert", 16) }} Anomalie{% if anomalies %}<span class="tab-count is-hot">{{ anomalies | num }}</span>{% endif %}</a>
     <a class="btn btn-secondary" href="{{ f.url('/fatture/esporta', page=1) }}" hx-boost="false" download>
       {{ icon("download", 16) }} Esporta CSV</a>
     {% if login.can_act %}

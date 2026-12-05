@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, empty %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<a href="/fatture">Fatture</a>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Anomalie dei file importati</h2>
+    <p>Dati strani trovati importando fatture e anagrafica: si controllano nel gestionale e si segnano come risolte, con cosa è stato fatto. La fattura resta importata.</p>
+  </div>
+  <div class="stack"><a class="btn btn-secondary" href="/fatture">{{ icon("arrow-left", 16) }} Torna alle fatture</a></div>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>Da controllare</h2><p>{{ issues | length }} {{ "anomalia aperta" if issues | length == 1 else "anomalie aperte" }}</p></div></div>
+  {% if issues %}
+  <ul class="issue-list">
+    {% for r in issues %}
+    {% set label, tone = severity.get(r.issue.severity, (r.issue.severity, "")) %}
+    <li class="issue">
+      <div class="issue-main">
+        <div class="stack">{{ badge(label, tone) }}<b>{{ code_label(r.issue.code) }}</b></div>
+        <p>{{ r.issue.message }}</p>
+        <p class="sub">
+          {% if r.issue.customer_id %}<a class="cell-link" href="/clienti/{{ r.issue.customer_id }}">{{ r.customer_name }}</a>{% else %}nessun cliente{% endif %}
+          {% if r.document %} · documento {{ r.document }}{% endif %}
+          {% if r.filename %} · file {{ r.filename }}{% endif %}
+        </p>
+      </div>
+      {% if login.can_act %}
+      <form class="issue-form" hx-post="/fatture/anomalie/{{ r.issue.id }}/risolta">
+        <label class="sr-only" for="an-{{ r.issue.id }}">Cosa è stato fatto</label>
+        <input class="input" id="an-{{ r.issue.id }}" name="nota" required maxlength="500" placeholder="Cosa è stato fatto">
+        <button class="btn btn-secondary" type="submit">{{ icon("check", 15) }} Risolta</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}{{ empty("circle-check", "Nessuna anomalia aperta", "I file importati sono in ordine.") }}{% endif %}
+</section>
+
+<section class="card" style="margin-top:16px">
+  <div class="card-head"><div><h2>Controlli sui dati di oggi</h2><p>Spariscono da soli quando il dato viene corretto nel gestionale e reimportato</p></div></div>
+  {% if live %}
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr><th>Tipo</th><th>Cliente</th>{% if live_documents %}<th>Documento</th>{% endif %}<th>Cosa fare</th></tr></thead>
+      <tbody>
+        {% for x in live %}
+        <tr>
+          <td data-label="Tipo"><b>{{ code_label(x.code) }}</b></td>
+          <td data-label="Cliente">{{ x.customer_name or "–" }}</td>
+          {% if live_documents %}<td data-label="Documento" class="mono">{{ x.document or "–" }}</td>{% endif %}
+          <td data-label="Cosa fare">{{ x.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}{{ empty("circle-check", "Nessun problema nei dati di oggi", "Clienti, termini di pagamento e scadenze sono a posto.") }}{% endif %}
+</section>
+{% endblock %}

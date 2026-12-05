@@ -80,6 +80,6 @@ def notices(c: Ctx) -> list[Notice]:
     if p.anomalies:
         out.append(Notice("Anomalie nei file importati",
                           f"{plural(p.anomalies, 'dato da verificare', 'dati da verificare')} "
-                          "nelle fatture o nell'anagrafica.", "/fatture", "triangle-alert",
+                          "nelle fatture o nell'anagrafica.", "/fatture/anomalie", "triangle-alert",
                           "info"))  # fmt: skip
     return out

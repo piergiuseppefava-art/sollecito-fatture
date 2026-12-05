@@ -5258,3 +5258,47 @@ label.check {
 .reply-row .select {
   max-width: 420px;
 }
+
+/* ---------------------------------------------------------------- anomalie */
+.issue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.issue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: 20px;
+  align-items: center;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+}
+
+.issue:first-child {
+  border-top: 0;
+}
+
+.issue-main p {
+  margin: 6px 0 0;
+}
+
+.issue-form {
+  display: flex;
+  gap: 8px;
+}
+
+.issue-form .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn .tab-count {
+  margin-left: 2px;
+}
+
+@media (max-width: 760px) {
+  .issue {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
