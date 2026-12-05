@@ -1,0 +1,80 @@
+{# Componenti riutilizzabili. Ogni testo passa dall'escape automatico di Jinja. #}
+
+{% macro brand(company=None) -%}
+<a class="sb-brand" href="/" data-tip="Sollecito">
+  <span class="sb-mark">{{ icon("receipt-euro", 18, stroke=2) }}</span>
+  <span class="sb-name">Sollecito{% if company %}<small>{{ company }}</small>{% endif %}</span>
+</a>
+{%- endmacro %}
+
+{# Stato di una fattura: etichetta del documento di redesign → tono del badge. #}
+{% set STATUS_TONES = {
+  "Da saldare": "",
+  "In scadenza": "badge-warn",
+  "Scaduta": "badge-crit",
+  "Sollecito inviato": "badge-ice",
+  "In contestazione": "badge-violet",
+  "Parzialmente pagata": "badge-blue",
+  "Pagata": "badge-ok",
+} %}
+
+{% macro status(label) -%}
+<span class="badge {{ STATUS_TONES.get(label, '') }}">{{ label }}</span>
+{%- endmacro %}
+
+{% macro badge(label, tone="") -%}
+<span class="badge {{ tone }}">{{ label }}</span>
+{%- endmacro %}
+
+{# Livello di sollecito: 1 primo · 2 secondo · 3 ultimo · 4 diffida/personalizzato #}
+{% macro level(n, label) -%}
+<span class="level level-{{ n }}"><span class="level-bars" aria-hidden="true"><i></i><i></i><i></i></span>{{ label }}</span>
+{%- endmacro %}
+
+{# Numero principale: valore e unità separati, confronto col periodo precedente, sparkline. #}
+{% macro kpi(label, value, unit="", ic="euro", delta=None, delta_tone="flat", note="", spark=None, tip="") -%}
+<div class="card kpi">
+  <div class="kpi-top">
+    <span class="kpi-ic">{{ icon(ic, 16) }}</span>
+    <span class="kpi-label">{{ label }}</span>
+    {% if tip %}<span class="tip" tabindex="0" data-tip="{{ tip }}">{{ icon("info", 14) }}</span>{% endif %}
+  </div>
+  <div class="kpi-value">{{ value }}{% if unit %}<small>{{ unit }}</small>{% endif %}</div>
+  <div class="kpi-foot">
+    <div>
+      {% if delta %}
+        <span class="delta is-{{ delta_tone }}">
+          {{ icon("arrow-up-right" if delta_tone == "good" else ("arrow-down-right" if delta_tone == "bad" else "arrow-right"), 13, stroke=2.2) }}{{ delta }}
+        </span>
+      {% endif %}
+      {% if note %}<span class="kpi-note">{{ note }}</span>{% endif %}
+    </div>
+    {% if spark %}{{ spark }}{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro empty(ic, title, text) -%}
+<div class="empty">
+  <span class="empty-ic">{{ icon(ic, 26) }}</span>
+  <h2>{{ title }}</h2>
+  <p>{{ text }}</p>
+  {% if caller %}<div class="stack">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro alert(tone, title, text, ic="info") -%}
+<div class="alert alert-{{ tone }}" role="{{ 'alert' if tone == 'crit' else 'status' }}">
+  {{ icon(ic, 18) }}
+  <div><b>{{ title }}</b>{% if text %}<p>{{ text }}</p>{% endif %}</div>
+</div>
+{%- endmacro %}
+
+{% macro notice_rows(items) -%}
+  {% for n in items %}
+  <a class="notice is-{{ n.tone }}" href="{{ n.href }}">
+    <span class="notice-ic">{{ icon(n.icon, 16) }}</span>
+    <span><b>{{ n.title }}</b><p>{{ n.text }}</p></span>
+  </a>
+  {% endfor %}
+{%- endmacro %}

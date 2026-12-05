@@ -1,0 +1,10 @@
+{% from "macros.html" import notice_rows, empty %}
+<div class="notice-head">
+  <h2>Notifiche</h2>
+  <span>{% if items %}{{ items | length }} da gestire{% endif %}</span>
+</div>
+{% if items %}
+  <div class="notice-list">{{ notice_rows(items) }}</div>
+{% else %}
+  {{ empty("circle-check", "Tutto in ordine", "Nessuna cosa in attesa: estratti, incassi, solleciti e risposte sono a posto.") }}
+{% endif %}

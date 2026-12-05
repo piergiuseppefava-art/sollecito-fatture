@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, notice_rows %}
+{% block crumbs %}
+  <a href="/">Sollecito</a>
+  {% if group %}{{ icon("chevron-right", 12) }}<span>{{ group }}</span>{% endif %}
+  {% if crumb %}{{ icon("chevron-right", 12) }}<a href="{{ item.href }}">{{ item.label }}</a>{% endif %}
+{% endblock %}
+{% block heading %}{% if crumb %}{{ item.label }} · {{ crumb }}{% else %}{{ title }}{% endif %}{% endblock %}
+{% block content %}
+{% if item.slug == "dashboard" %}
+  <div class="page-intro">
+    <div>
+      <h2>Buongiorno, {{ login.user.full_name.split()[0] }}.</h2>
+      <p>{{ today | data_lunga | capitalize }} · {{ company }}</p>
+    </div>
+  </div>
+  <div class="grid grid-2">
+    <section class="card">
+      <div class="card-head">
+        <div><h2>Da fare oggi</h2><p>Dalla più urgente. Le trovi anche nelle notifiche.</p></div>
+      </div>
+      {% if todo %}
+        <div class="notice-list" style="max-height:none">{{ notice_rows(todo) }}</div>
+      {% else %}
+        {{ empty("circle-check", "Niente da fare, per ora", "Quando arriva un estratto conto, una risposta o un sollecito da approvare, lo trovi qui.") }}
+      {% endif %}
+    </section>
+    <section class="card">
+      {% call empty("layout-dashboard", "La dashboard completa arriva nel passo " ~ step, item.hint) %}{% endcall %}
+    </section>
+  </div>
+{% else %}
+  <section class="card">
+    {% call empty(item.icon, item.label ~ ": in costruzione", item.hint ~ " Arriva nel passo " ~ step ~ " del redesign.") %}
+      <a class="btn btn-secondary" href="/">{{ icon("arrow-left", 16) }} Torna alla dashboard</a>
+    {% endcall %}
+  </section>
+{% endif %}
+{% endblock %}

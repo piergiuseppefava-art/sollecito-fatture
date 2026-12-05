@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "globalViewTransitions": true, "scrollIntoViewOnBoost": false, "allowEval": false}'>
+  <title>{% block title %}{{ title }} · Sollecito{% endblock %}</title>
+  <link rel="preload" href="/static/fonts/Onest-wght.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <script src="/static/js/early.js"></script>
+  <script src="/static/vendor/htmx-2.0.11.min.js" defer></script>
+  <script src="/static/js/app.js" defer></script>
+</head>
+{% block body %}
+<body hx-boost="true">
+{% from "macros.html" import brand %}
+<div class="shell" hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
+  <aside class="sb" aria-label="Navigazione">
+    {{ brand(company) }}
+    <nav class="sb-nav" aria-label="Menu principale">
+      {% for group, items in nav_groups %}
+        {% if group %}<div class="sb-group">{{ group }}</div>{% endif %}
+        {% for it in items %}
+          <a href="{{ it.href }}" class="sb-item{% if active == it.slug %} is-active{% endif %}"
+             {% if active == it.slug %}aria-current="page"{% endif %} data-tip="{{ it.label }}">
+            {{ icon(it.icon) }}<span>{{ it.label }}</span>
+          </a>
+        {% endfor %}
+      {% endfor %}
+    </nav>
+    <div class="sb-foot">
+      <button type="button" class="sb-user" data-menu="user-menu" aria-expanded="false"
+              aria-haspopup="menu" data-tip="{{ login.user.full_name }}">
+        <span class="avatar">{{ login.initials }}</span>
+        <span class="sb-user-text"><b>{{ login.user.full_name }}</b><span>{{ login.role_label }}</span></span>
+        {{ icon("chevron-down", 16) }}
+      </button>
+      <div class="popover popover-up" id="user-menu" role="menu" hidden>
+        <div class="menu">
+          <div class="menu-head"><b>{{ login.user.full_name }}</b><span>{{ login.user.email }}</span></div>
+          <a class="menu-item" role="menuitem" href="/impostazioni">{{ icon("user-cog", 16) }} Impostazioni account</a>
+          <div class="menu-sep"></div>
+          <form method="post" action="/esci" hx-boost="false">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="menu-item" role="menuitem" type="submit">{{ icon("log-out", 16) }} Esci</button>
+          </form>
+        </div>
+      </div>
+      <button type="button" class="sb-collapse" data-collapse data-tip="Espandi il menu">
+        <span class="when-open">{{ icon("panel-left-close") }}</span>
+        <span class="when-collapsed">{{ icon("panel-left-open") }}</span>
+        <span>Comprimi il menu</span>
+      </button>
+    </div>
+  </aside>
+  <div class="sb-overlay" data-sidebar-close></div>
+
+  <div class="main">
+    <header class="tb">
+      <button type="button" class="icon-btn tb-menu" data-sidebar-open aria-label="Apri il menu">{{ icon("menu", 20) }}</button>
+      <div class="tb-title">
+        <nav class="crumbs" aria-label="Percorso">
+          {% block crumbs %}<a href="/">Sollecito</a>{% endblock %}
+        </nav>
+        <h1>{% block heading %}{{ title }}{% endblock %}</h1>
+      </div>
+
+      <div class="tb-search" role="search">
+        <span class="field-icon">{{ icon("search", 16) }}</span>
+        <label class="sr-only" for="q">Cerca clienti e fatture</label>
+        <input id="q" name="q" type="search" autocomplete="off" placeholder="Cerca clienti, P.IVA, fatture…"
+               hx-get="/cerca" hx-trigger="input changed delay:180ms"
+               hx-target="#search-results" hx-sync="this:replace">
+        <span class="kbd">⌘K</span>
+        <div class="popover search-pop" id="search-results" aria-live="polite"></div>
+      </div>
+
+      <div class="tb-actions">
+        {% if sample_data %}<span class="chip chip-demo" title="Dati inventati per prova e presentazione: nessuna azienda reale"><span class="long">Dati dimostrativi</span><span class="short">Demo</span></span>{% endif %}
+        <span class="chip chip-date" title="Data di lavoro">{{ icon("calendar", 14) }} {{ today | data }}</span>
+        <button type="button" class="icon-btn" data-menu="notice-panel" aria-expanded="false"
+                aria-label="Notifiche: {{ notice_count }}" hx-get="/notifiche" hx-target="#notice-panel"
+                hx-trigger="click" hx-swap="innerHTML">
+          {{ icon("bell", 19) }}
+          {% if notice_count %}<span class="dot">{{ notice_count }}</span>{% endif %}
+        </button>
+        <div class="popover notice-panel" id="notice-panel" hidden>
+          {% include "partials/notices_loading.html" %}
+        </div>
+        <button type="button" class="avatar" data-menu="user-menu-top" aria-expanded="false"
+                aria-label="Il tuo profilo">{{ login.initials }}</button>
+        <div class="popover" id="user-menu-top" role="menu" hidden>
+          <div class="menu">
+            <div class="menu-head"><b>{{ login.user.full_name }}</b><span>{{ login.role_label }} · {{ company }}</span></div>
+            <a class="menu-item" role="menuitem" href="/impostazioni">{{ icon("user-cog", 16) }} Impostazioni account</a>
+            <div class="menu-sep"></div>
+            <form method="post" action="/esci" hx-boost="false">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="menu-item" role="menuitem" type="submit">{{ icon("log-out", 16) }} Esci</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content" id="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<div class="drawer-overlay" data-drawer-close></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Dettaglio"></aside>
+<template id="drawer-loading">
+  <div class="drawer-head"><div style="flex:1"><span class="skeleton" style="width:30%"></span><span class="skeleton" style="width:60%;height:18px"></span></div></div>
+  <div class="drawer-body">{% for _ in range(6) %}<span class="skeleton" style="width:{{ [92, 70, 84, 60, 88, 50][loop.index0] }}%"></span>{% endfor %}</div>
+</template>
+
+<dialog class="modal" id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <div class="modal-body">
+      <span class="modal-ic">{{ icon("circle-alert", 20) }}</span>
+      <div><h2 id="confirm-title">Confermi?</h2><p id="confirm-text"></p></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" value="cancel">Annulla</button>
+      <button class="btn btn-primary" id="confirm-ok" value="ok">Conferma</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+{% if flash %}<template id="flash" data-kind="{{ flash.kind }}" data-text="{{ flash.text }}"></template>{% endif %}
+</body>
+{% endblock %}
+</html>

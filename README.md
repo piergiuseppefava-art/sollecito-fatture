@@ -60,7 +60,8 @@ Regole che valgono ovunque:
 - ogni azione resta nel registro `events`, che il database non lascia modificare né cancellare;
 - in sviluppo nessuna email reale: l'invio è permesso solo verso Mailpit locale.
 
-Stack: Python 3.12, FastAPI, PostgreSQL 17 + SQLAlchemy 2 + Alembic, Streamlit, API di Claude,
+Stack: Python 3.12, FastAPI (+ Jinja2 e htmx per l'interfaccia web), PostgreSQL 17 + SQLAlchemy 2 +
+Alembic, Streamlit (vecchia dashboard), API di Claude,
 Mailpit, pytest. Gestione delle dipendenze con `uv`.
 
 ### Installazione (macOS)
@@ -96,6 +97,13 @@ SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run streamlit run dashboard/app.p
 ```
 
 La dashboard si apre su http://127.0.0.1:8501 e ascolta solo su questo computer.
+
+**Nuova interfaccia web** (redesign in corso, al posto della dashboard Streamlit):
+
+```bash
+uv run python -m web.cli aggiungi --tenant lorvani --email nome@esempio.it --nome "Nome Cognome"
+uv run uvicorn app.api.main:app --port 8000               # http://127.0.0.1:8000, con accesso
+```
 
 **Uso normale:** `uv run streamlit run dashboard/app.py`. Per ricevere le risposte dai webhook di
 Mailpit: `mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit` e

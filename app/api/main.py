@@ -1,6 +1,6 @@
-"""Server HTTP: webhook di ricezione delle risposte (Fase 8).
+"""Server HTTP: interfaccia web (`web/`) e webhook di ricezione delle risposte (Fase 8).
 
-uv run uvicorn app.api.main:app --port 8000
+uv run uvicorn app.api.main:app --port 8000      →  http://127.0.0.1:8000
 mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit
 
 - POST /webhooks/inbound/mailpit: Mailpit avvisa che è arrivato un messaggio (riassunto
@@ -32,6 +32,7 @@ from app.replies.inbound import (
     sync_mailpit,
 )
 from app.sending.transport import Sender, sender_from_env
+from web import main as web
 
 app = FastAPI(title="Sollecito", version="0.1")
 log = logging.getLogger(__name__)
@@ -132,3 +133,7 @@ def inbound_generic(
     if classify is not None:
         background.add_task(classify, sender)
     return _answer(result)
+
+
+# Le pagine dopo i webhook: le loro rotte generiche (/{pagina}) non coprono quelle sopra.
+web.install(app)

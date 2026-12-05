@@ -1,0 +1,26 @@
+{% from "macros.html" import status %}
+<div class="drawer-head">
+  <div>
+    <div class="eyebrow">Esempio di pannello laterale</div>
+    <h2>Fattura 1338/2026</h2>
+    <div class="stack" style="margin-top:8px">{{ status("Scaduta") }}<span class="kpi-note">Esempio Uno S.r.l.</span></div>
+  </div>
+  <button class="icon-btn" type="button" data-drawer-close aria-label="Chiudi">{{ icon("x", 18) }}</button>
+</div>
+<div class="drawer-body">
+  <dl class="facts">
+    <div><dt>Emessa il</dt><dd>14/07/2026</dd></div>
+    <div><dt>Scadenza</dt><dd>12/08/2026</dd></div>
+    <div><dt>Importo</dt><dd>8.450,00 €</dd></div>
+    <div><dt>Residuo</dt><dd>8.450,00 €</dd></div>
+  </dl>
+  <div class="section-title" style="margin-top:28px"><h2>Storia</h2></div>
+  <ol class="timeline">
+    <li><span class="tl-ic">{{ icon("file-text", 14) }}</span><div><b>Fattura importata</b><time>14/07/2026 · sistema</time></div></li>
+    <li><span class="tl-ic">{{ icon("send", 14) }}</span><div><b>Primo sollecito inviato</b><time>19/08/2026 09:14 · approvato da un operatore</time></div></li>
+    <li><span class="tl-ic">{{ icon("inbox", 14) }}</span><div><b>Risposta del cliente: promessa</b><time>21/08/2026 · classificata</time></div></li>
+  </ol>
+</div>
+<div class="drawer-foot">
+  <button class="btn btn-secondary" type="button" data-drawer-close>Chiudi</button>
+</div>

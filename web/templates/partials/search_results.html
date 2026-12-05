@@ -1,0 +1,23 @@
+{% if q | length >= 2 %}
+  {% set customers = hits | selectattr("kind", "equalto", "cliente") | list %}
+  {% set invoices = hits | selectattr("kind", "equalto", "fattura") | list %}
+  {% if customers %}
+  <div class="search-group">
+    <h3>Clienti</h3>
+    {% for h in customers %}
+    <a class="hit" href="{{ h.href }}">{{ icon("building", 16) }}<span><b>{{ h.title }}</b><span>{{ h.detail }}</span></span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if invoices %}
+  <div class="search-group">
+    <h3>Fatture</h3>
+    {% for h in invoices %}
+    <a class="hit" href="{{ h.href }}">{{ icon("file-text", 16) }}<span><b>{{ h.title }}</b><span>{{ h.detail }}</span></span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if not hits %}
+  <p class="search-empty">Nessun cliente o fattura per «{{ q }}».</p>
+  {% endif %}
+{% endif %}

@@ -1,0 +1,292 @@
+"""Interfaccia web: pagine HTML servite dal server FastAPI, aggiornate con htmx.
+
+    uv run uvicorn app.api.main:app --port 8000      →  http://127.0.0.1:8000
+
+`install(app)` aggiunge pagine, file statici, intestazioni di sicurezza e il ritorno alla
+pagina di accesso a chi non è entrato. Ogni pagina riceve un `Ctx` (`page_ctx`); ogni POST
+passa anche dal controllo CSRF (`action_ctx`). I moduli sono `application/x-www-form-
+urlencoded` e si leggono con `form()`: niente dipendenze in più per ora.
+"""
+
+import json
+import time
+from collections import defaultdict
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import parse_qs, quote, unquote
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from web import auth
+from web.charts import sparkline
+from web.context import Ctx, database_name, db, is_demo, make_ctx, working_day
+from web.formats import FILTERS
+from web.icons import icon
+from web.nav import GROUP_OF, GROUPS, ITEMS
+from web.notifications import notices
+from web.search import search
+
+HERE = Path(__file__).parent
+FLASH = "sollecito_avviso"
+templates = Jinja2Templates(directory=HERE / "templates")
+templates.env.filters.update(FILTERS)
+templates.env.globals.update(icon=icon, nav_groups=GROUPS, sparkline=sparkline)
+router = APIRouter()
+
+Db = Annotated[Session, Depends(db)]
+
+
+class NotLoggedIn(Exception):
+    pass
+
+
+# --- contesto, sicurezza, moduli -----------------------------------------------------------
+
+
+def page_ctx(request: Request, session: Db) -> Ctx:
+    login = auth.current(session, request.cookies.get(auth.COOKIE))
+    if login is None:
+        raise NotLoggedIn
+    return make_ctx(session, login)
+
+
+async def form(request: Request) -> dict[str, str]:
+    body = (await request.body()).decode("utf-8", errors="replace")
+    return {k: v[-1] for k, v in parse_qs(body, keep_blank_values=True).items()}
+
+
+def same_origin(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    if not origin or origin == "null":
+        return origin is None
+    return origin.split("://", 1)[-1] == request.headers.get("host")
+
+
+async def action_ctx(request: Request, c: Annotated[Ctx, Depends(page_ctx)]) -> Ctx:
+    sent = request.headers.get("x-csrf-token") or (await form(request)).get("csrf")
+    if not same_origin(request) or not auth.csrf_ok(c.login, sent):
+        raise HTTPException(status_code=403, detail="Richiesta non valida: ricarica la pagina.")
+    return c
+
+
+PageCtx = Annotated[Ctx, Depends(page_ctx)]
+ActionCtx = Annotated[Ctx, Depends(action_ctx)]
+
+
+def safe_next(target: str | None) -> str:
+    """Solo percorsi di questo sito dopo l'accesso (niente //altro-sito o http://...)."""
+    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return "/"
+
+
+def toast(response: Response, text: str, kind: str = "ok") -> Response:
+    """Messaggio a comparsa dopo un'azione htmx (lo mostra `app.js`)."""
+    response.headers["HX-Trigger"] = json.dumps({"toast": {"kind": kind, "text": text}})
+    return response
+
+
+def flash(response: Response, text: str, kind: str = "ok") -> Response:
+    """Messaggio a comparsa dopo un reindirizzamento (si mostra nella pagina successiva)."""
+    response.set_cookie(FLASH, quote(json.dumps({"kind": kind, "text": text})), max_age=60,
+                        httponly=True, samesite="lax", secure=auth.secure_cookies())  # fmt: skip
+    return response
+
+
+def render(request: Request, name: str, c: Ctx | None = None, **data) -> HTMLResponse:
+    """Una pagina (o un pezzo di pagina per htmx) con il contesto comune."""
+    pending_flash = None
+    if raw := request.cookies.get(FLASH):
+        try:
+            pending_flash = json.loads(unquote(raw))
+        except ValueError:
+            pending_flash = None
+    common = {"demo": is_demo(), "flash": pending_flash,
+              "sample_data": not auth.secure_cookies()}  # fmt: skip
+    if c is not None:
+        common |= {
+            "c": c,
+            "login": c.login,
+            "company": c.cfg.legal_name,
+            "csrf": c.login.session.csrf_token,
+            "notice_count": len(notices(c)),
+            "today": c.day,
+            "database": database_name(),
+        }
+    response = templates.TemplateResponse(request, name, common | data)
+    if pending_flash is not None:
+        response.delete_cookie(FLASH)
+    return response
+
+
+# --- accesso -------------------------------------------------------------------------------
+
+# Tentativi sbagliati per indirizzo e per email (in memoria: un solo processo).
+FAILS: dict[str, list[float]] = defaultdict(list)
+MAX_FAILS, WINDOW = 5, 15 * 60
+
+
+def _too_many(keys: list[str]) -> bool:
+    limit = time.monotonic() - WINDOW
+    for key in keys:
+        FAILS[key] = [t for t in FAILS[key] if t > limit]
+    return any(len(FAILS[k]) >= MAX_FAILS for k in keys)
+
+
+@router.get("/accedi", response_class=HTMLResponse)
+def login_page(request: Request, session: Db, dopo: str = "/"):
+    if auth.current(session, request.cookies.get(auth.COOKIE)):
+        return RedirectResponse(safe_next(dopo), status_code=303)
+    return render(request, "login.html", dopo=safe_next(dopo), error=None, email="")
+
+
+@router.post("/accedi", response_class=HTMLResponse)
+async def login_submit(request: Request, session: Db):
+    data = await form(request)
+    email, password = data.get("email", "").strip().lower(), data.get("password", "")
+    target = safe_next(data.get("dopo"))
+    keys = [f"ip:{request.client.host if request.client else '?'}", f"email:{email}"]
+    if not same_origin(request):
+        raise HTTPException(status_code=403, detail="Richiesta non valida.")
+    error = None
+    if _too_many(keys):
+        error = "Troppi tentativi sbagliati. Riprova tra qualche minuto."
+    else:
+        user = auth.authenticate(session, email, password)
+        if user is None:
+            for k in keys:
+                FAILS[k].append(time.monotonic())
+            error = "Email o password non corrette."
+    if error:
+        session.commit()  # il registro dei tentativi rifiutati
+        return render(request, "login.html", dopo=target, error=error, email=email)
+    token = auth.open_session(session, user)
+    session.commit()
+    for k in keys:
+        FAILS.pop(k, None)
+    response = RedirectResponse(target, status_code=303)
+    response.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_HOURS * 3600, httponly=True,
+                        samesite="lax", secure=auth.secure_cookies())  # fmt: skip
+    return response
+
+
+@router.post("/esci")
+def logout(request: Request, c: ActionCtx):
+    auth.close_session(c.db, request.cookies.get(auth.COOKIE))
+    c.db.commit()
+    response = RedirectResponse("/accedi", status_code=303)
+    response.delete_cookie(auth.COOKIE)
+    if request.headers.get("hx-request"):
+        response = Response(status_code=204, headers={"HX-Redirect": "/accedi"})
+        response.delete_cookie(auth.COOKIE)
+    return response
+
+
+# --- intestazione: ricerca e notifiche ------------------------------------------------------
+
+
+@router.get("/cerca", response_class=HTMLResponse)
+def search_results(request: Request, c: PageCtx, q: str = ""):
+    return render(request, "partials/search_results.html", c, q=q.strip(), hits=search(c, q))
+
+
+@router.get("/notifiche", response_class=HTMLResponse)
+def notifications(request: Request, c: PageCtx):
+    return render(request, "partials/notifications.html", c, items=notices(c))
+
+
+# --- pagine --------------------------------------------------------------------------------
+
+STEPS = {  # in quale passo del redesign arriva ogni pagina (piano del 5/12/2026)
+    "dashboard": 2, "fatture": 3, "solleciti": 4, "clienti": 5, "scadenzario": 5,
+    "incassi": 5, "report": 6, "automazioni": 6, "impostazioni": 6,
+}  # fmt: skip
+
+
+def section(request: Request, c: Ctx, slug: str, crumb: str | None = None) -> HTMLResponse:
+    item = ITEMS[slug]
+    return render(request, "pages/coming.html", c, active=slug, title=item.label, item=item,
+                  group=GROUP_OF[slug], crumb=crumb, step=STEPS[slug],
+                  todo=notices(c) if slug == "dashboard" else [])  # fmt: skip
+
+
+@router.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, c: PageCtx):
+    return section(request, c, "dashboard")
+
+
+@router.get("/componenti", response_class=HTMLResponse)
+def components(request: Request, c: PageCtx):
+    """Catalogo dei componenti (solo fuori produzione): per rivederli tutti insieme."""
+    if auth.secure_cookies():
+        raise HTTPException(status_code=404)
+    return render(request, "pages/components.html", c, active=None, title="Componenti",
+                  sample_notices=notices(c)[:3])  # fmt: skip
+
+
+@router.get("/componenti/pannello", response_class=HTMLResponse)
+def components_drawer(request: Request, c: PageCtx):
+    return render(request, "partials/sample_drawer.html", c)
+
+
+@router.post("/componenti/prova", response_class=HTMLResponse)
+def components_action(c: ActionCtx):
+    """Azione di prova del catalogo: non cambia nulla, mostra solo il messaggio."""
+    return toast(Response(status_code=204), "Messaggio di prova: nessun dato è stato modificato.")
+
+
+@router.get("/{slug}", response_class=HTMLResponse)
+def section_page(request: Request, c: PageCtx, slug: str):
+    if slug not in ITEMS or slug == "dashboard":
+        raise HTTPException(status_code=404)
+    return section(request, c, slug)
+
+
+@router.get("/{slug}/{item_id}", response_class=HTMLResponse)
+def section_detail(request: Request, c: PageCtx, slug: str, item_id: int):
+    if slug not in ("fatture", "clienti"):
+        raise HTTPException(status_code=404)
+    return section(request, c, slug, crumb=f"N. {item_id}")
+
+
+# --- installazione -------------------------------------------------------------------------
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; "
+        "form-action 'self'; base-uri 'none'"
+    ),
+}
+
+
+def install(app: FastAPI) -> None:
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.include_router(router)
+
+    @app.exception_handler(NotLoggedIn)
+    def to_login(request: Request, _: NotLoggedIn) -> Response:
+        target = f"/accedi?dopo={quote(request.url.path)}"
+        if request.headers.get("hx-request"):
+            return Response(status_code=204, headers={"HX-Redirect": target})
+        return RedirectResponse(target, status_code=303)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        if request.url.path.startswith(("/static/", "/health", "/webhooks/")):
+            return response
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+
+__all__ = ["install", "working_day"]

@@ -1,0 +1,205 @@
+// Comportamenti comuni dell'interfaccia. Tutto per delega sul documento: funziona anche
+// dopo che htmx sostituisce parti della pagina. Nessun testo dal server diventa HTML qui:
+// i messaggi si scrivono con textContent.
+(function () {
+  "use strict";
+
+  const root = document.documentElement;
+  const $ = (sel, el) => (el || document).querySelector(sel);
+
+  // ------------------------------------------------------------ messaggi a comparsa
+  const ICONS = {
+    ok: '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+    err: '<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
+    close: '<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+  };
+
+  function toast(text, kind) {
+    const box = $("#toasts");
+    if (!box || !text) return;
+    const ok = kind !== "err";
+    const el = document.createElement("div");
+    el.className = "toast " + (ok ? "toast-ok" : "toast-err");
+    el.setAttribute("role", ok ? "status" : "alert");
+    el.innerHTML = ICONS[ok ? "ok" : "err"] + "<p></p>" +
+      '<button type="button" aria-label="Chiudi">' + ICONS.close + "</button>";
+    el.querySelector("p").textContent = text;
+    const close = () => {
+      el.classList.add("is-leaving");
+      setTimeout(() => el.remove(), 200);
+    };
+    el.querySelector("button").addEventListener("click", close);
+    box.appendChild(el);
+    setTimeout(close, ok ? 4500 : 8000);
+  }
+  window.sollecitoToast = toast;
+
+  document.body.addEventListener("toast", (e) => toast(e.detail.text, e.detail.kind));
+
+  function showFlash() {
+    const f = $("#flash");
+    if (f) {
+      toast(f.dataset.text, f.dataset.kind);
+      f.remove();
+    }
+  }
+
+  // errori del server sulle richieste htmx: un messaggio invece del silenzio
+  document.body.addEventListener("htmx:responseError", (e) => {
+    const status = e.detail.xhr.status;
+    let text = "Qualcosa non ha funzionato. Riprova.";
+    if (status === 403) text = "Sessione scaduta o richiesta non valida: ricarica la pagina.";
+    try {
+      const data = JSON.parse(e.detail.xhr.responseText);
+      if (data && typeof data.detail === "string") text = data.detail;
+    } catch (_) { /* risposta non JSON */ }
+    toast(text, "err");
+  });
+  document.body.addEventListener("htmx:sendError", () =>
+    toast("Server non raggiungibile. Controlla che sia acceso.", "err"));
+
+  // ------------------------------------------------------------ menu e popover
+  function closeMenus(except) {
+    document.querySelectorAll("[data-menu][aria-expanded='true']").forEach((btn) => {
+      if (btn === except) return;
+      btn.setAttribute("aria-expanded", "false");
+      const pop = document.getElementById(btn.dataset.menu);
+      if (pop) pop.hidden = true;
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-menu]");
+    if (btn) {
+      const pop = document.getElementById(btn.dataset.menu);
+      const open = btn.getAttribute("aria-expanded") === "true";
+      closeMenus(btn);
+      btn.setAttribute("aria-expanded", open ? "false" : "true");
+      if (pop) pop.hidden = open;
+      return;
+    }
+    if (!e.target.closest(".popover")) closeMenus();
+    if (!e.target.closest(".tb-search")) closeSearch();
+  });
+
+  // ------------------------------------------------------------ barra laterale
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-collapse]")) {
+      const collapsed = root.classList.toggle("sb-collapsed");
+      try {
+        localStorage.setItem("sollecito.sidebar", collapsed ? "collapsed" : "open");
+      } catch (_) { /* nessuna memoria */ }
+    }
+    if (e.target.closest("[data-sidebar-open]")) root.classList.add("sb-open");
+    if (e.target.closest("[data-sidebar-close]") || e.target.closest(".sb-item")) {
+      root.classList.remove("sb-open");
+    }
+  });
+
+  // ------------------------------------------------------------ ricerca
+  function closeSearch() {
+    const pop = $("#search-results");
+    if (pop) pop.innerHTML = "";
+    const box = $(".tb-search");
+    if (box) box.classList.remove("is-open");
+  }
+
+  document.addEventListener("focusin", (e) => {
+    if (e.target.matches(".tb-search input")) e.target.closest(".tb-search").classList.add("is-open");
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      const input = $(".tb-search input");
+      if (input) {
+        e.preventDefault();
+        input.focus();
+        input.select();
+      }
+    }
+    if (e.key === "Escape") {
+      closeMenus();
+      closeSearch();
+      closeDrawer();
+      root.classList.remove("sb-open");
+      if (document.activeElement && document.activeElement.matches(".tb-search input")) {
+        document.activeElement.blur();
+      }
+    }
+    // frecce tra i risultati della ricerca
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.target.closest(".tb-search")) {
+      const hits = Array.from(document.querySelectorAll("#search-results .hit"));
+      if (!hits.length) return;
+      e.preventDefault();
+      const i = hits.indexOf(document.activeElement);
+      const next = e.key === "ArrowDown" ? Math.min(i + 1, hits.length - 1) : Math.max(i - 1, -1);
+      if (next < 0) $(".tb-search input").focus();
+      else hits[next].focus();
+    }
+  });
+
+  // ------------------------------------------------------------ pannello laterale
+  function openDrawer() {
+    root.classList.add("drawer-open");
+    const d = $("#drawer");
+    if (d) {
+      d.removeAttribute("aria-hidden");
+      setTimeout(() => {
+        const focusable = d.querySelector("h2, button, a");
+        if (focusable) focusable.focus({ preventScroll: true });
+      }, 60);
+    }
+  }
+
+  function closeDrawer() {
+    if (!root.classList.contains("drawer-open")) return;
+    root.classList.remove("drawer-open");
+    const d = $("#drawer");
+    if (d) d.setAttribute("aria-hidden", "true");
+  }
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-drawer-close]")) closeDrawer();
+  });
+
+  document.body.addEventListener("htmx:beforeRequest", (e) => {
+    if (e.detail.target && e.detail.target.id === "drawer") {
+      e.detail.target.innerHTML = $("#drawer-loading").innerHTML;
+      openDrawer();
+    }
+  });
+
+  // ------------------------------------------------------------ finestra di conferma
+  // Ogni elemento con hx-confirm passa da qui invece che dal confirm() del browser.
+  document.body.addEventListener("htmx:confirm", (e) => {
+    const question = e.detail.question;
+    if (!question) return;
+    e.preventDefault();
+    const elt = e.detail.elt;
+    const dlg = $("#confirm");
+    dlg.classList.toggle("is-danger", elt.hasAttribute("data-danger"));
+    $("#confirm-title").textContent = elt.dataset.confirmTitle || "Confermi?";
+    $("#confirm-text").textContent = question;
+    const ok = $("#confirm-ok");
+    ok.textContent = elt.dataset.confirmOk || "Conferma";
+    ok.className = "btn " + (elt.hasAttribute("data-danger") ? "btn-danger-solid" : "btn-primary");
+    const onClose = () => {
+      dlg.removeEventListener("close", onClose);
+      if (dlg.returnValue === "ok") e.detail.issueRequest(true);
+    };
+    dlg.returnValue = "";
+    dlg.addEventListener("close", onClose);
+    dlg.showModal();
+  });
+
+  // ------------------------------------------------------------ dopo ogni cambio di pagina
+  function settle() {
+    showFlash();
+  }
+  document.addEventListener("DOMContentLoaded", settle);
+  document.body.addEventListener("htmx:afterSettle", settle);
+  document.body.addEventListener("htmx:afterSwap", (e) => {
+    if (e.detail.target && e.detail.target.id === "drawer") openDrawer();
+  });
+  if (document.readyState !== "loading") settle();
+})();

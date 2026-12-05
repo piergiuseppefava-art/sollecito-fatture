@@ -14,7 +14,7 @@ from html import escape
 from pathlib import Path
 
 import streamlit as st
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -22,20 +22,10 @@ from sqlalchemy.orm import Session
 from app.config import CONFIG_DIR, ConfigError, TenantConfig, load_tenant_config
 from app.db import database_url, get_session
 from app.models import (
-    BankTransaction,
-    DunningAction,
-    ImportIssue,
-    Message,
-    ReconciliationResult,
     Tenant,
 )
-from app.models.enums import (
-    ActionStatus,
-    MessageDirection,
-    MessageStatus,
-    ReconciliationOutcome,
-)
-from app.reconciliation.bank_data import coverage
+from app.reporting.pending import Pending
+from app.reporting.pending import pending as count_pending
 from app.sending.transport import SendError
 from dashboard import ui
 
@@ -143,42 +133,9 @@ def sidebar(header=None, footer=None) -> Ctx:
     return Ctx(session, cfg, tenant, day, user.strip(), demo, database)
 
 
-@dataclass
-class Pending:
-    """Le cose che aspettano una persona: le righe della pagina Oggi."""
-
-    statements: int  # conti con l'estratto obbligatorio non aggiornato alla data di lavoro
-    approvals: int  # azioni del motore da approvare
-    reconciliation: int  # movimenti con proposta o in coda manuale
-    replies: int  # risposte dei clienti da guardare
-    anomalies: int  # anomalie aperte nei file importati
-
-
 def pending(c: Ctx) -> Pending:
-    s, tid = c.session, c.tenant.id
-    cov = coverage(s, c.cfg, c.tenant)
-    stale = sum(1 for a in c.cfg.bank_accounts
-                if a.statement_required and (cov[a.key] is None or cov[a.key] < c.day))  # fmt: skip
-    count = lambda q: s.scalar(q) or 0  # noqa: E731
-    return Pending(
-        statements=stale,
-        approvals=count(select(func.count(DunningAction.id)).where(
-            DunningAction.tenant_id == tid,
-            DunningAction.status == ActionStatus.PENDING_APPROVAL)),
-        reconciliation=count(
-            select(func.count(ReconciliationResult.id))
-            .join(BankTransaction, (BankTransaction.tenant_id == ReconciliationResult.tenant_id)
-                  & (BankTransaction.id == ReconciliationResult.bank_transaction_id))
-            .where(ReconciliationResult.tenant_id == tid,
-                   ReconciliationResult.outcome.in_([ReconciliationOutcome.PROPOSED,
-                                                     ReconciliationOutcome.QUEUED]),
-                   BankTransaction.booking_date <= c.day)),
-        replies=count(select(func.count(Message.id)).where(
-            Message.tenant_id == tid, Message.direction == MessageDirection.INBOUND,
-            Message.status == MessageStatus.TO_REVIEW)),
-        anomalies=count(select(func.count(ImportIssue.id)).where(
-            ImportIssue.tenant_id == tid, ImportIssue.resolved_at.is_(None))),
-    )  # fmt: skip
+    """Le cose che aspettano una persona: le righe della pagina Oggi."""
+    return count_pending(c.session, c.cfg, c.tenant, c.day)
 
 
 def flash() -> None:

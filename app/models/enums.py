@@ -135,6 +135,14 @@ class MessageStatus(StrEnum):
     DISCARDED = "discarded"
 
 
+class UserRole(StrEnum):
+    """Ruolo di chi usa l'interfaccia web."""
+
+    ADMIN = "admin"  # amministratore: tutto, compresi gli utenti
+    OPERATOR = "operator"  # ufficio crediti: approva, abbina, invia
+    VIEWER = "viewer"  # sola lettura (direzione, commercialista)
+
+
 class ActorType(StrEnum):
     SYSTEM = "system"
     USER = "user"

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% from "macros.html" import kpi, status, badge, level, empty, alert, notice_rows %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Sistema</span>{% endblock %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Catalogo dei componenti</h2>
+    <p>Gli elementi dell'interfaccia in un solo posto, per controllarne la coerenza. Visibile solo fuori produzione. Gli esempi qui sotto non sono dati dell'azienda.</p>
+  </div>
+</div>
+
+<div class="section-title"><h2>Colori</h2><p>Il blu è l'identità; verde, arancio e rosso solo per gli stati.</p></div>
+<div class="swatches">
+  {% for name, hex, use in [
+    ("Blu Navy", "#12264A", "Barra laterale"), ("Blu Royal", "#2455C3", "Azioni principali"),
+    ("Blu Sapphire", "#4C7FF0", "Grafici, accenti"), ("Blu Ice", "#DCE8FF", "Selezioni, stati attivi"),
+    ("Blu Mist", "#F3F7FD", "Sfondo"), ("Bianco", "#FFFFFF", "Card, tabelle"),
+    ("Testo", "#1B2940", "Titoli, contenuti"), ("Testo secondario", "#718096", "Etichette"),
+    ("Bordi", "#E5EAF2", "Separazioni")] %}
+  <div class="swatch"><i style="background:{{ hex }}"></i><div><b>{{ name }}</b><span>{{ hex }} · {{ use }}</span></div></div>
+  {% endfor %}
+</div>
+
+<div class="section-title"><h2>Tipografia</h2><p>Onest, numeri a larghezza fissa negli importi.</p></div>
+<div class="card card-pad type-sample">
+  <div style="font-size:24px;font-weight:600;letter-spacing:-.02em">Titolo di pagina — 24</div>
+  <div style="font-size:16px;font-weight:600">Titolo di sezione — 16</div>
+  <div>Testo normale — 14. Il sistema legge fatture ed estratti conto e prepara il sollecito giusto.</div>
+  <div style="font-size:13px;color:var(--muted-strong)">Testo secondario — 13. Ultimo aggiornamento alle 9:12.</div>
+  <div class="kpi-value">743.389,20<small>€</small></div>
+</div>
+
+<div class="section-title"><h2>Numeri principali</h2><p>Valore, confronto con il periodo precedente, andamento.</p></div>
+<div class="grid grid-4">
+  {{ kpi("Da incassare", "1.284.310", "€", "euro", "+4,2%", "bad", "vs mese scorso", sparkline([9,10,9.5,11,12,11.8,12.6], label="Andamento")) }}
+  {{ kpi("Fatture scadute", "86", "", "file-text", "−7", "good", "vs mese scorso", sparkline([96,94,95,91,90,88,86])) }}
+  {{ kpi("Incassato nel mese", "412.880", "€", "landmark", "+12,4%", "good", "vs mese scorso", sparkline([3,4,3.6,4.2,4.8,4.5,5.1])) }}
+  {{ kpi("Recuperate", "71", "%", "circle-check", "stabile", "flat", "", None, "Fatture scadute poi pagate dopo un sollecito, negli ultimi 90 giorni.") }}
+</div>
+
+<div class="section-title"><h2>Pulsanti</h2><p>Un'azione principale per area; le altre secondarie.</p></div>
+<div class="card card-pad">
+  <div class="stack">
+    <button class="btn btn-primary" type="button" hx-post="/componenti/prova" hx-swap="none">{{ icon("send", 16) }} Azione principale</button>
+    <button class="btn btn-secondary" type="button" hx-post="/componenti/prova" hx-swap="none">Secondaria</button>
+    <button class="btn btn-ghost" type="button" hx-get="/componenti/pannello" hx-target="#drawer">{{ icon("eye", 16) }} Apri il pannello</button>
+    <button class="btn btn-danger" type="button" hx-post="/componenti/prova" hx-swap="none"
+            hx-confirm="Questa è solo una prova: dopo la conferma compare un messaggio e non cambia nulla."
+            data-confirm-title="Bloccare i solleciti?" data-confirm-ok="Blocca" data-danger>{{ icon("circle-x", 16) }} Con conferma</button>
+    <button class="btn btn-primary" type="button" disabled>Non disponibile</button>
+    <button class="btn btn-secondary btn-sm" type="button" hx-post="/componenti/prova" hx-swap="none">Piccolo</button>
+  </div>
+</div>
+
+<div class="section-title"><h2>Stati delle fatture e livelli di sollecito</h2></div>
+<div class="card card-pad">
+  <div class="stack">
+    {% for s in ["Da saldare", "In scadenza", "Scaduta", "Sollecito inviato", "In contestazione", "Parzialmente pagata", "Pagata"] %}{{ status(s) }}{% endfor %}
+  </div>
+  <div class="stack" style="margin-top:16px;gap:22px">
+    {{ level(1, "Primo sollecito") }}{{ level(2, "Secondo sollecito") }}{{ level(3, "Ultimo sollecito") }}{{ level(4, "Diffida") }}
+  </div>
+</div>
+
+<div class="section-title"><h2>Tabella</h2><p>Righe esempio, non dati dell'azienda.</p></div>
+<div class="card">
+  <div class="card-head">
+    <div><h2>Fatture che richiedono attenzione</h2><p>Esempio di tabella con selezione e azioni.</p></div>
+    <div class="stack"><button class="btn btn-secondary btn-sm" type="button" disabled>{{ icon("download", 15) }} Esporta</button></div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th class="check"><input class="checkbox" type="checkbox" aria-label="Seleziona tutte"></th><th>Fattura</th><th>Cliente</th><th>Scadenza</th><th class="right">Ritardo</th><th class="right">Residuo</th><th>Stato</th><th></th></tr></thead>
+      <tbody>
+        {% for n, cl, due, late, amount, st in [
+          ("1338/2026", "Esempio Uno S.r.l.", "12/08/2026", "26 gg", "8.450,00 €", "Scaduta"),
+          ("1402/2026", "Esempio Due S.p.A.", "15/09/2026", "–", "12.300,00 €", "In scadenza"),
+          ("1297/2026", "Esempio Tre S.n.c.", "31/07/2026", "38 gg", "3.120,40 €", "Sollecito inviato"),
+          ("1251/2026", "Esempio Quattro S.r.l.", "30/06/2026", "69 gg", "5.900,00 €", "In contestazione")] %}
+        <tr class="{{ 'is-selected' if loop.first }}">
+          <td class="check"><input class="checkbox" type="checkbox" aria-label="Seleziona {{ n }}" {{ 'checked' if loop.first }}></td>
+          <td><span class="row-link">{{ n }}</span></td>
+          <td>{{ cl }}<span class="sub">P.IVA di esempio</span></td>
+          <td class="tabular">{{ due }}</td>
+          <td class="right">{{ late }}</td>
+          <td class="right strong">{{ amount }}</td>
+          <td>{{ status(st) }}</td>
+          <td class="right"><button class="icon-btn" type="button" aria-label="Altre azioni" disabled>{{ icon("ellipsis", 18) }}</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-foot"><span>4 di 4</span><span>1 selezionata</span></div>
+</div>
+
+<div class="section-title"><h2>Campi</h2></div>
+<div class="card card-pad">
+  <div class="grid grid-3">
+    <div class="field"><label for="f1">Testo</label><input class="input" id="f1" placeholder="Es. Rossi S.r.l."><span class="help">Suggerimento sotto il campo.</span></div>
+    <div class="field"><label for="f2">Scelta</label><select class="select" id="f2"><option>Tutti gli stati</option><option>Scadute</option><option>In scadenza</option></select></div>
+    <div class="field"><label for="f3">Con errore</label><input class="input" id="f3" aria-invalid="true" value="IT0000"><span class="help" style="color:var(--crit)">Partita IVA non valida.</span></div>
+  </div>
+</div>
+
+<div class="section-title"><h2>Avvisi</h2></div>
+<div class="grid grid-2">
+  {{ alert("info", "Invio verso la casella di prova", "In sviluppo le email vanno solo a Mailpit: nessun cliente le riceve.", "info") }}
+  {{ alert("warn", "Estratto conto di oggi mancante", "Senza i movimenti di oggi il sistema non sollecita.", "triangle-alert") }}
+  {{ alert("crit", "Invii sospesi", "Non parte nulla finché non si riprendono.", "circle-x") }}
+  {{ alert("ok", "Tutto abbinato", "15 movimenti su 16 abbinati senza intervento.", "circle-check") }}
+</div>
+
+<div class="section-title"><h2>Notifiche, stati vuoti e caricamento</h2><p>Le notifiche sono quelle vere di oggi.</p></div>
+<div class="grid grid-3">
+  <div class="card">
+    <div class="notice-head"><h2>Notifiche</h2></div>
+    {% if sample_notices %}<div class="notice-list">{{ notice_rows(sample_notices) }}</div>
+    {% else %}{{ empty("circle-check", "Tutto in ordine", "Nessuna notifica oggi.") }}{% endif %}
+  </div>
+  <div class="card">{{ empty("inbox", "Nessuna risposta da gestire", "Quando un cliente risponde a un sollecito, la risposta compare qui già classificata.") }}</div>
+  <div class="card card-pad">
+    <span class="skeleton" style="width:40%"></span>
+    <span class="skeleton" style="width:70%;height:24px;margin-top:14px"></span>
+    <span class="skeleton" style="width:90%;margin-top:18px"></span>
+    <span class="skeleton" style="width:84%"></span>
+    <span class="skeleton" style="width:60%"></span>
+  </div>
+</div>
+
+<div class="section-title"><h2>Suggerimenti</h2></div>
+<div class="card card-pad">
+  <span>Giorni medi di incasso</span>
+  <span class="tip" tabindex="0" data-tip="Media dei giorni tra emissione e ultimo pagamento delle fatture saldate negli ultimi 90 giorni.">{{ icon("info", 15) }}</span>
+</div>
+{% endblock %}

@@ -1830,3 +1830,73 @@ Tre bozze statiche (A una cosa alla volta, B cruscotto chiaro, C una sola coda):
 
 **Aperto:** il riordino della dashboard è chiuso; restano i 7 punti di sicurezza
 (dopo la demo, come deciso il 22/11).
+
+## Redesign dell'interfaccia (piano approvato il 2026-12-05)
+
+L'utente non vuole più né la dashboard Streamlit né il video: nuova direzione in
+`docs/Prompt_Redesign_Gestionale_Sollecito_Fatture.md` (SaaS B2B «Premium Fintech», palette di
+blu, sidebar navy, Lucide, niente emoji). **Decisioni dell'utente:** FastAPI + Jinja2 + htmx
+(non React), font Onest, e gli adattamenti alle regole del progetto:
+- «Registra pagamento» → «Abbina un incasso» (movimento della banca + rata): il pagato viene
+  sempre dalle allocazioni;
+- niente inserimento o modifica a mano di fatture e clienti: importazione (XML, anagrafica),
+  note e «aggiungi referente»;
+- editor del sollecito: testo modificabile, importi, date, giorni e IBAN campi bloccati
+  compilati dal codice; anteprima dalla stessa funzione che fa l'email;
+- sollecito «personalizzato» attraverso gli stessi controlli del motore (niente doppioni, niente
+  invio a chi ha pagato o contesta);
+- Automazioni e Impostazioni in sola lettura dal file YAML dell'azienda;
+- dati dimostrativi = il dataset sintetico, con l'etichetta «Dati dimostrativi» sempre visibile.
+
+Sette passi: 1 base e accesso · 2 dashboard · 3 fatture e dettaglio · 4 solleciti · 5 clienti,
+scadenzario, incassi · 6 report, automazioni, impostazioni · 7 telefono, revisione, demo e video
+rifatti, poi via Streamlit.
+
+### Passo 1 — Base, accesso e componenti (fatto, 2026-12-05)
+- **Pacchetto `web/`** montato sul server FastAPI che c'era (`app.api.main`, dopo i webhook):
+  `uv run uvicorn app.api.main:app --port 8000`. Pagine con Jinja2, aggiornamenti con htmx
+  (`hx-boost` per passare da una pagina all'altra senza ricaricare), CSS scritto a mano
+  (`web/static/css/app.css`), `app.js` per menu, ricerca, pannello laterale, finestra di
+  conferma e messaggi a comparsa (testi sempre con `textContent`).
+- **Dipendenze:** `jinja2` (approvata); htmx 2.0.11 e Lucide 1.88.0 copiati in
+  `web/static/vendor` con le licenze (BSD-0, ISC); icone disegnate nella pagina da
+  `web/icons.py` (tracciati presi dagli SVG del pacchetto: `icon-nodes.json` di Lucide non
+  aveva tutte le icone). Nessuna richiesta a servizi esterni dal browser.
+- **Accesso (punto 2 della sicurezza, parte web):** tabelle `users` e `web_sessions` con
+  `tenant_id` (migrazione `f2b6a04f616a`, applicata anche a `sollecito_demo`). Password con
+  scrypt della libreria standard, minimo 10 caratteri; nel database solo l'impronta del codice
+  di sessione; cookie HttpOnly, SameSite=Lax, Secure in produzione; scadenza 12 ore; codice
+  CSRF per sessione su ogni POST più controllo dell'Origin; 5 tentativi sbagliati per indirizzo
+  o email in 15 minuti, poi stop; stesso messaggio per email sconosciuta e password sbagliata;
+  accessi, uscite e tentativi rifiutati nel registro `events`. Ruoli: amministratore, ufficio
+  crediti, sola lettura (il blocco delle azioni per la sola lettura arriva con le prime azioni).
+  Utenti da `web.cli` (password chiesta a schermo, mai come argomento).
+- **Intestazioni di sicurezza:** CSP `script-src 'self'` (niente JavaScript in linea né
+  `eval`: htmx con `allowEval: false`), `X-Frame-Options: DENY`, `nosniff`, `no-store` sulle
+  pagine.
+- **Struttura:** barra laterale navy con le 9 voci del documento in gruppi (Gestione, Analisi,
+  Sistema), voce attiva con indicatore, profilo e «Esci» in basso, barra comprimibile (ricordata
+  dal browser); intestazione con percorso, titolo, ricerca globale (clienti per nome, P.IVA e
+  codice; fatture per numero; solo nell'azienda di chi cerca; ⌘K), «Dati dimostrativi» fuori
+  produzione, data di lavoro, notifiche e avatar. Su telefono la barra laterale diventa un
+  pannello che si apre dal menu e la ricerca un'icona.
+- **Notifiche** (`web/notifications.py`): le stesse cose da fare della pagina Oggi, dalla più
+  urgente. I conteggi sono stati spostati da `dashboard/common.py` in `app/reporting/pending.py`
+  (la dashboard Streamlit li importa da lì, invariata).
+- **Componenti** (`web/templates/macros.html`) e catalogo su `/componenti` (non in
+  produzione): colori, tipografia, numeri principali con confronto e sparkline
+  (`web/charts.py`, SVG dal codice), pulsanti, badge dei 7 stati, livelli di sollecito,
+  tabella con selezione, campi, avvisi, stati vuoti, caricamento, suggerimenti, pannello
+  laterale, finestra di conferma, messaggi a comparsa.
+- Le altre voci mostrano per ora uno stato vuoto che dice in quale passo arrivano; la dashboard
+  mostra già le cose da fare di oggi.
+- Guardato con Playwright a 1440 e 390 pixel di larghezza (accesso, dashboard, notifiche,
+  ricerca, catalogo, pannello, conferma, messaggio, barra compressa, menu su telefono):
+  corretti il pulsante del menu visibile su schermo grande, la ricerca sovrapposta su telefono,
+  i numeri principali che andavano a capo, due badge uguali, un `eval` di htmx bloccato dalla CSP.
+- Test: 18 nuovi in `tests/test_web.py`; 653 passati, `alembic check` e `ruff` puliti.
+
+**Aperto:** l'utente guarda l'interfaccia nel browser; poi il passo 2 (dashboard). Per la demo
+serve un utente nel database `sollecito_demo` (creato `giulia.ferri@lorvani.example`, operatore
+inventato; la password la imposta l'utente con `web.cli password`). Le prove della demo e il
+video passeranno alla nuova interfaccia al passo 7.

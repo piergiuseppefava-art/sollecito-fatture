@@ -13,7 +13,10 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - Python 3.12, FastAPI, PostgreSQL + SQLAlchemy 2 + Alembic (SQLite ammesso nei primi giorni)
 - lxml per XML FatturaPA, rapidfuzz per abbinamenti approssimati, holidays per i festivi italiani
 - API di Claude per classificazione e generazione testi (output JSON)
-- Streamlit per la dashboard, Mailpit per le email in sviluppo, pytest per i test
+- Interfaccia web: FastAPI + Jinja2 + htmx (file in `web/static/vendor`), icone Lucide, font Onest
+  (redesign dal 2026-12-05, `docs/Prompt_Redesign_Gestionale_Sollecito_Fatture.md`); la vecchia
+  dashboard Streamlit resta finché la nuova non copre tutto
+- Mailpit per le email in sviluppo, pytest per i test
 - uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
 - dnspython per il controllo dei record DNS dell'invio reale (`valida --dns`); Brevo per l'invio reale
 - Struttura cartelle: vedi `README.md` (riorganizzata il 2026-11-24; la guida in `docs/GUIDA.md`
@@ -90,7 +93,12 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · demo: `uv run python -m scripts.demo.risposte_claude [--svuota-mailpit] [--senza-api]`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
   `tests/test_migrations.py` sul database di test
-- Dashboard (Fase 10): `uv run streamlit run dashboard/app.py` (http://localhost:8501)
+- Interfaccia web (redesign): `uv run uvicorn app.api.main:app --port 8000` (http://127.0.0.1:8000)
+  · sulla demo: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000`
+  · utenti: `uv run python -m web.cli aggiungi --tenant lorvani --email ... --nome "..." [--ruolo admin|operator|viewer]`
+  (password chiesta a schermo) · `elenco --tenant ...` · `password EMAIL` · `disattiva|riattiva EMAIL`
+  · catalogo dei componenti (non in produzione): http://127.0.0.1:8000/componenti
+- Dashboard (Fase 10, da sostituire): `uv run streamlit run dashboard/app.py` (http://localhost:8501)
   · sulla demo: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run streamlit run dashboard/app.py`
   · demo della giornata: `uv run python -m scripts.demo.giornata_12_marzo` (svuota Mailpit, rifà
   `sollecito_demo` al giorno prima, estratti del giorno in `data/demo/estratti/`)

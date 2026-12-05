@@ -20,7 +20,6 @@ from app.models import (
     Customer,
     CustomerBankAccount,
     DunningAction,
-    Event,
     Message,
     ReconciliationResult,
 )
@@ -35,6 +34,7 @@ from app.reconciliation.bank_data import (
     riba_awaiting_outcome,
 )
 from app.reporting.overview import UNDATED, overview
+from app.reporting.pending import last_engine_day as engine_day
 from app.sending.delivery import delivery_warnings
 from app.sending.dispatcher import (
     Outbox,
@@ -106,11 +106,7 @@ class Plan:
 
 
 def last_engine_day(c) -> str | None:
-    return c.session.scalar(
-        select(func.max(Event.payload["data"].astext)).where(
-            Event.tenant_id == c.tenant.id, Event.event_type == "dunning_run"
-        )
-    )
+    return engine_day(c.session, c.tenant)
 
 
 def today_movements(c) -> list:

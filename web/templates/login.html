@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "macros.html" import brand, alert %}
+{% block title %}Accedi · Sollecito{% endblock %}
+{% block body %}
+<body>
+<div class="login">
+  <section class="login-side">
+    {{ brand() }}
+    <div style="position:relative">
+      <h2>Ogni fattura seguita, fino all'incasso.</h2>
+      <p>Il sistema legge fatture ed estratti conto, capisce chi ha pagato e prepara il sollecito giusto. Le decisioni importanti restano tue.</p>
+      <ul class="login-points">
+        <li>{{ icon("landmark", 18) }} Incassi abbinati alle fatture dai movimenti della banca</li>
+        <li>{{ icon("send", 18) }} Solleciti progressivi, mai a chi ha già pagato</li>
+        <li>{{ icon("inbox", 18) }} Risposte dei clienti lette e classificate</li>
+      </ul>
+    </div>
+    <p class="login-foot">Prototipo su dati dimostrativi: nessuna azienda o persona reale.</p>
+    <svg class="login-art" viewBox="0 0 420 300" aria-hidden="true">
+      <g fill="#4C7FF0">
+        <rect x="20" y="210" width="44" height="90" rx="8" opacity=".22"/>
+        <rect x="84" y="170" width="44" height="130" rx="8" opacity=".3"/>
+        <rect x="148" y="190" width="44" height="110" rx="8" opacity=".38"/>
+        <rect x="212" y="120" width="44" height="180" rx="8" opacity=".5"/>
+        <rect x="276" y="80" width="44" height="220" rx="8" opacity=".66"/>
+        <rect x="340" y="30" width="44" height="270" rx="8" opacity=".85"/>
+      </g>
+      <path d="M42 196 C 110 160, 150 186, 234 108 S 330 60, 362 18" fill="none" stroke="#DCE8FF" stroke-width="2.5" stroke-linecap="round" opacity=".8"/>
+      <circle cx="362" cy="18" r="5" fill="#DCE8FF"/>
+    </svg>
+  </section>
+
+  <main class="login-main">
+    <div class="login-box">
+      <h1>Accedi</h1>
+      <p>Entra con l'email e la password che ti ha dato l'amministratore.</p>
+      <form method="post" action="/accedi" hx-boost="false" novalidate>
+        {% if error %}{{ alert("crit", error, "", "circle-alert") }}{% endif %}
+        <input type="hidden" name="dopo" value="{{ dopo }}">
+        <div class="field">
+          <label for="email">Email</label>
+          <input class="input" id="email" name="email" type="email" autocomplete="username" required
+                 value="{{ email }}" {% if not email %}autofocus{% endif %}
+                 {% if error %}aria-invalid="true"{% endif %}>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" required
+                 {% if email %}autofocus{% endif %} {% if error %}aria-invalid="true"{% endif %}>
+        </div>
+        <button class="btn btn-primary btn-lg" type="submit">Accedi {{ icon("arrow-right", 16, stroke=2) }}</button>
+      </form>
+      <p class="login-note">Ogni azione viene registrata con il tuo nome.</p>
+    </div>
+  </main>
+</div>
+</body>
+{% endblock %}

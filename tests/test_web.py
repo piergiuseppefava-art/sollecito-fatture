@@ -1,0 +1,237 @@
+"""Interfaccia web, passo 1: accesso, sessioni, CSRF, impaginazione, ricerca e notifiche."""
+
+import io
+import re
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.api import main as api
+from app.config import load_tenant_config, sync_tenant
+from app.models import Event, ImportIssue, User, WebSession
+from web import auth, cli
+from web import context as web_context
+from web import main as web
+
+PASSWORD = "una-password-lunga"
+
+
+@pytest.fixture
+def cfg():
+    return load_tenant_config("lorvani")
+
+
+@pytest.fixture
+def tenant(session, cfg, make):
+    t = sync_tenant(session, cfg)
+    make.statements_up_to_date(cfg, t)
+    return t
+
+
+@pytest.fixture
+def user(session, tenant):
+    return auth.add_user(session, tenant, "Giulia.Ferri@Lorvani.example", "Giulia Ferri",
+                         "operator", PASSWORD)  # fmt: skip
+
+
+@pytest.fixture
+def client(session, monkeypatch):
+    def test_db():
+        yield session
+
+    monkeypatch.setenv("SOLLECITO_OGGI", "2026-05-11")
+    web.FAILS.clear()
+    api.app.dependency_overrides[web_context.db] = test_db
+    try:
+        yield TestClient(api.app, follow_redirects=False)
+    finally:
+        api.app.dependency_overrides.clear()
+
+
+def login(client, email="giulia.ferri@lorvani.example", password=PASSWORD):
+    return client.post("/accedi", data={"email": email, "password": password, "dopo": "/"})
+
+
+def csrf_of(session) -> str:
+    return session.scalars(select(WebSession)).one().csrf_token
+
+
+# --- password e sessioni --------------------------------------------------------------------
+
+
+def test_password_impronta_e_controllo():
+    stored = auth.hash_password(PASSWORD)
+    assert stored.startswith("scrypt$") and PASSWORD not in stored
+    assert auth.check_password(PASSWORD, stored)
+    assert not auth.check_password(PASSWORD + "x", stored)
+    assert not auth.check_password(PASSWORD, "rotto")
+    with pytest.raises(ValueError, match="almeno"):
+        auth.hash_password("corta")
+
+
+def test_senza_accesso_si_va_alla_pagina_di_accesso(client):
+    r = client.get("/fatture")
+    assert r.status_code == 303 and r.headers["location"] == "/accedi?dopo=/fatture"
+    r = client.get("/notifiche", headers={"HX-Request": "true"})
+    assert r.status_code == 204 and r.headers["HX-Redirect"].startswith("/accedi")
+    assert client.get("/accedi").status_code == 200
+
+
+def test_accesso_riuscito(client, session, user):
+    r = login(client, email="  GIULIA.FERRI@lorvani.example ")
+    assert r.status_code == 303 and r.headers["location"] == "/"
+    token = r.cookies.get(auth.COOKIE)
+    ws = session.scalars(select(WebSession)).one()
+    assert token and ws.token_hash != token and len(ws.token_hash) == 64  # solo l'impronta
+    assert "httponly" in r.headers["set-cookie"].lower()
+    assert "samesite=lax" in r.headers["set-cookie"].lower()
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "Giulia Ferri" in page.text and "Ufficio crediti" in page.text
+    assert "Officine Metalliche Lorvani" in page.text
+    for label in ("Dashboard", "Fatture", "Scadenzario", "Solleciti", "Clienti", "Incassi",
+                  "Report e statistiche", "Automazioni", "Impostazioni"):  # fmt: skip
+        assert label in page.text
+    assert "11/05/2026" in page.text  # data di lavoro
+    assert session.scalar(select(Event).where(Event.event_type == "accesso")) is not None
+
+
+def test_accesso_rifiutato(client, session, user):
+    r = login(client, password="sbagliata-davvero")
+    assert r.status_code == 200 and "Email o password non corrette" in r.text
+    assert auth.COOKIE not in r.cookies
+    assert session.scalar(select(Event).where(Event.event_type == "accesso_rifiutato"))
+    r = login(client, email="nessuno@lorvani.example")
+    assert "Email o password non corrette" in r.text  # stesso messaggio: non dice chi esiste
+
+
+def test_troppi_tentativi(client, user):
+    for _ in range(web.MAX_FAILS):
+        login(client, password="sbagliata-davvero")
+    r = login(client)  # anche con la password giusta, per un po' no
+    assert "Troppi tentativi" in r.text and auth.COOKIE not in r.cookies
+
+
+def test_utente_disattivato_o_sessione_scaduta(client, session, user):
+    login(client)
+    assert client.get("/").status_code == 200
+    ws = session.scalars(select(WebSession)).one()
+    ws.expires_at = auth.now() - timedelta(minutes=1)
+    session.flush()
+    assert client.get("/").status_code == 303
+    ws.expires_at = auth.now() + timedelta(hours=1)
+    user.active = False
+    session.flush()
+    assert client.get("/").status_code == 303
+    client.cookies.clear()
+    assert auth.COOKIE not in login(client).cookies
+
+
+def test_uscita_richiede_il_codice_csrf(client, session, user):
+    login(client)
+    assert client.post("/esci").status_code == 403
+    assert client.post("/esci", data={"csrf": "altro"}).status_code == 403
+    r = client.post("/esci", data={"csrf": csrf_of(session)})
+    assert r.status_code == 303 and r.headers["location"] == "/accedi"
+    assert session.scalars(select(WebSession)).all() == []
+    assert client.get("/").status_code == 303
+
+
+def test_post_da_un_altro_sito_rifiutato(client, session, user):
+    login(client)
+    token = csrf_of(session)
+    r = client.post("/componenti/prova", headers={"X-CSRF-Token": token,
+                                                  "Origin": "https://altro.example"})  # fmt: skip
+    assert r.status_code == 403
+    r = client.post("/componenti/prova", headers={"X-CSRF-Token": token,
+                                                  "Origin": "http://testserver"})  # fmt: skip
+    assert r.status_code == 204 and "toast" in r.headers["HX-Trigger"]
+
+
+@pytest.mark.parametrize("target", ["//altro.example", "https://altro.example", "/\\altro", ""])
+def test_dopo_l_accesso_solo_pagine_di_questo_sito(target):
+    assert web.safe_next(target) == "/"
+
+
+def test_dopo_l_accesso_torna_alla_pagina_chiesta(client, user):
+    r = client.post("/accedi", data={"email": user.email, "password": PASSWORD,
+                                     "dopo": "/clienti"})  # fmt: skip
+    assert r.headers["location"] == "/clienti"
+
+
+# --- pagine e intestazione -------------------------------------------------------------------
+
+
+def test_pagine_del_menu_e_sicurezza(client, user):
+    login(client)
+    paths = ["/", "/fatture", "/scadenzario", "/solleciti", "/clienti", "/incassi", "/report",
+             "/automazioni", "/impostazioni", "/componenti", "/fatture/12"]  # fmt: skip
+    for path in paths:
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert 'aria-current="page"' in r.text or path == "/componenti"
+    assert client.get("/sconosciuta").status_code == 404
+    r = client.get("/fatture")
+    assert "script-src 'self'" in r.headers["content-security-policy"]
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["cache-control"] == "no-store"
+    assert client.get("/static/css/app.css").status_code == 200
+    assert client.get("/health").json() == {"stato": "ok"}  # il server dei webhook c'è ancora
+
+
+def test_componenti_non_in_produzione(client, user, monkeypatch):
+    login(client)
+    monkeypatch.setenv("SOLLECITO_AMBIENTE", "produzione")
+    assert client.get("/componenti").status_code == 404
+
+
+def test_ricerca_solo_nella_propria_azienda(client, session, user, tenant, make):
+    other = make.tenant()
+    make.customer(other, legal_name="Rossi Altrove S.r.l.")
+    mine = make.customer(tenant, legal_name="Rossi <b>Impianti</b> S.r.l.", city="Brescia")
+    make.invoice(mine, "1000.00", "220.00", number="77/2026")
+    make.customer(tenant, legal_name="Sconto 100% S.r.l.")
+    login(client)
+    r = client.get("/cerca", params={"q": "rossi"})
+    assert "Rossi &lt;b&gt;Impianti&lt;/b&gt; S.r.l." in r.text and "<b>Impianti</b>" not in r.text
+    assert "Altrove" not in r.text and f"/clienti/{mine.id}" in r.text
+    assert "Fattura 77/2026" in client.get("/cerca", params={"q": "77/20"}).text
+    # % è un carattere da cercare, non «qualsiasi cosa»
+    assert "Sconto 100%" in client.get("/cerca", params={"q": "0%"}).text
+    assert "Rossi" not in client.get("/cerca", params={"q": "%"}).text
+    assert "Nessun cliente" in client.get("/cerca", params={"q": "zzz"}).text
+
+
+def test_notifiche(client, session, user, tenant):
+    session.add(ImportIssue(tenant_id=tenant.id, severity="warning", code="x",
+                            message="dato strano", fingerprint="f" * 64))  # fmt: skip
+    session.flush()
+    login(client)
+    page = client.get("/")
+    count = re.search(r'aria-label="Notifiche: (\d+)"', page.text)
+    assert count and int(count.group(1)) >= 1
+    r = client.get("/notifiche")
+    assert "Anomalie nei file importati" in r.text and "Prepara i solleciti di oggi" in r.text
+
+
+# --- comando degli utenti ---------------------------------------------------------------------
+
+
+def test_comando_utenti(session, tenant, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "get_session", lambda: session)
+    monkeypatch.setattr(session, "close", lambda: None)  # la sessione resta al test
+    monkeypatch.setattr("sys.stdin", io.StringIO(PASSWORD + "\n"))
+    cli.main(["aggiungi", "--tenant", tenant.slug, "--email", "Marco@Lorvani.example",
+              "--nome", "Marco Bianchi", "--ruolo", "viewer"])  # fmt: skip
+    user = session.scalar(select(User).where(User.email == "marco@lorvani.example"))
+    assert user.role == "viewer" and auth.check_password(PASSWORD, user.password_hash)
+    with pytest.raises(SystemExit, match="esiste già"):
+        monkeypatch.setattr("sys.stdin", io.StringIO(PASSWORD + "\n"))
+        cli.main(["aggiungi", "--tenant", tenant.slug, "--email", "marco@lorvani.example",
+                  "--nome", "Marco", "--ruolo", "viewer"])  # fmt: skip
+    cli.main(["disattiva", "marco@lorvani.example"])
+    session.refresh(user)
+    assert not user.active
+    cli.main(["elenco", "--tenant", tenant.slug])
+    assert "disattivato" in capsys.readouterr().out
