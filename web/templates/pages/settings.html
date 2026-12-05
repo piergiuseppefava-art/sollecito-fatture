@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge, empty %}
+{% block crumbs %}<a href="/">Sollecito</a>{{ icon("chevron-right", 12) }}<span>Sistema</span>{% endblock %}
+{% macro row(label, value) %}<div><dt>{{ label }}</dt><dd>{{ value if value not in (none, "") else "–" }}</dd></div>{% endmacro %}
+{% block content %}
+<div class="page-intro">
+  <div>
+    <h2>Impostazioni</h2>
+    <p>I dati dell'azienda e delle sue regole si leggono qui e si cambiano nel file <code>{{ config_file }}</code>; gli utenti con il comando <code>web.cli</code>.</p>
+  </div>
+</div>
+
+<nav class="tabs" aria-label="Sezioni delle impostazioni">
+  {% for key, label in tabs.items() %}
+  <a class="tab {{ 'is-active' if tab == key }}" href="/impostazioni?scheda={{ key }}" {% if tab == key %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if tab == "azienda" %}
+<section class="card">
+  <div class="card-head"><div><h2>{{ cfg.legal_name }}</h2><p>Dati usati nei messaggi e per riconoscere le fatture emesse</p></div></div>
+  <dl class="facts facts-rules">
+    {{ row("Partita IVA", cfg.vat_country ~ " " ~ cfg.vat_number) }}
+    {{ row("Codice fiscale", co.tax_code) }}
+    {{ row("Indirizzo", co.address) }}
+    {{ row("Regime fiscale", ((co.regime ~ " · " ~ co.regime_word) if co.regime_word else co.regime)) }}
+    {{ row("REA", co.rea) }}
+    {{ row("Capitale sociale", co.capital | eur if co.capital is not none else none) }}
+    {{ row("Telefono", co.phone) }}
+    {{ row("Email", co.email) }}
+  </dl>
+</section>
+
+{% elif tab == "conti" %}
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Conti correnti</h2><p>Dove pagano i clienti; gli estratti conto si caricano dalla pagina Incassi</p></div></div>
+    <ul class="account-cards">
+      {% for a in cfg.bank_accounts %}
+      <li>
+        <div class="account-name"><b>{{ a.bank_name }}</b>{% if payment_account and a.key == payment_account.key %} {{ badge("indicato per i bonifici", "blue") }}{% endif %}</div>
+        <span class="mono">{{ a.iban }}</span>
+        <span class="sub">{{ "presenta le RiBa · " if a.riba }}{{ "estratto conto obbligatorio" if a.statement_required else "estratto conto facoltativo" }} · chiave «{{ a.key }}»</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Invio delle email</h2><p>Mittente, risposte e servizio usato</p></div></div>
+    <dl class="facts facts-rules">
+      {{ row("Mittente", m.from_name ~ " <" ~ m.from_address ~ ">") }}
+      {{ row("Risposte a", m.reply_to) }}
+      {{ row("Copia delle risposte", m.forward_replies_to) }}
+      {{ row("Telefono nei messaggi", m.phone) }}
+      {{ row("Lingue", languages) }}
+      {{ row("Commerciale in copia", (m.cc_sales_levels | join(", ") | replace("_", " ")) or "mai") }}
+      <div><dt>Servizio d'invio</dt><dd>{{ provider }}{% if mailpit_reason %}<span class="sub">Da questa macchina va tutto a Mailpit: {{ mailpit_reason }}.</span>{% endif %}</dd></div>
+      {{ row("Ambiente", environment) }}
+      {% if delivery.live_from %}{{ row("Invio reale dal", delivery.live_from | data) }}{% endif %}
+      {{ row("Limite di sicurezza", "oltre " ~ m.volume_guard.factor ~ " volte la media degli ultimi " ~ m.volume_guard.window_days ~ " giorni serve una conferma") }}
+    </dl>
+  </section>
+</div>
+
+{% elif tab == "importazioni" %}
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>Fatture e scadenze</h2><p>Cosa arriva dal gestionale e come si calcolano le scadenze</p></div></div>
+    <dl class="facts facts-rules">
+      {{ row("Fonti", sources | join("; ")) }}
+      {{ row("Arrivano", frequency) }}
+      {{ row("Numerazione fatture", cfg.invoice_numbering) }}
+      {{ row("Numerazione note di credito", cfg.credit_note_numbering) }}
+      {{ row("Fine mese", end_of_month) }}
+      {{ row("Festivi", "nazionali" ~ ((" più il patrono di " ~ cfg.scheduling.holidays_subdivision) if cfg.scheduling.holidays_subdivision else "")) }}
+      {{ row("Mesi che slittano", (excluded_months ~ " → al " ~ cfg.scheduling.excluded_shift_day ~ " del mese dopo") if excluded_months else "nessuno") }}
+      {{ row("Scadenza più lontana accettata", cfg.due_date_max_days ~ " giorni dall'emissione") }}
+      {{ row("Fasce di ritardo", cfg.scheduling.aging_buckets | join(", ") ~ " giorni") }}
+    </dl>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Termini di pagamento</h2><p>Codici del gestionale e come si leggono</p></div></div>
+    {% if terms %}
+    <div class="table-wrap">
+      <table class="table table-compact">
+        <thead><tr><th>Codice</th><th>Termini</th><th>Modalità</th></tr></thead>
+        <tbody>{% for code, t, method in terms %}<tr><td class="mono">{{ code }}</td><td>{{ t }}</td><td>{{ method }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}{{ empty("calendar-days", "Nessun codice", "Le scadenze arrivano già scritte nelle fatture.") }}{% endif %}
+  </section>
+</div>
+
+{% elif tab == "utenti" %}
+<section class="card">
+  <div class="card-head"><div><h2>Chi usa il sistema</h2><p>Si aggiungono e si gestiscono con <code>uv run python -m web.cli aggiungi --tenant {{ slug }} --email … --nome "…" --ruolo …</code></p></div></div>
+  <div class="table-wrap">
+    <table class="table table-cards">
+      <thead><tr><th>Nome</th><th>Email</th><th>Ruolo</th><th>Stato</th><th>Ultimo accesso</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td data-label="Nome"><b>{{ u.full_name }}</b>{% if u.id == login.user.id %} <span class="sub-inline">(tu)</span>{% endif %}</td>
+          <td data-label="Email">{{ u.email }}</td>
+          <td data-label="Ruolo">{{ role_labels.get(u.role, u.role) }}</td>
+          <td data-label="Stato">{{ badge("attivo", "ok") if u.active else badge("disattivato") }}</td>
+          <td data-label="Ultimo accesso" class="tabular">{{ u.last_login_at.strftime("%d/%m/%Y %H:%M") if u.last_login_at else "mai" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="card-foot-note"><b>Amministratore</b>: tutto, compreso l'interruttore degli invii. <b>Ufficio crediti</b>: approva, abbina, invia. <b>Sola lettura</b>: vede tutto, non cambia nulla.</p>
+</section>
+
+{% else %}
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-head"><div><h2>{{ login.user.full_name }}</h2><p>{{ login.role_label }}</p></div></div>
+    <dl class="facts facts-rules">
+      {{ row("Email", login.user.email) }}
+      {{ row("Ultimo accesso", login.user.last_login_at.strftime("%d/%m/%Y %H:%M") if login.user.last_login_at else none) }}
+      {{ row("Sessione", "scade dopo 12 ore; «Esci» la chiude subito") }}
+    </dl>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Cambia la password</h2><p>Almeno {{ min_password }} caratteri. Le altre sessioni aperte si chiudono.</p></div></div>
+    <form class="form-stack" hx-post="/impostazioni/password?scheda=account" hx-swap="none" autocomplete="on">
+      <div class="field"><label for="pw-now">Password attuale</label><input class="input" id="pw-now" name="attuale" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="pw-new">Password nuova</label><input class="input" id="pw-new" name="nuova" type="password" autocomplete="new-password" minlength="{{ min_password }}" required></div>
+      <div class="field"><label for="pw-again">Ripeti la password nuova</label><input class="input" id="pw-again" name="ripeti" type="password" autocomplete="new-password" minlength="{{ min_password }}" required></div>
+      <div><button class="btn btn-primary" type="submit">{{ icon("key-round", 16) }} Cambia la password</button></div>
+    </form>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

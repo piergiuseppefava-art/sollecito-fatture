@@ -40,7 +40,7 @@
       <div class="popover popover-up" id="user-menu" role="menu" hidden>
         <div class="menu">
           <div class="menu-head"><b>{{ login.user.full_name }}</b><span>{{ login.user.email }}</span></div>
-          <a class="menu-item" role="menuitem" href="/impostazioni">{{ icon("user-cog", 16) }} Impostazioni account</a>
+          <a class="menu-item" role="menuitem" href="/impostazioni?scheda=account">{{ icon("user-cog", 16) }} Impostazioni account</a>
           <div class="menu-sep"></div>
           <form method="post" action="/esci" hx-boost="false">
             <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -94,7 +94,7 @@
         <div class="popover" id="user-menu-top" role="menu" hidden>
           <div class="menu">
             <div class="menu-head"><b>{{ login.user.full_name }}</b><span>{{ login.role_label }} · {{ company }}</span></div>
-            <a class="menu-item" role="menuitem" href="/impostazioni">{{ icon("user-cog", 16) }} Impostazioni account</a>
+            <a class="menu-item" role="menuitem" href="/impostazioni?scheda=account">{{ icon("user-cog", 16) }} Impostazioni account</a>
             <div class="menu-sep"></div>
             <form method="post" action="/esci" hx-boost="false">
               <input type="hidden" name="csrf" value="{{ csrf }}">

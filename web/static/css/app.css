@@ -5092,3 +5092,50 @@ mark.ph {
   background: var(--ice);
   color: var(--navy);
 }
+
+/* ---------------------------------------------------------------- impostazioni */
+.account-cards {
+  list-style: none;
+  margin: 0;
+  padding: 4px 22px 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.account-cards li {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.account-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-cards .mono {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.form-stack {
+  display: grid;
+  gap: 14px;
+  padding: 6px 22px 22px;
+  max-width: 420px;
+}
+
+.facts-rules dd .sub {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+.account-cards .sub {
+  color: var(--muted-strong);
+  font-size: 13px;
+}

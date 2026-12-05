@@ -157,6 +157,27 @@ def csrf_ok(login: Login, sent: str | None) -> bool:
     return bool(sent) and hmac.compare_digest(sent, login.session.csrf_token)
 
 
+class WrongPassword(ValueError):
+    """La password attuale non è quella giusta (conta tra i tentativi sbagliati)."""
+
+
+def change_password(db: Session, login: Login, current_password: str, new: str,
+                    repeat: str) -> None:  # fmt: skip
+    """Dall'interfaccia: serve la password attuale; le altre sessioni dell'utente si chiudono."""
+    user = login.user
+    if not check_password(current_password, user.password_hash):
+        _event(db, user, "password_rifiutata", "password attuale sbagliata")
+        raise WrongPassword("la password attuale non è giusta")
+    if new != repeat:
+        raise ValueError("le due password nuove non coincidono")
+    if new == current_password:
+        raise ValueError("la password nuova è uguale a quella attuale")
+    user.password_hash = hash_password(new)  # controlla la lunghezza minima
+    db.execute(delete(WebSession).where(WebSession.user_id == user.id,
+                                        WebSession.id != login.session.id))  # fmt: skip
+    _event(db, user, "password_cambiata")
+
+
 def add_user(db: Session, tenant: Tenant, email: str, full_name: str, role: str,
              password: str) -> User:  # fmt: skip
     email = email.strip().lower()
