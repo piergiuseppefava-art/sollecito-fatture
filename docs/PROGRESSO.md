@@ -2111,3 +2111,64 @@ Tre commit (5a, 5b, 5c).
 **Aperto:** l'utente guarda clienti, scadenzario e incassi; poi il passo 6 (report,
 automazioni, impostazioni). Nella demo del 7 settembre la coda degli incassi si riempie solo
 caricando gli estratti del giorno (`data/demo/estratti/`), come nel copione.
+
+### Passo 6 — Report, automazioni, impostazioni (fatto, 2026-12-05)
+Confermati dall'utente: interruttore degli invii nelle Automazioni (solo amministratori),
+«Cambia la mia password» nelle Impostazioni, Stima come seconda scheda dei Report, e le ultime
+pagine Streamlit (risposte, anomalie, simulatore) dentro questo passo (6d). Nessuna dipendenza
+nuova. Sei commit (6a, 6b, 6c, tre per il 6d).
+- **Report `/report`** (`app/reporting/report.py`, `web/views/report.py`): periodo (3, 6, 12
+  mesi, anno, date libere; la fine non va oltre oggi) e cliente. Indicatori: fatturato, incassato,
+  insoluto e scaduto, giorni medi di incasso e di ritardo, tasso di recupero (fatture sollecitate
+  poi pagate), solleciti per fattura sollecitata, pagate senza solleciti. Grafici SVG fatti a mano
+  (`web/charts.py`, ora con la scala comune `top=`): fatturato e incassato per mese, scaduto per
+  fascia, primi clienti per insoluto, solleciti per livello. CSV con il punto e virgola e i numeri
+  all'italiana. **Scheda Stima** (`?scheda=stima`): le ipotesi di `config/stima.yaml`, fatturato
+  annuo proposto dagli ultimi 90 giorni (arrotondato alle migliaia), ritardo misurato o del
+  settore; errori sul campo per i valori non validi.
+- **Automazioni `/automazioni`** (`web/views/automations.py`), in sola lettura dal file
+  dell'azienda: scala dei solleciti con i giorni cumulati, canali, regole (pagamenti parziali,
+  approvazione, periodi di pausa), prossimo giorno di invio, ultimo giro, conti e servizio di
+  invio. Modelli dei testi in un pannello per lingua (l'italiano prima), con i segnaposto
+  evidenziati e spiegati. **Interruttore degli invii**: solo l'amministratore sospende (motivo
+  obbligatorio) o riprende, con `pause_sending`/`resume_sending`; si vede chi ha sospeso, quando
+  e perché, e se è acceso `SOLLECITO_INVII_SOSPESI`.
+- **Impostazioni `/impostazioni`**: azienda, conti, importazioni, utenti in sola lettura (gli
+  utenti si gestiscono col comando `web.cli`), scheda Account con **cambio della password**
+  (`web/auth.change_password`: password attuale, ripetizione, almeno 10 caratteri, diversa dalla
+  vecchia; chiude le altre sessioni; tentativi sbagliati contati come per l'accesso). Il menu del
+  profilo porta qui.
+- **Risposte dei clienti** (scheda «Risposte» dei Solleciti, `web/views/replies.py`,
+  `web/routes/replies.py`): la coda di `review_queue`, le più delicate prima; cosa ha capito il
+  sistema e cosa ha già fatto, il testo del cliente in un riquadro tratteggiato **solo come
+  testo** (provato con un tag e una frase di «istruzioni»: restano testo). Azioni dei comandi con
+  l'autore: gestita (nota facoltativa), classifica di nuovo, collega a un cliente, conferma o
+  rifiuta il nuovo referente proposto, aggiungi il mittente come referente. L'avviso porta qui.
+- **Anomalie dei file importati** (`/fatture/anomalie`, pulsante «Anomalie» con il conteggio
+  nelle Fatture, e dall'avviso): anomalie registrate da segnare come risolte con la nota
+  (`resolve_issue`), più i controlli sui dati di oggi, che spariscono da soli.
+- **Simulatore** (riquadro «Simula una risposta» nella dashboard, solo con `SOLLECITO_DB=demo`
+  e solo per chi può agire; altrove la pagina non esiste): email inviata, frase d'esempio
+  modificabile, mittente diverso facoltativo (controllato: niente a capo né più indirizzi);
+  spedisce **solo a Mailpit**, poi «Ricevi le risposte». Frasi e funzioni spostate in
+  `web/views/simulator.py`, la pagina Streamlit le importa da lì. Il server ora può chiudere il
+  pannello laterale (`HX-Trigger: drawer-close`).
+- **Corretto:** `parse_amount` legge i separatori delle migliaia («1.500» = 1500, «8.000.000»
+  accettato); prima «1.500» valeva 1,5.
+- Guardato con Playwright a 1440 e 390 pixel su una copia della demo (`sollecito_prove6`, la
+  demo vera non è stata toccata; l'amministratore di prova e le tre risposte finte esistevano
+  solo lì): report con filtri e grafici, stima, sospensione e ripresa degli invii, modelli,
+  cambio password, risposte (gestita), anomalie (risolta), simulatore senza email inviate.
+  Nessun errore nella console. Corretti: indicatori che non si aggiornavano col filtro, spazi fra
+  le sezioni, nota della pausa che usciva dal riquadro, nome `company` che copriva quello del menu.
+- Test: 6 in `tests/test_web_report.py`, 7 in `tests/test_web_automations.py`, 4 in
+  `tests/test_web_settings.py`, 5 in `tests/test_web_replies.py`, 3 in
+  `tests/test_web_anomalies.py`, 6 in `tests/test_web_simulator.py` (Mailpit finto); 751
+  passati, `alembic check` e `ruff check` puliti.
+
+**Aperto:** l'interfaccia nuova ora copre tutte le pagine Streamlit; la vecchia dashboard resta
+finché l'utente non decide di toglierla (passo 7 o dopo). Nel passo 7: le schede lunghe su
+telefono (primi clienti del report, risposte), il simulatore provato con Mailpit acceso e una
+demo con email inviate (nella demo del 7 settembre non ce ne sono finché non si invia).
+`tests/fixtures/estratti/genera.py` non è formattato secondo `ruff format` (già prima del
+passo 6, non toccato).
