@@ -30,6 +30,7 @@ from app.config.model import (
     NoticeConfig,
     OpeningLlmConfig,
     OperationRule,
+    PrivacyConfig,
     ReconciliationConfig,
     ReminderConfig,
     RepliesConfig,
@@ -255,6 +256,7 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         messaging=_messaging(messaging_raw, tuple(accounts), delivery),
         replies=replies,
         routing=routing,
+        privacy=_privacy(data.get("privacy") or {}),
         import_sources=sources,
         import_frequency=frequency,
         invoice_folder=str(_get(imports, "fatturapa.folder", required=False, default="fatture")),
@@ -590,6 +592,15 @@ def _volume_guard(raw: dict) -> VolumeGuardConfig:
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _privacy(raw: dict) -> PrivacyConfig:
+    months = raw.get("messages_retention_months")
+    if months is None:
+        return PrivacyConfig()
+    if isinstance(months, bool) or not isinstance(months, int) or months < 1:
+        raise ConfigError("privacy.messages_retention_months: un numero intero di mesi, almeno 1")
+    return PrivacyConfig(messages_retention_months=months)
 
 
 def _routing(raw: dict) -> RoutingConfig:

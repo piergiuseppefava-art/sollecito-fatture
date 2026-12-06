@@ -121,6 +121,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (in `data/synthetic/valbruna-seed-42`) · misura senza toccare il database principale:
   `uv run python -m synthetic.evaluate_reconciliation data/synthetic/valbruna-seed-42 --tenant valbruna --importa --test-db`
   (uguale per `evaluate_dunning` e `review_messages`)
+- Dati personali: `docs/GDPR.md` · anonimizzazione dei messaggi oltre
+  `privacy.messages_retention_months`: `uv run python -m app.privacy.cli anonimizza --tenant SLUG [--esegui]`
 - Demo (Fase 12): copione `docs/DEMO.md`, video `docs/VIDEO.md`
   · prepara (1 minuto, nessuna chiamata API): `uv run python -m scripts.demo.giornata_7_settembre`
   (crea anche l'utente della demo: email e password in `data/demo/accesso-demo.txt`)

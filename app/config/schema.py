@@ -185,6 +185,7 @@ SCHEMA: dict[str, Any] = {
         "forward_disputes_to": FREE,
     },
     "routing": {"roles": FREE, "disputes": FREE, "extensions": FREE},
+    "privacy": {"messages_retention_months": FREE},
     # Solo per il generatore di dati finti (synthetic/): l'applicazione non la legge.
     "synthetic": FREE,
 }

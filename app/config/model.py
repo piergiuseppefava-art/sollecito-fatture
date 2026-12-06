@@ -309,6 +309,15 @@ class RoutingRole:
 
 
 @dataclass(frozen=True)
+class PrivacyConfig:
+    """Conservazione dei dati personali (sicurezza, punto 6; docs/GDPR.md)."""
+
+    # Dopo quanti mesi testi, oggetti e indirizzi dei messaggi si anonimizzano
+    # (`python -m app.privacy.cli anonimizza`). None: mai, finché l'azienda non lo decide.
+    messages_retention_months: int | None = None
+
+
+@dataclass(frozen=True)
 class RoutingConfig:
     """Instradamento interno: chi riceve contestazioni, dilazioni e attività."""
 
@@ -348,6 +357,7 @@ class TenantConfig:
     messaging: MessagingConfig = field(default_factory=MessagingConfig)
     replies: RepliesConfig = field(default_factory=RepliesConfig)
     routing: RoutingConfig = field(default_factory=RoutingConfig)
+    privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
     # Da dove arrivano le fatture: fatturapa (XML), invoices_csv (scadenzario del
     # gestionale) o entrambi. Vale per il comando `dataset`.
     import_sources: tuple[str, ...] = ("fatturapa",)

@@ -993,7 +993,8 @@ aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
    di almeno 32 caratteri, anche nell'intestazione, niente webhook di Mailpit né `/docs`;
    restano HTTPS e SPF/DKIM/DMARC, da fare con il server e il dominio del pilota): `WEBHOOK_TOKEN` (o firma del provider) e HTTPS; SPF/DKIM/DMARC sul
    dominio di invio.
-6. **GDPR:** DPA art. 28 con Anthropic tra i sotto-responsabili (email dei clienti, causali),
+6. **GDPR** (parte tecnica **fatta il 2026-12-06**: `docs/GDPR.md` e anonimizzazione dei
+   messaggi; restano DPA, hosting UE, backup e le decisioni con l'azienda del pilota): DPA art. 28 con Anthropic tra i sotto-responsabili (email dei clienti, causali),
    hosting UE, cifratura a riposo, backup, conservazione dei messaggi e anonimizzazione.
 7. ~~**Controllo delle librerie:**~~ **fatto il 2026-12-06** (nessuna vulnerabilità nota). `uvx pip-audit` mai eseguito (manda l'elenco dei pacchetti a
    un servizio esterno: chiedere prima).
@@ -2314,3 +2315,24 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
   nomi e versioni dei pacchetti. Non coperti: htmx e Lucide in `web/static/vendor` (copiati a
   mano: si controllano a ogni aggiornamento) e gli strumenti npm del video, che non fanno parte
   dell'app. Da rifare prima del pilota e a ogni aggiornamento delle dipendenze.
+- **Punto 6, GDPR.**
+  - `docs/GDPR.md`: ruoli (azienda titolare, fornitore responsabile, Anthropic, servizio di
+    posta e hosting sub-responsabili), dove sono i dati personali, cosa c'è già, cosa fare prima
+    del pilota (DPA, base giuridica e informativa, registro, conservazione, hosting UE cifrato,
+    backup, violazioni, diritti) e decisioni aperte. È una lista di controllo, non un parere
+    legale.
+  - Conservazione: `privacy.messages_retention_months` nel file dell'azienda (lorvani 24, nel
+    modello 24 come esempio; senza la riga non si anonimizza nulla). Comando
+    `uv run python -m app.privacy.cli anonimizza --tenant SLUG [--al ...] [--esegui]`: oggetto e
+    testo diventano una nota, via l'HTML, degli indirizzi resta il dominio, via i nomi dei file
+    ricevuti e, della classificazione, riassunto, nuovo contatto e motivi. Restano date,
+    categoria, fatture, importi e date promessi, indirizzo di risposta e collegamenti. Pratiche
+    aperte escluse. Colonna `messages.anonymized_at` (migrazione `65c845aa5b7d`), evento
+    `messages_anonymized` senza dati personali. Test in `tests/test_privacy.py`.
+  - **Decisione aperta:** il registro `events` è in sola aggiunta e alcune descrizioni hanno
+    indirizzi email (inoltri, mittenti sconosciuti): accettarlo come registro di sicurezza o
+    scrivere solo identificativi.
+- Test: 736 passati, `alembic check` e `ruff check` puliti.
+
+**Aperto dopo la sicurezza:** HTTPS e SPF/DKIM/DMARC (con il server e il dominio del pilota),
+DPA e decisioni privacy con l'azienda (`docs/GDPR.md`), poi GitHub e le rifiniture del video.

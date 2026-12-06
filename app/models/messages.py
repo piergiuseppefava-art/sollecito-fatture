@@ -65,3 +65,5 @@ class Message(TenantScoped, Base):
     attachments: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
     # Uscita: come è stato composto (modello, lingua, apertura da LLM o fissa, controlli).
     generation: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Testi, oggetto e indirizzi cancellati per la conservazione dei dati (app/privacy).
+    anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

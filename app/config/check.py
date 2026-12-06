@@ -237,6 +237,11 @@ def summary(cfg: TenantConfig) -> str:
     add("  contestazioni: commerciale del cliente" + (f" + {others}" if others else ""))
     add("  dilazioni: " + (", ".join(rc.forward_extensions_to) or "solo nella coda manuale"))
 
+    months = cfg.privacy.messages_retention_months
+    add("\nDATI PERSONALI")
+    add(f"  testi dei messaggi anonimizzati dopo {months} mesi" if months
+        else "  testi dei messaggi conservati senza limite (privacy non impostata)")  # fmt: skip
+
     notes = warnings(cfg)
     if notes:
         add("\nDA GUARDARE")

@@ -309,3 +309,6 @@ routing:
     qualita: {name: "Ufficio qualità", email: "qualita@lorvani.example"}
   disputes: [qualita]            # contestazioni: oltre al commerciale del cliente
   extensions: []                 # richieste di dilazione (vuoto: restano solo nella coda)
+
+privacy:
+  messages_retention_months: 24  # testi dei messaggi anonimizzati dopo 2 anni (docs/GDPR.md)

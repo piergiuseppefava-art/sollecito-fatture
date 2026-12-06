@@ -254,3 +254,10 @@ routing:
     amministrazione: {name: "Nome e cognome", email: "amministrazione@azienda.example"}
   disputes: []                     # contestazioni: ruoli o indirizzi, oltre al commerciale
   extensions: []                   # richieste di dilazione
+
+# --- Dati personali (GDPR, docs/GDPR.md) ----------------------------------------------------------
+privacy:
+  # Dopo quanti mesi si anonimizzano testi, oggetti e indirizzi dei messaggi (tranne quelli delle
+  # pratiche aperte): `uv run python -m app.privacy.cli anonimizza --tenant SLUG --esegui`.
+  # Si decide con l'azienda; senza questa riga non si anonimizza nulla.
+  messages_retention_months: 24
