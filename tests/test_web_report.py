@@ -157,6 +157,10 @@ def test_pagina_ed_esportazione(client, session, tenant, scenario):
     assert lines[0] == "Periodo;01/03/2026 - 11/05/2026" and lines[1] == "Cliente;Tutti"
     assert "04/2026;400,00;1.600,00;400,00;" in lines
     assert lines[-1] == "Totale;2.200,00;1.600,00;400,00;"
+    rossi.legal_name = '=HYPERLINK("http://x.example")'  # un nome che sembra una formula
+    session.flush()
+    one = client.get(f"/report/esporta?periodo=libero&dal=2026-03-01&cliente={rossi.id}")
+    assert "'=HYPERLINK" in one.text.splitlines()[1]  # resta testo, non formula
 
 
 def test_ritardo_della_stima():

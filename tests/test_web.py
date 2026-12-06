@@ -210,10 +210,40 @@ def test_pagine_del_menu_e_sicurezza(client, user):
     assert client.get("/health").json() == {"stato": "ok"}  # il server dei webhook c'è ancora
 
 
-def test_componenti_non_in_produzione(client, user, monkeypatch):
+def test_componenti_non_in_produzione(client, user, monkeypatch, session):
     login(client)
+    token = csrf_of(session)
     monkeypatch.setenv("SOLLECITO_AMBIENTE", "produzione")
     assert client.get("/componenti").status_code == 404
+    assert client.get("/componenti/pannello").status_code == 404
+    r = client.post(
+        "/componenti/prova", headers={"X-CSRF-Token": token, "Origin": "http://testserver"}
+    )
+    assert r.status_code == 404
+
+
+def test_hsts_solo_in_produzione(client, monkeypatch):
+    assert "strict-transport-security" not in client.get("/accedi").headers
+    monkeypatch.setenv("SOLLECITO_AMBIENTE", "produzione")
+    assert client.get("/accedi").headers["strict-transport-security"] == "max-age=31536000"
+
+
+def test_richieste_troppo_grandi(client, user):
+    """Sicurezza, punto 8: niente corpi enormi, nemmeno senza accesso (memoria del server)."""
+    big = "email=a&password=" + "x" * (2 * 1024 * 1024)
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    assert client.post("/accedi", content=big, headers=headers).status_code == 413
+
+    def chunks():  # senza Content-Length: si ferma mentre arriva
+        for _ in range(3):
+            yield b"x" * (512 * 1024)
+
+    assert client.post("/accedi", content=chunks(), headers=headers).status_code == 413
+    assert login(client).status_code == 303  # le richieste normali passano
+    # Dove si caricano file il limite è più alto: arriva al controllo dei file.
+    r = client.post("/fatture/importa", files={"file": ("a.xml", b"<x/>" * 400_000)})
+    assert r.status_code != 413
+    assert client.post("/fatture/importa", headers={"Content-Length": "abc"}).status_code == 413
 
 
 def test_ricerca_solo_nella_propria_azienda(client, session, user, tenant, make):

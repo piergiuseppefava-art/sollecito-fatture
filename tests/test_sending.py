@@ -426,6 +426,10 @@ def test_in_produzione_webhook_protetti(client, monkeypatch):
     api.check_production_settings()  # token abbastanza lungo: si parte
     h = {"X-Webhook-Token": "x" * 32}
     assert client.post("/webhooks/inbound/mailpit", json={"ID": "1"}, headers=h).status_code == 404
+    # Nell'indirizzo il token finirebbe nei log: in produzione vale solo nell'intestazione.
+    body = {"from": "a@b.example", "to": ["x@risposte.lorvani.example"], "text": "x"}
+    assert client.post(f"/webhooks/inbound?token={'x' * 32}", json=body).status_code == 401
+    assert client.post("/webhooks/inbound", json=body, headers=h).status_code == 200
 
 
 def test_mai_un_sollecito_di_livello_inferiore_a_quello_della_pratica(session, cfg, tenant,

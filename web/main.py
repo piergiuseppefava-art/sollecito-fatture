@@ -241,21 +241,27 @@ def receive_replies(request: Request, c: ActionCtx):
     return run_action(request, c, dashboard_view.receive, dashboard)
 
 
-@router.get("/componenti", response_class=HTMLResponse)
-def components(request: Request, c: PageCtx):
-    """Catalogo dei componenti (solo fuori produzione): per rivederli tutti insieme."""
+def catalog_only() -> None:
+    """Il catalogo dei componenti e le sue prove esistono solo fuori produzione."""
     if auth.secure_cookies():
         raise HTTPException(status_code=404)
+
+
+@router.get("/componenti", response_class=HTMLResponse, dependencies=[Depends(catalog_only)])
+def components(request: Request, c: PageCtx):
+    """Catalogo dei componenti: per rivederli tutti insieme."""
     return render(request, "pages/components.html", c, active=None, title="Componenti",
                   sample_notices=notices(c)[:3])  # fmt: skip
 
 
-@router.get("/componenti/pannello", response_class=HTMLResponse)
+@router.get(
+    "/componenti/pannello", response_class=HTMLResponse, dependencies=[Depends(catalog_only)]
+)
 def components_drawer(request: Request, c: PageCtx):
     return render(request, "partials/sample_drawer.html", c)
 
 
-@router.post("/componenti/prova", response_class=HTMLResponse)
+@router.post("/componenti/prova", response_class=HTMLResponse, dependencies=[Depends(catalog_only)])
 def components_action(c: ActionCtx):
     """Azione di prova del catalogo: non cambia nulla, mostra solo il messaggio."""
     return toast(Response(status_code=204), "Messaggio di prova: nessun dato è stato modificato.")
@@ -273,6 +279,8 @@ SECURITY_HEADERS = {
         "form-action 'self'; base-uri 'none'"
     ),
 }
+
+HSTS = "max-age=31536000"
 
 
 def install(app: FastAPI) -> None:
@@ -316,6 +324,8 @@ def install(app: FastAPI) -> None:
         response = await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
+        if auth.secure_cookies():  # in produzione solo HTTPS: il browser non prova più HTTP
+            response.headers.setdefault("Strict-Transport-Security", HSTS)
         if request.url.path.startswith(("/static/", "/health", "/webhooks/")):
             return response
         response.headers.setdefault("Cache-Control", "no-store")

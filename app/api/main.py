@@ -11,8 +11,9 @@ Dopo la risposta al webhook, in sottofondo, le risposte nuove vengono classifica
 azioni applicate (Fase 9), per le aziende con `replies.enabled`.
 Se WEBHOOK_TOKEN è impostato in .env, va passato nell'intestazione X-Webhook-Token o come
 ?token=... (Mailpit lo mette nell'URL). In produzione (SOLLECITO_AMBIENTE=produzione) il server
-non parte senza un token di almeno 32 caratteri, il webhook di Mailpit non c'è e nemmeno la
-documentazione automatica dell'API (/docs).
+non parte senza un token di almeno 32 caratteri, il token vale solo nell'intestazione, il
+webhook di Mailpit non c'è e nemmeno la documentazione automatica dell'API (/docs).
+Ogni richiesta ha un limite di dimensione (app/api/limits.py).
 """
 
 import hmac
@@ -24,6 +25,7 @@ from typing import Annotated, Any
 from fastapi import BackgroundTasks, Body, Depends, FastAPI, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.limits import BodyLimit
 from app.db import get_session
 from app.replies.actions import classify_all
 from app.replies.inbound import (
@@ -55,6 +57,7 @@ def check_production_settings() -> None:
 check_production_settings()
 _docs = {} if not production() else {"docs_url": None, "redoc_url": None, "openapi_url": None}
 app = FastAPI(title="Sollecito", version="0.1", **_docs)
+app.add_middleware(BodyLimit)
 log = logging.getLogger(__name__)
 
 
@@ -96,7 +99,9 @@ def check_token(
     header: Annotated[str | None, Header(alias="X-Webhook-Token")] = None,
 ) -> None:
     expected = os.environ.get("WEBHOOK_TOKEN")
-    if expected and not hmac.compare_digest(header or token or "", expected):
+    # In produzione solo nell'intestazione: nell'indirizzo finirebbe nei log dei server.
+    sent = header if production() else (header or token)
+    if expected and not hmac.compare_digest(sent or "", expected):
         raise HTTPException(status_code=401, detail="token non valido")
 
 

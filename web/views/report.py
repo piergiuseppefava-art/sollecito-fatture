@@ -19,6 +19,7 @@ from web import charts
 from web.context import Ctx
 from web.formats import MONTHS, MONTHS_SHORT, eur, num
 from web.views.customers import parse_amount
+from web.views.invoices import cell
 
 PERIODS = {"3m": "Ultimi 3 mesi", "6m": "Ultimi 6 mesi", "12m": "Ultimi 12 mesi",
            "anno": "Anno in corso", "libero": "Date scelte"}  # fmt: skip
@@ -167,7 +168,7 @@ def export_csv(c: Ctx, params) -> str:
     out = io.StringIO()
     w = csv.writer(out, delimiter=";")
     w.writerow(["Periodo", f"{start:%d/%m/%Y} - {end:%d/%m/%Y}"])
-    w.writerow(["Cliente", names.get(f.customer_id, "Tutti") if f.customer_id else "Tutti"])
+    w.writerow(["Cliente", cell(names.get(f.customer_id, "Tutti")) if f.customer_id else "Tutti"])
     w.writerow([])
     w.writerow(["Mese", "Fatturato", "Incassato", "Scaduto a fine mese", "Mese parziale"])
     for m in r.months:

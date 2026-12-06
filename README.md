@@ -112,6 +112,26 @@ Per ricevere le risposte dai webhook di Mailpit:
 **Test:** `uv run pytest` (database di test ricreato ogni volta); l'anno intero simulato:
 `uv run pytest -m lento`. Formattazione: `uv run ruff check . && uv run ruff format .`
 
+### In produzione
+
+Il server non va mai esposto direttamente su internet: davanti ci va un proxy HTTPS (per esempio
+Caddy o nginx) sullo stesso computer.
+
+```bash
+# .env: SOLLECITO_AMBIENTE=produzione, WEBHOOK_TOKEN (32+ caratteri), URL dei database ..._APP
+uv run uvicorn app.api.main:app --host 127.0.0.1 --port 8000 \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1
+```
+
+- `--proxy-headers` fa vedere al server l'IP vero di chi si collega: i tentativi di accesso
+  sbagliati si contano per IP, e senza questa opzione un proxy li sommerebbe tutti insieme
+  (5 errori di chiunque bloccherebbero tutti per 15 minuti).
+- Nel proxy: solo HTTPS, e lo stesso limite alla dimensione delle richieste del server
+  (`app/api/limits.py`: 1 MB, 101 MB per i caricamenti di fatture ed estratti, 40 MB per i
+  webhook), per esempio `client_max_body_size 101m` in nginx.
+- In produzione il server da solo: cookie solo su HTTPS, HSTS, niente `/docs` né catalogo dei
+  componenti, token dei webhook solo nell'intestazione `X-Webhook-Token`.
+
 ### Comandi principali
 
 Ogni parte ha i suoi comandi da terminale (`--help` per l'elenco completo; tutti con `--tenant`):

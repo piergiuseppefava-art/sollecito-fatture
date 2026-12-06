@@ -2337,6 +2337,27 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
 **Aperto dopo la sicurezza:** HTTPS e SPF/DKIM/DMARC (con il server e il dominio del pilota),
 DPA e decisioni privacy con l'azienda (`docs/GDPR.md`), poi le rifiniture del video.
 
+## Sicurezza, punto 8: test di sicurezza (2026-12-06)
+
+Prova d'insieme dopo i 7 punti: lettura del codice (accesso, sessioni, permessi, file caricati e
+scaricati, esportazioni, webhook, email in arrivo, XML), `bandit` e `vulture` con `uvx` (non
+aggiunti al progetto) e attacchi dal vivo sul server della demo e sul database con due aziende.
+Verificati: accesso obbligatorio ovunque, cookie inutile dopo l'uscita, ritorno dopo l'accesso
+mai fuori dal sito, CSRF e origine, isolamento tra aziende anche scrivendo nel database (0 righe),
+testi pericolosi sempre come testo, anteprime delle email in un riquadro senza script, SQL nei
+filtri, XML senza entità esterne, limiti degli zip, webhook non chiamabile da altre pagine web.
+Gli avvisi di `bandit` erano falsi allarmi. Corretti:
+- **Dimensione delle richieste** (media, solo in produzione): la pagina di accesso accettava 50 MB
+  senza accesso. Ora `app/api/limits.py`: 413 oltre 1 MB (101 MB per i caricamenti, 40 MB per i
+  webhook), sia con `Content-Length` sia mentre il corpo arriva.
+- **Tentativi di accesso dietro un proxy** (bassa): si contano per IP; documentato nel README
+  («In produzione») l'avvio con `--proxy-headers`, altrimenti tutti condividerebbero l'IP del
+  proxy.
+- **CSV del Report** (bassa): il nome del cliente ora passa da `cell()` come nelle altre
+  esportazioni (un nome che comincia con «=» resta testo in Excel).
+- Rifiniture: HSTS in produzione, token dei webhook solo nell'intestazione in produzione, anche
+  `/componenti/pannello` e `/componenti/prova` spenti in produzione.
+
 ## Repository su GitHub (2026-12-06)
 
 Creato **privato**: https://github.com/piergiuseppefava-art/sollecito-fatture (ramo `main`,
