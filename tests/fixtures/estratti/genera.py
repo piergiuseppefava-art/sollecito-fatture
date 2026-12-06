@@ -1,6 +1,7 @@
 """Genera le fixture camt.053 dei test: `uv run python tests/fixtures/estratti/genera.py`.
 
-Scritte da noi seguendo lo schema ufficiale (`schemas/camt053/`), che le valida nei test.
+Scritte da noi seguendo lo schema ufficiale (`app/importers/schemas/camt053/`), che le
+valida nei test.
 Conti dell'azienda finta Lorvani; importi e date scelti perché i saldi tornino (o no, apposta).
 Vanno affiancate dai file reali della banca del pilota quando arriveranno.
 """

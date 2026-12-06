@@ -7,7 +7,7 @@ operazione in `AddtlNtryInf`, causale in `RmtInf/Ustrd`, controparte e IBAN in `
 riferimento della banca in `AcctSvcrRef`; in più i codici `BkTxCd` per categoria. Gli
 accrediti Ri.Ba. dello stesso giorno (due o più) arrivano in una distinta, come dalle banche:
 un movimento con un'operazione (`TxDtls`, con il suo importo) per effetto. Valido contro lo
-schema ufficiale (`schemas/camt053/`).
+schema ufficiale (`app/importers/schemas/camt053/`).
 """
 
 from datetime import date, timedelta

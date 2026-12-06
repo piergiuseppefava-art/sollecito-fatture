@@ -99,7 +99,8 @@ def check_xml(path: Path, anomalies: dict[str, set[str]]) -> tuple[list[str], tu
     return errors, key
 
 
-CAMT_XSD = Path(__file__).resolve().parent.parent / "schemas" / "camt053" / "camt.053.001.02.xsd"
+CAMT_XSD = (Path(__file__).resolve().parents[1] / "app" / "importers" / "schemas" / "camt053"
+            / "camt.053.001.02.xsd")
 
 
 def check_camt053(path: Path, account: str, txs: dict[tuple[str, str], Decimal]) -> list[str]:

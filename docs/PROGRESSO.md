@@ -115,12 +115,12 @@ contro lo schema XSD ufficiale FatturaPA 1.2.3. Stesso seed ⇒ file identici by
   aritmetica di righe/riepilogo/totale/rate, cifre di controllo di P.IVA e IBAN, coerenza
   della verità con estratti conto e fatture, copertura dei casi. Verificato che segnala
   errori introdotti apposta. Provato su 200 seed dello scenario ridotto e 30 di quello completo.
-- **Schema XSD** ufficiale in `schemas/fatturapa/` (copie non modificate, sha256 nel README);
+- **Schema XSD** ufficiale in `app/importers/schemas/fatturapa/` (copie non modificate, sha256 nel README);
   `app/importers/fatturapa_schema.py` lo carica senza rete (servirà alla Fase 3).
 
 ### Decisioni prese
 - Dipendenze aggiunte: `lxml`, `holidays`, `pyyaml` (approvate).
-- Schema in `schemas/fatturapa/` invece di `synthetic/xsd/` (come da piano), perché lo usa
+- Schema in `app/importers/schemas/fatturapa/` invece di `synthetic/xsd/` (come da piano), perché lo usa
   anche l'importatore.
 - **RiBa:** un accredito per effetto alla scadenza (primo giorno lavorativo), insoluto come
   addebito separato più commissione (non la distinta cumulativa).
@@ -1249,7 +1249,7 @@ contabilizzati (`BOOK`; quelli in attesa contati e saltati) con segno, date, cau
 saldo finale, conto per conto, anche senza movimenti. Stesso conto e stessi giorni già
 importati in un altro formato: file rifiutato con l'anomalia `estratto_in_altro_formato` (vale
 anche per il CSV). Movimenti salvati con la stessa funzione e la stessa chiave per tutti i
-formati. Schema ufficiale in `schemas/camt053/` (con l'impronta); migrazione `8f914e425898`
+formati. Schema ufficiale in `app/importers/schemas/camt053/` (con l'impronta); migrazione `8f914e425898`
 (tipi di file `bank_statement_camt053` e `bank_statement_cbi`). Pagina Giornata: si caricano
 anche file `.xml`. Test: 11 in `tests/importers/test_camt053.py`; 505 passati; misura della
 riconciliazione con il CSV reimportato identica alla Fase 5 (98,5%, zero sbagliati); test

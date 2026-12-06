@@ -1,7 +1,8 @@
 """Estratti conto camt.053 (ISO 20022): lettura, importazione, data «aggiornato al».
 
 Fixture in `tests/fixtures/estratti/`, scritte da noi e validate contro lo schema ufficiale
-(`schemas/camt053/`). Il lavoro si considera chiuso solo con i file reali della banca del pilota.
+(`app/importers/schemas/camt053/`). Il lavoro si considera chiuso solo con i file reali della
+banca del pilota.
 """
 
 from datetime import date
@@ -15,6 +16,7 @@ from sqlalchemy import func, select
 from app.config import load_tenant_config, sync_tenant
 from app.importers.cli import import_bank
 from app.models import BankTransaction, Event, ImportIssue
+from synthetic.validate import CAMT_XSD
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "estratti"
 OROBICA, PADANO = "IT79J0351211102000483908741", "IT98A0889953210000455006550"
@@ -58,7 +60,7 @@ def movements(session, iban=None):
 
 
 def test_fixture_valide_contro_lo_schema_ufficiale():
-    schema = etree.XMLSchema(etree.parse(str(Path("schemas/camt053/camt.053.001.02.xsd"))))
+    schema = etree.XMLSchema(etree.parse(str(CAMT_XSD)))
     parser = etree.XMLParser(no_network=True, resolve_entities=False, load_dtd=False)
     for name in ("camt053_orobica_20260508.xml", "camt053_due_conti.xml"):
         assert schema.validate(etree.fromstring(fixture(name), parser)), name
@@ -195,7 +197,7 @@ def test_giorni_diversi_in_formati_diversi_ammessi(session, cfg, tenant, tmp_pat
 
 
 def test_fixture_distinte_valida_contro_lo_schema():
-    schema = etree.XMLSchema(etree.parse(str(Path("schemas/camt053/camt.053.001.02.xsd"))))
+    schema = etree.XMLSchema(etree.parse(str(CAMT_XSD)))
     parser = etree.XMLParser(no_network=True, resolve_entities=False, load_dtd=False)
     assert schema.validate(etree.fromstring(fixture("camt053_distinte.xml"), parser))
 

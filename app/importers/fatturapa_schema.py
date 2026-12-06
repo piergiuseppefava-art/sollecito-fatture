@@ -5,7 +5,7 @@ from pathlib import Path
 
 from lxml import etree
 
-SCHEMA_DIR = Path(__file__).resolve().parents[2] / "schemas" / "fatturapa"
+SCHEMA_DIR = Path(__file__).resolve().parent / "schemas" / "fatturapa"
 SCHEMA_FILE = SCHEMA_DIR / "Schema_VFPR12_v1.2.3.xsd"
 _XMLDSIG_URL = "http://www.w3.org/TR/2002/REC-xmldsig-core-20020212/xmldsig-core-schema.xsd"
 _LOCAL = {_XMLDSIG_URL: SCHEMA_DIR / "xmldsig-core-schema.xsd"}
