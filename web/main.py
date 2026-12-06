@@ -69,10 +69,17 @@ def same_origin(request: Request) -> bool:
     return origin.split("://", 1)[-1] == request.headers.get("host")
 
 
+# Azioni concesse anche alla sola lettura: riguardano solo chi le fa, non i dati dell'azienda.
+OPEN_TO_ALL = {"/esci", "/impostazioni/password", "/componenti/prova"}
+
+
 async def action_ctx(request: Request, c: Annotated[Ctx, Depends(page_ctx)]) -> Ctx:
+    """Ogni POST passa da qui: stessa origine, codice CSRF e, in un posto solo, il ruolo."""
     sent = request.headers.get("x-csrf-token") or (await form(request)).get("csrf")
     if not same_origin(request) or not auth.csrf_ok(c.login, sent):
         raise HTTPException(status_code=403, detail="Richiesta non valida: ricarica la pagina.")
+    if not c.login.can_act and request.url.path not in OPEN_TO_ALL:
+        raise HTTPException(status_code=403, detail="Il tuo ruolo è di sola lettura.")
     return c
 
 

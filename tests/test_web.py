@@ -150,6 +150,34 @@ def test_post_da_un_altro_sito_rifiutato(client, session, user):
     assert r.status_code == 204 and "toast" in r.headers["HX-Trigger"]
 
 
+def test_sola_lettura_non_cambia_nulla(client, session, tenant):
+    """Ogni POST dell'interfaccia rifiuta il ruolo di sola lettura, anche quelli aggiunti dopo."""
+    auth.add_user(session, tenant, "marco@lorvani.example", "Marco", "viewer", PASSWORD)
+    login(client, "marco@lorvani.example")
+    headers = {"X-CSRF-Token": csrf_of(session), "Origin": "http://testserver"}
+    routes = list(api.app.routes)  # le pagine sono in router inclusi: si guardano anche quelli
+    routes += [
+        r
+        for inc in api.app.routes
+        if hasattr(inc, "original_router")
+        for r in inc.original_router.routes
+    ]
+    posts = sorted(
+        {
+            re.sub(r"\{[^}]+\}", "1", r.path)
+            for r in routes
+            if "POST" in (getattr(r, "methods", None) or ()) and not r.path.startswith("/webhooks")
+        }
+    )
+    open_paths = web.OPEN_TO_ALL | {"/accedi"}
+    checked = [p for p in posts if p not in open_paths]
+    assert len(checked) > 30  # l'elenco viene davvero dall'applicazione
+    for path in checked:
+        r = client.post(path, headers=headers, data={"csrf": headers["X-CSRF-Token"]})
+        assert r.status_code == 403, path
+    assert client.post("/componenti/prova", headers=headers).status_code == 204
+
+
 @pytest.mark.parametrize("target", ["//altro.example", "https://altro.example", "/\\altro", ""])
 def test_dopo_l_accesso_solo_pagine_di_questo_sito(target):
     assert web.safe_next(target) == "/"

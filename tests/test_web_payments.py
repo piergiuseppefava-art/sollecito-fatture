@@ -243,4 +243,5 @@ def test_incassi_in_sola_lettura(client, session, cfg, tenant, make, pay):
     assert "Riconcilia ora" not in page and "Segna come non pertinente" not in page
     for path in (f"/incassi/{tx.id}/ignora", "/incassi/riconcilia", "/incassi/estratti"):
         assert client.post(path, headers=h, data={"motivo": "x"}).status_code == 403
-    assert client.post(f"/incassi/{tx.id}/boh", headers=h).status_code == 404
+    # il ruolo si controlla prima di tutto: anche un'azione che non esiste è rifiutata così
+    assert client.post(f"/incassi/{tx.id}/boh", headers=h).status_code == 403

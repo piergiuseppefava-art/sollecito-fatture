@@ -136,7 +136,8 @@ def test_sola_lettura_e_azione_sconosciuta(client, session, make, tenant):
     assert "Contesta la fattura." in html and "Gestita</button>" not in html
     assert client.post(f"/solleciti/risposte/{msg.id}/gestita", headers=headers).status_code \
         == 403  # fmt: skip
-    assert client.post(f"/solleciti/risposte/{msg.id}/boh", headers=headers).status_code == 404
+    # il ruolo si controlla prima di tutto: anche un'azione che non esiste è rifiutata così
+    assert client.post(f"/solleciti/risposte/{msg.id}/boh", headers=headers).status_code == 403
     other = sync_tenant(session, load_tenant_config("valbruna"))
     foreign = reply(session, other, None)
     session.execute(auth.delete(auth.WebSession))  # nuovo accesso da operatore
@@ -144,5 +145,6 @@ def test_sola_lettura_e_azione_sconosciuta(client, session, make, tenant):
     client.post("/accedi", data={"email": "op@lorvani.example", "password": PASSWORD})
     csrf = client.get("/").text.split('"X-CSRF-Token": "')[1].split('"')[0]
     headers2 = {"X-CSRF-Token": csrf, "HX-Request": "true"}
+    assert client.post(f"/solleciti/risposte/{msg.id}/boh", headers=headers2).status_code == 404
     r = client.post(f"/solleciti/risposte/{foreign.id}/gestita", headers=headers2)
     assert toast(r)[1] == "err" and foreign.status == MessageStatus.TO_REVIEW  # altra azienda
