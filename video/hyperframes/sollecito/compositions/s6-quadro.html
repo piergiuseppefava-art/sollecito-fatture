@@ -1,0 +1,183 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Onest";
+      src: url("assets/fonts/Onest-wght.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f5f2ec;
+      font-family: "Onest", sans-serif;
+      color: #1b2940;
+      overflow: hidden;
+    }
+    #s6-all {
+      position: absolute;
+      inset: 0;
+    }
+    #s6-head {
+      position: absolute;
+      left: 120px;
+      top: 78px;
+      font-size: 58px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #1d1f23;
+      white-space: nowrap;
+    }
+    #s6-head .w {
+      display: inline-block;
+      margin-right: 0.22em;
+      opacity: 0;
+    }
+    #s6-dashw {
+      position: absolute;
+      left: 760px;
+      top: 200px;
+      width: 1240px;
+      height: 775px;
+    }
+    #s6-dash {
+      display: block;
+      width: 1240px;
+      height: 775px;
+      border-radius: 14px;
+      border: 1.5px solid #e2ddd3;
+      box-shadow: 0 24px 60px rgba(29, 31, 35, 0.14), 0 2px 6px rgba(29, 31, 35, 0.06);
+    }
+    .s6-kpi {
+      position: absolute;
+      left: 120px;
+      width: 580px;
+      padding: 28px 32px;
+      background: #ffffff;
+      border: 1.5px solid #e5eaf2;
+      border-radius: 16px;
+      box-shadow: 0 18px 40px rgba(29, 31, 35, 0.1), 0 2px 6px rgba(29, 31, 35, 0.06);
+    }
+    #s6-k1 {
+      top: 220px;
+    }
+    #s6-k2 {
+      top: 500px;
+    }
+    .s6-kh {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 30px;
+      font-weight: 600;
+      color: #5a6a82;
+    }
+    .s6-ico {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #e8effd;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .s6-ico svg {
+      width: 26px;
+      height: 26px;
+    }
+    .s6-val {
+      margin-top: 14px;
+      font-size: 68px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #1b2940;
+      white-space: nowrap;
+    }
+    .s6-val small {
+      font-size: 40px;
+      margin-left: 6px;
+    }
+    .s6-was {
+      margin-top: 6px;
+      font-size: 28px;
+      color: #5a6a82;
+    }
+    #s6-badge {
+      position: absolute;
+      left: 120px;
+      top: 790px;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 28px;
+      font-weight: 600;
+      color: #2455c3;
+      background: #dce8ff;
+      padding: 6px 18px;
+      border-radius: 999px;
+    }
+    #s6-badge i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #2455c3;
+    }
+  </style>
+  <div id="root" data-composition-id="s6" data-width="1920" data-height="1080">
+    <div id="s6-all">
+      <div id="s6-dashw">
+        <img id="s6-dash" src="assets/ui/dashboard-sera.png" alt="Dashboard di Sollecito alla sera del 7 settembre 2026" />
+      </div>
+      <div id="s6-head">
+        <span class="w">Meno</span><span class="w">attività</span><span class="w">manuali.</span><span class="w">Più</span><span class="w">controllo</span><span class="w">sugli</span><span class="w">incassi.</span>
+      </div>
+      <div class="s6-kpi" id="s6-k1">
+        <div class="s6-kh">
+          <span class="s6-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
+          Insoluti
+        </div>
+        <div class="s6-val"><span id="s6-v1">743.389</span><small>€</small></div>
+        <div class="s6-was">al mattino era 743.389 €</div>
+      </div>
+      <div class="s6-kpi" id="s6-k2">
+        <div class="s6-kh">
+          <span class="s6-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18v-7"/><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/></svg></span>
+          Incassato nel mese
+        </div>
+        <div class="s6-val"><span id="s6-v2">240.178</span><small>€</small></div>
+        <div class="s6-was">al mattino era 240.178 €</div>
+      </div>
+      <div id="s6-badge"><i></i>Dati dimostrativi · 07/09/2026</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+      // ritorno alla dashboard vera, quella della sera
+      tl.fromTo("#s6-dashw", { x: 640, opacity: 0, filter: "blur(14px)" },
+        { x: 0, opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "expo.out" }, 0.0);
+      tl.fromTo("#s6-head .w", { opacity: 0, filter: "blur(6px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power2.out", stagger: 0.08 }, 0.3);
+      tl.fromTo(["#s6-k1", "#s6-k2"], { opacity: 0, filter: "blur(8px)", scale: 0.98 },
+        { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.35, ease: "expo.out", stagger: 0.12 }, 0.55);
+      tl.fromTo("#s6-badge", { opacity: 0, filter: "blur(8px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 0.9);
+
+      // dal mattino alla sera: i numeri veri della demo
+      const v1 = document.getElementById("s6-v1");
+      const v2 = document.getElementById("s6-v2");
+      const c1 = { v: 743389 };
+      const c2 = { v: 240178 };
+      tl.fromTo(c1, { v: 743389 }, { v: 669417, duration: 1.4, ease: "power3.out",
+        onUpdate: () => { v1.textContent = fmt(c1.v); } }, 1.15);
+      tl.fromTo(c2, { v: 240178 }, { v: 322587, duration: 1.4, ease: "power3.out",
+        onUpdate: () => { v2.textContent = fmt(c2.v); } }, 1.3);
+
+      tl.to("#s6-all", { opacity: 0, filter: "blur(10px)", duration: 0.26, ease: "power3.in" }, 4.66);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["s6"] = tl;
+    })();
+  </script>
+</template>

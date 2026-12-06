@@ -1,0 +1,91 @@
+{
+  "tts_provider": null,
+  "voice_id": null,
+  "voice_credit": null,
+  "bgm": {
+    "path": "assets/bgm/track.mp3",
+    "volume": 0.9,
+    "query": "minimal ambient electronic, soft piano and warm synth pads, light rhythmic pulse, calm premium technology",
+    "mode": "retrieve",
+    "duration_s": 30
+  },
+  "bgm_pending": false,
+  "bgm_provider": "heygen",
+  "bgm_pid": null,
+  "bgm_log": null,
+  "bgm_mode": "retrieve",
+  "bgm_target_duration_s": null,
+  "bgm_seed_duration_s": null,
+  "bgm_loop_count": null,
+  "bgm_replaces": null,
+  "voices": [],
+  "sfx": [
+    {
+      "id": "carta",
+      "name": "paper shuffle",
+      "file": "assets/sfx/paper-shuffle.mp3",
+      "source": "openverse",
+      "duration_s": 3.449,
+      "license": "cc0",
+      "credit": "\"Papers Tossed into Air; falling 1.wav\" by RossBell is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "offset_s": 0,
+      "volume": 0.35
+    },
+    {
+      "id": "timbro",
+      "name": "soft pop",
+      "file": "assets/sfx/soft-pop.wav",
+      "source": "openverse",
+      "duration_s": 1.224,
+      "license": "cc0",
+      "credit": "\"LL-Q652 (ita)-XANA000-soft pop\" by Speaker: XANA000 Recorder: XANA000 is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/deed.en/.",
+      "offset_s": 0,
+      "volume": 0.35
+    },
+    {
+      "id": "passaggio",
+      "name": "soft whoosh",
+      "file": "assets/sfx/soft-whoosh.mp3",
+      "source": "openverse",
+      "duration_s": 0.952,
+      "license": "cc0",
+      "credit": "\"digital_whoosh_soft.wav\" by ludvique is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "offset_s": 0,
+      "volume": 0.35
+    },
+    {
+      "id": "passaggio",
+      "name": "air swoosh",
+      "file": "assets/sfx/air-swoosh.mp3",
+      "source": "openverse",
+      "duration_s": 0.779,
+      "license": "by",
+      "credit": "\"cartoon air swoosh 3.wav\" by nezuai is licensed under CC BY 4.0. To view a copy of this license, visit https://creativecommons.org/licenses/by/4.0/.",
+      "offset_s": 0,
+      "volume": 0.35
+    },
+    {
+      "id": "clic",
+      "name": "mouse click",
+      "file": "assets/sfx/mouse-click.mp3",
+      "source": "openverse",
+      "duration_s": 2.31,
+      "license": "cc0",
+      "credit": "\"Mouse click sounds\" by Masgame is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "offset_s": 0,
+      "volume": 0.35
+    },
+    {
+      "id": "notifica",
+      "name": "soft notification",
+      "file": "assets/sfx/soft-notification.mp3",
+      "source": "openverse",
+      "duration_s": 0.683,
+      "license": "cc0",
+      "credit": "\"Soft-Notifications - Bell - LowDing.mp3\" by LegitCheese is marked with CC0 1.0. To view the terms, visit https://creativecommons.org/publicdomain/zero/1.0/.",
+      "offset_s": 0,
+      "volume": 0.35
+    }
+  ],
+  "total_duration_s": 0
+}

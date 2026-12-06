@@ -1,0 +1,200 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Onest";
+      src: url("assets/fonts/Onest-wght.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f5f2ec;
+      font-family: "Onest", sans-serif;
+      color: #1d1f23;
+      overflow: hidden;
+    }
+    #s7-all {
+      position: absolute;
+      inset: 0;
+    }
+    #s7-brand {
+      position: absolute;
+      left: 120px;
+      top: 170px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    #s7-mark {
+      width: 80px;
+      height: 80px;
+    }
+    #s7-word {
+      font-size: 54px;
+      line-height: 1;
+      letter-spacing: -0.025em;
+      white-space: nowrap;
+    }
+    #s7-word .b {
+      font-weight: 700;
+    }
+    #s7-word .r {
+      font-weight: 400;
+      color: #5f5a52;
+    }
+    #s7-word .l {
+      display: inline-block;
+    }
+    #s7-h {
+      position: absolute;
+      left: 120px;
+      top: 310px;
+      width: 820px;
+      font-size: 84px;
+      font-weight: 700;
+      line-height: 1.06;
+      letter-spacing: -0.028em;
+    }
+    #s7-h .w {
+      display: inline-block;
+      margin-right: 0.22em;
+      color: #c9c1b4;
+    }
+    #s7-sub {
+      position: absolute;
+      left: 120px;
+      top: 520px;
+      width: 760px;
+      font-size: 38px;
+      font-weight: 500;
+      line-height: 1.25;
+      color: #5f5a52;
+    }
+    #s7-cta {
+      position: absolute;
+      left: 120px;
+      top: 720px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 36px;
+      font-weight: 700;
+      color: #2455c3;
+    }
+    #s7-cta svg {
+      width: 36px;
+      height: 36px;
+    }
+    #s7-card {
+      position: absolute;
+      left: 940px;
+      top: 300px;
+      width: 860px;
+      padding: 40px 44px 44px;
+      background: #ffffff;
+      border: 1.5px solid #e4ded3;
+      border-radius: 18px;
+      box-shadow: 0 24px 60px rgba(29, 31, 35, 0.12), 0 2px 6px rgba(29, 31, 35, 0.06);
+    }
+    #s7-name {
+      font-size: 46px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    #s7-role {
+      margin-top: 4px;
+      font-size: 28px;
+      color: #5f5a52;
+    }
+    .s7-row {
+      margin-top: 26px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 29px;
+      font-weight: 500;
+      white-space: nowrap;
+      letter-spacing: -0.005em;
+    }
+    .s7-row svg {
+      width: 32px;
+      height: 32px;
+      flex: none;
+    }
+    #s7-sep {
+      margin-top: 30px;
+      height: 1.5px;
+      background: #ece6dc;
+    }
+  </style>
+  <div id="root" data-composition-id="s7" data-width="1920" data-height="1080">
+    <div id="s7-all">
+      <div id="s7-brand">
+        <svg id="s7-mark" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path id="s7-m-doc" pathLength="100" d="M16 5h22l13 13v37a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z" stroke="#1d1f23" stroke-width="3.6" />
+          <path id="s7-m-fold" pathLength="100" d="M38 5v13h13" stroke="#1d1f23" stroke-width="3.6" />
+          <path id="s7-m-l1" pathLength="100" d="M21 27h20" stroke="#1d1f23" stroke-width="3.6" />
+          <path id="s7-m-l2" pathLength="100" d="M21 35h13" stroke="#1d1f23" stroke-width="3.6" />
+          <path id="s7-m-ck" pathLength="100" d="M21 46l6 6 13-13" stroke="#2455c3" stroke-width="4.4" />
+        </svg>
+        <div id="s7-word"><span class="b"><span class="l">S</span><span class="l">o</span><span class="l">l</span><span class="l">l</span><span class="l">e</span><span class="l">c</span><span class="l">i</span><span class="l">t</span><span class="l">o</span></span> <span class="r"><span class="l">F</span><span class="l">a</span><span class="l">t</span><span class="l">t</span><span class="l">u</span><span class="l">r</span><span class="l">e</span></span></div>
+      </div>
+      <div id="s7-h"><span class="w">Cerchiamo</span><span class="w">un'azienda</span><span class="w">pilota.</span></div>
+      <div id="s7-sub">Proviamo Sollecito Fatture insieme, su un caso reale.</div>
+      <div id="s7-cta">
+        Contattami per una prima sperimentazione.
+        <svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </div>
+
+      <div id="s7-card">
+        <div id="s7-name">Piergiuseppe Fava</div>
+        <div id="s7-sep"></div>
+        <div class="s7-row" id="s7-mail">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
+          piergiuseppefava@gmail.com
+        </div>
+        <div class="s7-row" id="s7-in">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          www.linkedin.com/in/piergiuseppe-fava-647347314
+        </div>
+        <!-- GitHub: da aggiungere quando il repository del progetto esiste (non inventare il link).
+        <div class="s7-row" id="s7-gh"> ... </div> -->
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      // il marchio si disegna e la scritta si accende
+      tl.set(["#s7-m-doc", "#s7-m-fold", "#s7-m-l1", "#s7-m-l2", "#s7-m-ck"], { strokeDasharray: "100 120" }, 0);
+      tl.fromTo("#s7-m-doc", { strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 0.55, ease: "power2.inOut" }, 0.05);
+      tl.fromTo("#s7-m-fold", { strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 0.22, ease: "power2.out" }, 0.45);
+      tl.fromTo(["#s7-m-l1", "#s7-m-l2"], { strokeDashoffset: 110 },
+        { strokeDashoffset: 0, duration: 0.2, ease: "power2.out", stagger: 0.07 }, 0.5);
+      tl.fromTo("#s7-m-ck", { strokeDashoffset: 110 }, { strokeDashoffset: 0, duration: 0.3, ease: "power3.out" }, 0.72);
+      tl.fromTo("#s7-word .l", { opacity: 0.15, filter: "blur(5px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power2.out", stagger: 0.025 }, 0.2);
+
+      // la richiesta
+      tl.fromTo("#s7-h .w", { color: "#c9c1b4" },
+        { color: "#1d1f23", duration: 0.2, ease: "none", stagger: 0.1 }, 0.6);
+      tl.fromTo("#s7-sub", { opacity: 0, filter: "blur(8px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "power2.out" }, 1.15);
+
+      // i contatti, presi dall'utente
+      tl.fromTo("#s7-card", { opacity: 0, filter: "blur(10px)", scale: 0.98 },
+        { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.45, ease: "expo.out" }, 1.5);
+      tl.fromTo(["#s7-mail", "#s7-in"], { opacity: 0, filter: "blur(6px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out", stagger: 0.14 }, 1.75);
+      tl.fromTo("#s7-cta", { opacity: 0, filter: "blur(8px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "power2.out" }, 2.1);
+
+      // dissolvenza pulita
+      tl.to("#s7-all", { opacity: 0, duration: 0.42, ease: "power2.inOut" }, 4.52);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["s7"] = tl;
+    })();
+  </script>
+</template>

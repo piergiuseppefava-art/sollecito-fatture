@@ -2219,3 +2219,24 @@ che demo e video hanno funzionato. Nessuna dipendenza nuova (tolta `streamlit`).
 `data/demo/estratti/` sono quelli con i nomi coperti: per la demo con i nomi normali si
 rilancia `giornata_7_settembre` (riscrive i file). Restano i 7 punti di sicurezza rimandati
 dopo la demo e `tests/fixtures/estratti/genera.py` da formattare con `ruff format`.
+
+## Video di lancio con HyperFrames (2026-12-06)
+
+- **Cosa:** video da 45 secondi, 16:9, 1920×1080 a 30 fps, fatto con HyperFrames (HTML e GSAP)
+  in `video/hyperframes/sollecito/`. Sette scene: problema, prodotto, importa e riconcilia,
+  sollecito, controllo umano con le risposte classificate, quadro della giornata, azienda pilota
+  con i contatti. Uscita in `video/hyperframes/sollecito/renders/` (fuori dal repository).
+- **Dati:** solo la demo del 7 settembre con i nomi inventati (non quelli coperti). Catture
+  dell'interfaccia con `uv run --with playwright python -m scripts.video.cattura_lancio`
+  (2 chiamate a Claude per le risposte); numeri, fatture, IBAN e risposte nel video vengono da
+  lì. Nessuna metrica, cliente o testimonianza inventati; «Dati dimostrativi» e «Invio di prova:
+  ambiente dimostrativo» a schermo.
+- **Audio:** nessuna voce. Musica minimal dal catalogo HeyGen (si riscarica con
+  `audio_request.json`, non è nel repository) e 26 effetti sonori sincronizzati sui movimenti,
+  CC0 o Pixabay (`assets/sfx/CREDITS.md`).
+- **Decisioni:** contatti finali email e LinkedIn; GitHub fuori finché il progetto non ha un
+  repository (la riga è pronta, commentata, in `compositions/s7-pilota.html`); rosso solo su
+  ciò che è scaduto.
+
+**Aperto:** versione 9:16; link GitHub quando ci sarà il repository; i 7 punti di sicurezza
+prima di un pilota reale.

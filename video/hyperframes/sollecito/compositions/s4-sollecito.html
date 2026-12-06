@@ -1,0 +1,371 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Onest";
+      src: url("assets/fonts/Onest-wght.ttf") format("truetype");
+      font-weight: 100 900;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f5f2ec;
+      font-family: "Onest", sans-serif;
+      color: #1b2940;
+      overflow: hidden;
+    }
+    #s4-all {
+      position: absolute;
+      inset: 0;
+    }
+    #s4-head {
+      position: absolute;
+      left: 120px;
+      top: 78px;
+      font-size: 58px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      white-space: nowrap;
+    }
+    #s4-head .w {
+      display: inline-block;
+      margin-right: 0.22em;
+      color: #b8afa1;
+    }
+    .s4-card {
+      position: absolute;
+      background: #ffffff;
+      border: 1.5px solid #e5eaf2;
+      border-radius: 16px;
+      box-shadow: 0 18px 40px rgba(29, 31, 35, 0.1), 0 2px 6px rgba(29, 31, 35, 0.06);
+    }
+    #s4-main {
+      left: 120px;
+      top: 200px;
+      width: 1060px;
+      height: 470px;
+      padding: 34px 40px;
+    }
+    #s4-main-in {
+      opacity: 0;
+    }
+    .s4-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 30px;
+      font-weight: 700;
+    }
+    .s4-bars {
+      display: flex;
+      gap: 4px;
+    }
+    .s4-bars i {
+      width: 7px;
+      height: 26px;
+      border-radius: 3px;
+      background: #c3d5fb;
+    }
+    .s4-bars i:first-child {
+      background: #2455c3;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 28px;
+      font-weight: 600;
+      padding: 1px 14px;
+      border-radius: 999px;
+      line-height: 1.3;
+    }
+    .chip::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .chip.warn {
+      color: #a4610b;
+      background: #fdf1df;
+    }
+    .chip.crit {
+      color: #b4322b;
+      background: #fbe9e7;
+    }
+    .s4-name {
+      margin-top: 12px;
+      font-size: 44px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+    .s4-name span {
+      font-size: 28px;
+      font-weight: 500;
+      color: #5a6a82;
+      letter-spacing: 0;
+    }
+    .s4-grid {
+      margin-top: 30px;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      row-gap: 26px;
+      column-gap: 24px;
+    }
+    .s4-f label {
+      display: block;
+      font-size: 28px;
+      color: #5a6a82;
+    }
+    .s4-f b {
+      display: block;
+      margin-top: 4px;
+      font-size: 32px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .s4-f b.crit {
+      color: #b4322b;
+    }
+    .s4-span2 {
+      grid-column: span 2;
+    }
+    #s4-rowcopy {
+      position: absolute;
+      left: 120px;
+      top: 210px;
+      width: 860px;
+      height: 96px;
+      padding: 12px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .s4-ra {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 28px;
+      font-weight: 600;
+    }
+    .s4-ra .chip {
+      margin-left: auto;
+    }
+    .s4-ra b {
+      font-weight: 700;
+      min-width: 190px;
+      text-align: right;
+    }
+    .s4-rb {
+      font-size: 28px;
+      color: #5a6a82;
+    }
+    #s4-lock {
+      left: 1220px;
+      top: 200px;
+      width: 580px;
+      height: 470px;
+      padding: 30px 24px;
+    }
+    .s4-lh {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 32px;
+      font-weight: 700;
+    }
+    .s4-ico {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background: #e8effd;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+    }
+    .s4-ico svg {
+      width: 28px;
+      height: 28px;
+    }
+    .s4-ld {
+      margin-top: 12px;
+      font-size: 28px;
+      line-height: 1.3;
+      color: #5a6a82;
+    }
+    .s4-tile {
+      margin-top: 12px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: #f3f7fd;
+      border: 1.5px solid #dce8ff;
+      font-size: 28px;
+      white-space: nowrap;
+    }
+    .s4-tile label {
+      color: #5a6a82;
+    }
+    .s4-tile b {
+      margin-left: auto;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .s4-tile svg {
+      width: 22px;
+      height: 22px;
+      flex: none;
+    }
+    #s4-steps-h {
+      position: absolute;
+      left: 120px;
+      top: 712px;
+      font-size: 28px;
+      font-weight: 600;
+      color: #5f5a52;
+    }
+    #s4-track {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+    .s4-step {
+      position: absolute;
+      top: 812px;
+      width: 330px;
+      text-align: center;
+    }
+    .s4-step b {
+      display: block;
+      font-size: 30px;
+      font-weight: 700;
+    }
+    .s4-step span {
+      display: block;
+      font-size: 28px;
+      color: #5a6a82;
+      margin-top: 2px;
+    }
+    .s4-step em {
+      display: block;
+      font-style: normal;
+      font-size: 28px;
+      font-weight: 600;
+      color: #2455c3;
+      margin-top: 2px;
+    }
+  </style>
+  <div id="root" data-composition-id="s4" data-width="1920" data-height="1080">
+    <div id="s4-all">
+    <div id="s4-head">
+      <span class="w">Il</span><span class="w">sollecito</span><span class="w">giusto.</span><span class="w">Al</span><span class="w">momento</span><span class="w">giusto.</span>
+    </div>
+
+    <!-- Il sollecito vero (Sollecito 1 · C.M.B. Strutture S.r.l.) -->
+    <div class="s4-card" id="s4-main">
+      <div id="s4-main-in">
+        <div class="s4-top">
+          <span class="s4-bars"><i></i><i></i><i></i></span>Sollecito 1
+          <span class="chip warn">Da approvare</span>
+        </div>
+        <div class="s4-name">C.M.B. Strutture S.r.l. <span>· proposto il 07/09/2026</span></div>
+        <div class="s4-grid">
+          <div class="s4-f"><label>Fatture</label><b>1243/2026</b></div>
+          <div class="s4-f"><label>Importo</label><b>7.985,42 €</b></div>
+          <div class="s4-f"><label>Ritardo massimo</label><b class="crit">11 giorni</b></div>
+          <div class="s4-f"><label>Canale</label><b>Email</b></div>
+          <div class="s4-f s4-span2"><label>Destinatario</label><b>giorgio.cassina@c-m-b-strutture.example</b></div>
+        </div>
+      </div>
+    </div>
+    <div id="s4-rowcopy">
+      <div class="s4-ra">1243/2026<span class="chip crit">Scaduta</span><b>7.985,42 €</b></div>
+      <div class="s4-rb">C.M.B. Strutture S.r.l.</div>
+    </div>
+
+    <!-- Dati calcolati dal codice -->
+    <div class="s4-card" id="s4-lock">
+      <div class="s4-lh">
+        <div class="s4-ico"><svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+        Dati calcolati dal codice
+      </div>
+      <div class="s4-ld">Non si modificano a mano: vengono da fatture e incassi.</div>
+      <div class="s4-tile" id="s4-t0"><svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><label>Fattura</label><b>1243/2026</b></div>
+      <div class="s4-tile" id="s4-t1"><svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><label>Scadenza</label><b>27/08/2026</b></div>
+      <div class="s4-tile" id="s4-t2"><svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><label>Residuo</label><b>7.985,42 €</b></div>
+      <div class="s4-tile" id="s4-t3"><svg viewBox="0 0 24 24" fill="none" stroke="#2455c3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><label>IBAN</label><b>IT79J0351211102000483908741</b></div>
+    </div>
+
+    <!-- I passi configurati per l'azienda (config/tenants/lorvani.yaml) -->
+    <div id="s4-steps-h">Passi del sollecito, configurati per l'azienda</div>
+    <svg id="s4-track" viewBox="0 0 1920 1080" fill="none">
+      <path id="s4-tr-base" pathLength="100" d="M285 784H1635" stroke="#d5dce8" stroke-width="4" stroke-linecap="round" />
+      <path id="s4-tr-prog" pathLength="100" d="M285 784H1635" stroke="#2455c3" stroke-width="4" stroke-linecap="round" />
+      <circle class="s4-node" id="s4-n0" cx="285" cy="784" r="15" fill="#ffffff" stroke="#8fb0f7" stroke-width="4" />
+      <circle class="s4-node" id="s4-n1" cx="622.5" cy="784" r="15" fill="#ffffff" stroke="#8fb0f7" stroke-width="4" />
+      <circle class="s4-node" id="s4-n2" cx="960" cy="784" r="15" fill="#ffffff" stroke="#8fb0f7" stroke-width="4" />
+      <circle class="s4-node" id="s4-n3" cx="1297.5" cy="784" r="15" fill="#ffffff" stroke="#8fb0f7" stroke-width="4" />
+      <circle class="s4-node" id="s4-n4" cx="1635" cy="784" r="15" fill="#ffffff" stroke="#8fb0f7" stroke-width="4" />
+    </svg>
+    <div class="s4-step" id="s4-s0" style="left: 120px"><b>Sollecito 1</b><span>cortese · email</span><em>10 gg dopo la scadenza</em></div>
+    <div class="s4-step" id="s4-s1" style="left: 457.5px"><b>Sollecito 2</b><span>fermo · email</span><em>dopo 15 gg</em></div>
+    <div class="s4-step" id="s4-s2" style="left: 795px"><b>Telefonata</b><span>attività per una persona</span><em>dopo 10 gg</em></div>
+    <div class="s4-step" id="s4-s3" style="left: 1132.5px"><b>Messa in mora</b><span>lettera per la PEC</span><em>dopo 15 gg</em></div>
+    <div class="s4-step" id="s4-s4" style="left: 1470px"><b>Recupero legale</b><span>attività da approvare</span><em>dopo 30 gg</em></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      // la rata scaduta diventa il sollecito
+      tl.fromTo("#s4-main", { clipPath: "inset(10px 200px 364px 0px round 12px)" },
+        { clipPath: "inset(0px 0px 0px 0px round 16px)", duration: 0.55, ease: "expo.out" }, 0);
+      tl.fromTo("#s4-rowcopy", { opacity: 1 }, { opacity: 0, duration: 0.18, ease: "power2.in" }, 0.08);
+      tl.fromTo("#s4-main-in", { opacity: 0, filter: "blur(6px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power2.out" }, 0.2);
+
+      // titolo
+      tl.fromTo("#s4-head .w", { color: "#b8afa1" },
+        { color: "#1d1f23", duration: 0.2, ease: "none", stagger: 0.09 }, 0.45);
+
+      // dati calcolati dal codice: tessere bloccate
+      tl.fromTo("#s4-lock", { opacity: 0, filter: "blur(8px)", scale: 0.98 },
+        { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.4, ease: "expo.out" }, 1.3);
+      ["#s4-t0", "#s4-t1", "#s4-t2", "#s4-t3"].forEach((sel, i) => {
+        tl.fromTo(sel, { opacity: 0, scale: 1.08, filter: "blur(6px)" },
+          { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.32, ease: "expo.out" }, 1.95 + i * 0.3);
+      });
+
+      // i passi dell'azienda; la luce scorre dal cortese al più fermo
+      tl.fromTo("#s4-steps-h", { opacity: 0, filter: "blur(8px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 3.75);
+      tl.set(["#s4-tr-base", "#s4-tr-prog"], { strokeDasharray: "100 120", strokeDashoffset: 110 }, 0);
+      tl.to("#s4-tr-base", { strokeDashoffset: 0, duration: 0.6, ease: "power2.inOut" }, 3.85);
+      tl.fromTo(".s4-node", { opacity: 0, scale: 0.4, transformOrigin: "50% 50%" },
+        { opacity: 1, scale: 1, duration: 0.3, ease: "expo.out", stagger: 0.1 }, 3.9);
+      tl.fromTo(".s4-step", { opacity: 0, filter: "blur(8px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out", stagger: 0.1 }, 3.95);
+      const fills = ["#4c7ff0", "#2455c3", "#1d48a9", "#12264a", "#0e1f3d"];
+      tl.to("#s4-n0", { fill: fills[0], stroke: fills[0], duration: 0.2, ease: "power2.out" }, 4.7);
+      tl.to("#s4-tr-prog", { strokeDashoffset: 0, duration: 2.0, ease: "power1.inOut" }, 4.9);
+      for (let i = 1; i < 5; i++) {
+        tl.to("#s4-n" + i, { fill: fills[i], stroke: fills[i], duration: 0.2, ease: "power2.out" }, 4.9 + i * 0.5 - 0.05);
+      }
+
+      // uscita su un solo palco
+      tl.to("#s4-all", { opacity: 0, filter: "blur(10px)", duration: 0.24, ease: "power3.in" }, 7.62);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["s4"] = tl;
+    })();
+  </script>
+</template>

@@ -24,3 +24,15 @@ synthetic/output/
 .DS_Store
 .idea/
 .vscode/
+
+# Video HyperFrames: dipendenze, cache e uscite si rifanno; la musica viene dal catalogo
+# HeyGen (si riscarica con audio_request.json), le catture da scripts/video/cattura_lancio.py
+video/hyperframes/node_modules/
+video/hyperframes/sollecito/.hyperframes/
+video/hyperframes/sollecito/.media/
+video/hyperframes/sollecito/.thumbnails/
+video/hyperframes/sollecito/.waveform-cache/
+video/hyperframes/sollecito/renders/
+video/hyperframes/sollecito/cattura/
+video/hyperframes/sollecito/prove/
+video/hyperframes/sollecito/assets/bgm/
