@@ -902,7 +902,7 @@ Tutto il resto è pronto e provato: la demo si prepara in un minuto e la prova a
 Test: 448 passati più quello lento sull'anno (13 nuovi).
 
 ### Fatto
-- **Simulazione dell'anno come test** (`tests/test_anno_completo.py`, `uv run pytest -m lento`,
+- **Simulazione dell'anno come test** (`tests/end_to_end/test_anno_completo.py`, `uv run pytest -m lento`,
   circa 1 minuto, esclusa dal giro normale): dataset seed 42 completo importato, riconciliato e
   sollecitato giorno per giorno dal 1/11/2025 al 31/10/2026; zero abbinamenti automatici
   sbagliati, zero solleciti a chi aveva pagato, zero errori di calendario e di sequenza.
@@ -1074,7 +1074,7 @@ data nel nome del file, poi ultima data contabile. Movimenti elaborati e rimasti
 bloccano: sospendono il cliente ipotizzato (regola che c'era già) e la pagina Giornata li
 segnala. Azioni approvate rimaste ferme: tolto il blocco, ricontrollo di residui e importi;
 oltre `send_max_delay_days` giorni lavorativi dall'approvazione tornano in approvazione.
-Test: 14 nuovi in `tests/test_bank_data.py` (scritti prima, fallivano); 448 di prima con esito
+Test: 14 nuovi in `tests/reconciliation/test_bank_data.py` (scritti prima, fallivano); 448 di prima con esito
 identico (ai loro preparativi una riga, `make.statements_up_to_date`); test lento sull'anno e
 numeri della demo del 7/9 invariati.
 
@@ -1111,7 +1111,7 @@ la data degli incassi del motore); prima resta fuori dal sollecito, con l'esito
 `riba_in_attesa` nel registro. Le altre rate scadute dello stesso cliente si sollecitano come
 prima. Oltre `dunning.riba_outcome_days` (predefinito 10) una Ri.Ba. senza esito compare nella
 pagina Giornata da verificare con la banca: non si perde in silenzio (es. effetto mai
-presentato). Test: 6 in `tests/test_riba.py` (3 fallivano prima, 3 confermano insoluto e
+presentato). Test: 6 in `tests/reconciliation/test_riba.py` (3 fallivano prima, 3 confermano insoluto e
 bonifici come prima); i 448 di prima con esito identico; test lento e demo del 7/9 invariati.
 
 **Cosa resta aperto.**
@@ -1130,7 +1130,7 @@ partito (`verifica-invio MESSAGGIO --partito|--non-partito`, o i due pulsanti in
 errore di connessione (nulla consegnato) lo rimette in bozza come prima. Nel database un indice
 unico impedisce due azioni di sollecito valide per la stessa pratica, livello e giorno (la
 chiave di idempotenza della specifica). Migrazione `0239ef767b9e` (stato `sending`, indice;
-nessun doppione nei dati esistenti). Test: 7 in `tests/test_send_once.py` (4 fallivano prima;
+nessun doppione nei dati esistenti). Test: 7 in `tests/messaging/test_send_once.py` (4 fallivano prima;
 i due T-02 letterali passavano già); i 448 di prima con esito identico; test lento e demo
 invariati.
 
@@ -1154,7 +1154,7 @@ nome. Soglie in `messaging.volume_guard` (`factor`, `window_days`, `min_messages
 dell'azienda: «Sospendi gli invii» con il motivo (pagina Giornata, `sospendi-invii`) fino a
 «Riprendi gli invii»; interruttore generale per tutte le aziende: `SOLLECITO_INVII_SOSPESI=1`
 in `.env`. Gli interruttori fermano l'invio, non il motore. Test: 7 in
-`tests/test_send_guard.py` (5 fallivano prima, 2 confermano che i volumi normali partono); i
+`tests/messaging/test_send_guard.py` (5 fallivano prima, 2 confermano che i volumi normali partono); i
 448 di prima con esito identico; test lento e demo del 7/9 invariati (3 messaggi, sotto la
 soglia minima).
 
@@ -1178,7 +1178,7 @@ manuale con il motivo. Da soli partono solo la richiesta di documenti (che in qu
 comunque dall'approvazione, come prima) e la risposta automatica. Una risposta collegata a mano
 da una persona vale come verificata. Soglia di confidenza per agire da soli portata a 0,85
 (specifica, sez. 7) in `lorvani.yaml`, nel modello e nei valori predefiniti; 0,90 resta per ciò
-che tocca il cliente o i contatti. Test: 5 in `tests/test_reply_senders.py` (4 fallivano
+che tocca il cliente o i contatti. Test: 5 in `tests/replies/test_reply_senders.py` (4 fallivano
 prima); i 448 di prima con esito identico (uno, il collegamento a mano, ha guidato la regola
 della risposta verificata); test lento e demo invariati.
 
@@ -1220,7 +1220,7 @@ di posta pubblici (gmail.com, libero.it, PEC dei gestori…, elenco `PUBLIC_DOMA
 (collegamento a mano). Nella coda, «Aggiungi come referente» (pagina Risposte, `referente
 MESSAGGIO [--ruolo administration]`): il mittente diventa un referente attivo del cliente, con
 ruolo `other` per default (riconosciuto, ma non destinatario dei solleciti); poi «Classifica di
-nuovo» fa agire la risposta. Test: 4 in `tests/test_reply_senders.py` (2 fallivano prima, 2
+nuovo» fa agire la risposta. Test: 4 in `tests/replies/test_reply_senders.py` (2 fallivano prima, 2
 confermano domini pubblici e condivisi); 493 test passati; test lento e demo invariati.
 - **Mai un sollecito di livello più basso di quello della pratica** (verifica chiesta
   dall'utente, 2026-11-24): prima della regola unica un'azione era superata solo perché
@@ -1251,7 +1251,7 @@ importati in un altro formato: file rifiutato con l'anomalia `estratto_in_altro_
 anche per il CSV). Movimenti salvati con la stessa funzione e la stessa chiave per tutti i
 formati. Schema ufficiale in `schemas/camt053/` (con l'impronta); migrazione `8f914e425898`
 (tipi di file `bank_statement_camt053` e `bank_statement_cbi`). Pagina Giornata: si caricano
-anche file `.xml`. Test: 11 in `tests/test_camt053.py`; 505 passati; misura della
+anche file `.xml`. Test: 11 in `tests/importers/test_camt053.py`; 505 passati; misura della
 riconciliazione con il CSV reimportato identica alla Fase 5 (98,5%, zero sbagliati); test
 lento e demo invariati.
 
@@ -1272,7 +1272,7 @@ i conti con `statement_required`). Sblocco manuale: pagina Giornata (motivo e no
 nota obbligatori, nel registro (`bank_statement_block_released`). Saldi di ogni estratto nel
 registro (`bank_statement_balance`). Fixture generate da `tests/fixtures/estratti/genera.py`
 (le tre di prima identiche byte per byte; tre nuove, validate). Test: 9 in
-`tests/test_statement_balances.py`; 514 passati; test lento e demo invariati.
+`tests/importers/test_statement_balances.py`; 514 passati; test lento e demo invariati.
 
 **Decisioni prese.**
 - Il primo estratto con i saldi di un conto non ha un precedente: si controlla solo la quadratura.
@@ -1292,7 +1292,7 @@ cartella. **Misura della riconciliazione sui due formati, seed 42: rapporti iden
 riga** (98,5% senza intervento, zero sbagliati); anche la misura dei solleciti dell'anno è
 identica (diverso solo il tempo di esecuzione). Il dataset CSV generato oggi coincide con quello
 esistente in ogni file (nel manifest compare in più il parametro `foreign_terms`, aggiunto al
-generatore dopo l'ultima rigenerazione). Test: 1 nuovo in `tests/test_synthetic.py` (movimenti
+generatore dopo l'ultima rigenerazione). Test: 1 nuovo in `tests/end_to_end/test_synthetic.py` (movimenti
 camt.053 letti dall'applicazione identici al CSV campo per campo); 515 passati; test lento e demo
 invariati.
 
@@ -1320,7 +1320,7 @@ generatore camt.053 ora manda gli accrediti Ri.Ba. dello stesso giorno in distin
 riconciliazione sul seed 42 in camt.053 con le distinte: rapporto identico al CSV riga per
 riga** (98,5%, zero sbagliati). Fixture `camt053_distinte.xml` (valida contro lo schema): una
 distinta che somma, una che non somma, una senza importi. Test: 4 nuovi in
-`tests/test_camt053.py`; 519 passati; test lento e demo invariati.
+`tests/importers/test_camt053.py`; 519 passati; test lento e demo invariati.
 
 ## Invio email reale con Brevo (piano approvato il 2026-11-25)
 
@@ -1371,7 +1371,7 @@ più cadere la ricezione: si registra nel log, la risposta è salvata.
 
 Cambiamento di un test esistente: `test_mai_email_reali_in_sviluppo` ora si aspetta il messaggio
 «mailpit o brevo» (prima «solo mailpit»); il resto del test è uguale. Test: 23 nuovi in
-`tests/test_real_sending.py`, tra cui l'account Brevo di un'azienda sospeso (e i suoi invii
+`tests/messaging/test_real_sending.py`, tra cui l'account Brevo di un'azienda sospeso (e i suoi invii
 fermati con l'interruttore) mentre la seconda azienda invia con il suo; 542 passati.
 
 ### Passo 2 — Esiti di consegna: consegnato, rimbalzi, reclami (fatto, 2026-11-25)
@@ -1409,7 +1409,7 @@ respinti negli ultimi 30 giorni, e dice se i messaggi vanno a Mailpit o a Brevo.
 
 Scelta da far notare: un sollecito respinto resta un passo eseguito della pratica (non si
 rifà da solo); la persona corregge l'indirizzo e lo rimanda. Test: 17 nuovi in
-`tests/test_delivery.py` (lettura e paginazione, T-14, secondo referente, 72 ore, spam,
+`tests/messaging/test_delivery.py` (lettura e paginazione, T-14, secondo referente, 72 ore, spam,
 allarme, eventi di un'altra azienda ignorati, sincronizzazione); 559 passati.
 
 ### Passo 3 — Guida DNS per l'azienda e controllo dei record (fatto, 2026-11-25)
@@ -1431,7 +1431,7 @@ d'uscita 1 se manca qualcosa; per le aziende su Mailpit non controlla nulla. Pro
 resolver su un dominio pubblico (brevo.com). Scheda della prova reale per l'utente in
 `docs/PROVA_INVIO_REALE.md` (dominio, account Brevo, record, caselle, cosa guardare).
 
-Test: 5 nuovi in `tests/test_dns_check.py` (DNS finto: tutto a posto, dominio vuoto, errori
+Test: 5 nuovi in `tests/messaging/test_dns_check.py` (DNS finto: tutto a posto, dominio vuoto, errori
 frequenti, DNS lento, `valida --dns`); 564 passati; test lento passato; preparazione della demo
 del 7 settembre con gli stessi numeri (e quelli di `docs/DEMO.md`); prova a vuoto con Claude
 non eseguita (2 chiamate, non necessaria: nessun cambiamento nel percorso delle risposte).
@@ -1535,7 +1535,7 @@ anche per SES (`MAIL_TRANSPORT=ses`). Nei test le variabili `SES_*` e `AWS_*` so
 `scripts/prova_invio.py prepara` scrive la prova per SES (`--servizio brevo` per Brevo).
 Scheda per l'utente `docs/PROVA_SES.md`, permessi IAM in `docs/aws/iam-sollecito-prova.json`.
 Cambiamento di un test esistente: il messaggio di `MAIL_TRANSPORT` sconosciuto ora dice
-«mailpit, ses o brevo». Test: 20 nuovi in `tests/test_ses_sending.py`; 587 passati; test lento
+«mailpit, ses o brevo». Test: 20 nuovi in `tests/messaging/test_ses_sending.py`; 587 passati; test lento
 passato. **Resta:** `valida --dns` per le aziende SES non fa ancora nulla (passo 4); Website
 URL per la richiesta di produzione (dall'utente).
 
@@ -1559,7 +1559,7 @@ consegnato. Collegamento al messaggio dal tag `sollecito` dell'invio, altrimenti
 dall'identificativo di SES. **I messaggi si tolgono dalla coda solo dopo il commit** (funzione
 `after_commit` sulla sessione); se la transazione si annulla restano e si rileggono senza
 effetti doppi; i messaggi non riconosciuti restano in coda (contati come «illeggibili»).
-Test: 21 nuovi in `tests/test_ses_events.py` (eventi nella forma della documentazione SES,
+Test: 21 nuovi in `tests/messaging/test_ses_events.py` (eventi nella forma della documentazione SES,
 coda e STS finti, controllo del modello e dei permessi IAM); 608 passati.
 **Da verificare con la prova reale:** forma esatta degli eventi ricevuti, che SES accetti la
 destinazione SNS con questi permessi, rimbalzo e reclamo con il simulatore di SES.
@@ -1900,7 +1900,7 @@ rifatti, poi via Streamlit.
   ricerca, catalogo, pannello, conferma, messaggio, barra compressa, menu su telefono):
   corretti il pulsante del menu visibile su schermo grande, la ricerca sovrapposta su telefono,
   i numeri principali che andavano a capo, due badge uguali, un `eval` di htmx bloccato dalla CSP.
-- Test: 18 nuovi in `tests/test_web.py`; 653 passati, `alembic check` e `ruff` puliti.
+- Test: 18 nuovi in `tests/web/test_web.py`; 653 passati, `alembic check` e `ruff` puliti.
 
 **Aperto:** l'utente guarda l'interfaccia nel browser; poi il passo 2 (dashboard). Per la demo
 serve un utente nel database `sollecito_demo` (creato `giulia.ferri@lorvani.example`, operatore
@@ -1939,7 +1939,7 @@ video passeranno alla nuova interfaccia al passo 7.
   al ruolo sola lettura (403) e senza codice CSRF; in caso di errore si annulla tutto.
   «Abbina un incasso» e «Importa fatture» portano alle sezioni (passi 5 e 3).
 - Guardata con Playwright a 1440, 1024 e 390 pixel: nessun errore nella console.
-- Test: 10 nuovi in `tests/test_web_dashboard.py`; 663 passati, `alembic check` e `ruff` puliti.
+- Test: 10 nuovi in `tests/web/test_web_dashboard.py`; 663 passati, `alembic check` e `ruff` puliti.
 
 **Aperto:** l'utente guarda la dashboard; poi il passo 3 (fatture e dettaglio). I collegamenti
 a `/fatture/N` e `/clienti/N` portano per ora alla pagina «in arrivo».
@@ -1987,7 +1987,7 @@ esporta e contestazione, «Visualizza documento» = download dell'XML originale.
 - Sola lettura: vede tutto, nessuna azione (403 anche senza codice CSRF).
 - Guardato con Playwright a 1440 e 390 pixel (elenco, filtri, selezione, pannello, pagina,
   importazione, download): nessun errore nella console. Su telefono la tabella diventa schede.
-- Test: 12 nuovi in `tests/test_web_invoices.py`; 675 passati, `alembic check` e `ruff` puliti.
+- Test: 12 nuovi in `tests/web/test_web_invoices.py`; 675 passati, `alembic check` e `ruff` puliti.
 
 **Aperto:** l'utente guarda le fatture; poi il passo 4 (solleciti). «Sollecita» e «Abbina un
 incasso» del dettaglio portano per ora alle sezioni «in arrivo» (passi 4 e 5).
@@ -2050,7 +2050,7 @@ ora» di un solo sollecito con una piccola aggiunta al dispatcher. Nessuna dipen
   pronti, storico con filtri, nuovo sollecito da email e da attività, creazione. Corretti:
   colonne che andavano a capo, pulsante «Apri» fuori posto su telefono, tabella dei dati
   bloccati che sbordava; l'anteprima di un testo modificato perdeva la tabella HTML.
-- Test: 21 nuovi in `tests/test_web_dunning.py`; tutti passati, `alembic check` e `ruff` puliti.
+- Test: 21 nuovi in `tests/web/test_web_dunning.py`; tutti passati, `alembic check` e `ruff` puliti.
 
 **Aperto (risolto nel passo 5):** «Abbina un incasso» porta ora agli incassi del cliente. Lo
 storico degli inviati della demo è quasi tutto simulato, senza email: l'esito «risposta» lì non
@@ -2111,8 +2111,8 @@ Tre commit (5a, 5b, 5c).
   importo oltre il residuo rifiutato, annullamento, conferma IBAN. Corretti: nomi e importi che
   andavano a capo, contatto diviso su telefono, scheda della lista persa cambiando filtro,
   moduli nascosti che comparivano.
-- Test: 11 in `tests/test_web_customers.py`, 6 in `tests/test_web_schedule.py`, 8 in
-  `tests/test_web_payments.py`; 721 passati, `alembic check` e `ruff` puliti.
+- Test: 11 in `tests/web/test_web_customers.py`, 6 in `tests/web/test_web_schedule.py`, 8 in
+  `tests/web/test_web_payments.py`; 721 passati, `alembic check` e `ruff` puliti.
 
 **Aperto:** l'utente guarda clienti, scadenzario e incassi; poi il passo 6 (report,
 automazioni, impostazioni). Nella demo del 7 settembre la coda degli incassi si riempie solo
@@ -2167,9 +2167,9 @@ nuova. Sei commit (6a, 6b, 6c, tre per il 6d).
   cambio password, risposte (gestita), anomalie (risolta), simulatore senza email inviate.
   Nessun errore nella console. Corretti: indicatori che non si aggiornavano col filtro, spazi fra
   le sezioni, nota della pausa che usciva dal riquadro, nome `company` che copriva quello del menu.
-- Test: 6 in `tests/test_web_report.py`, 7 in `tests/test_web_automations.py`, 4 in
-  `tests/test_web_settings.py`, 5 in `tests/test_web_replies.py`, 3 in
-  `tests/test_web_anomalies.py`, 6 in `tests/test_web_simulator.py` (Mailpit finto); 751
+- Test: 6 in `tests/web/test_web_report.py`, 7 in `tests/web/test_web_automations.py`, 4 in
+  `tests/web/test_web_settings.py`, 5 in `tests/web/test_web_replies.py`, 3 in
+  `tests/web/test_web_anomalies.py`, 6 in `tests/web/test_web_simulator.py` (Mailpit finto); 751
   passati, `alembic check` e `ruff check` puliti.
 
 **Aperto:** l'interfaccia nuova ora copre tutte le pagine Streamlit; la vecchia dashboard resta
@@ -2202,7 +2202,7 @@ che demo e video hanno funzionato. Nessuna dipendenza nuova (tolta `streamlit`).
   pagine nuove (numeri presi dalle pagine), Mailpit senza webhook.
   **Corretto:** dopo il webhook di Mailpit le risposte si classificavano con la data vera invece
   di `SOLLECITO_OGGI` (nella demo una promessa «venerdì 18 settembre» sarebbe risultata
-  passata); test in `tests/test_replies_db.py`. Nella Stima il ritardo di partenza dice che è
+  passata); test in `tests/replies/test_replies_db.py`. Nella Stima il ritardo di partenza dice che è
   sugli ultimi 90 giorni (12,5 giorni), mentre il Report lo misura sul periodo scelto (9 giorni
   sui 12 mesi): non è una contraddizione, ma in demo sembrava.
 - **7c, video.** `scripts/video/registra.py` guida l'interfaccia web (accesso, scene 1-6 sulle
@@ -2212,7 +2212,7 @@ che demo e video hanno funzionato. Nessuna dipendenza nuova (tolta `streamlit`).
   vecchio è rimasto). `docs/LINKEDIN.md` e `docs/VIDEO.md` aggiornati.
 - **7d, via Streamlit.** Tolti `dashboard/`, `.streamlit/`, `scripts/demo/prova_12_marzo.py` e
   la dipendenza `streamlit`. I test delle funzioni dell'app usate dalle azioni di una persona
-  sono in `tests/test_azioni_operatore.py`; tolti quelli che aprivano le pagine Streamlit
+  sono in `tests/web/test_azioni_operatore.py`; tolti quelli che aprivano le pagine Streamlit
   (`test_dashboard.py`, `test_dashboard_ui.py`). Frasi d'esempio del simulatore in
   `web/views/simulator.py`. `giornata_12_marzo` crea l'utente della demo. CLAUDE.md e README
   aggiornati (la guida in `docs/GUIDA.md` resta com'era: racconta il piano iniziale).
@@ -2274,7 +2274,7 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
     tabelle nuove.
   - `app/db.py`: server, comandi e script usano `..._APP` se c'è (in produzione è obbligatorio);
     migrazioni, test e demo rifatte da zero usano il proprietario (`admin=True`).
-  - Test in `tests/test_db_roles.py` (si collegano come `sollecito_app`; contano solo i rifiuti
+  - Test in `tests/database/test_db_roles.py` (si collegano come `sollecito_app`; contano solo i rifiuti
     per permessi, codice 42501). Verificato anche dal vivo: sei URL, password sbagliata
     rifiutata, demo rifatta e interfaccia usata come `sollecito_app`.
 - **Punto 4b, isolamento per azienda (row level security).**
@@ -2290,7 +2290,7 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
     l'azienda: `sync_tenant`, i comandi `--tenant`, `web.cli`, l'accesso web (sessione e
     registro), il webhook delle risposte, la classificazione di tutte le aziende, gli script di
     misura e `prova_invio`.
-  - Test in `tests/test_db_roles.py`: ogni tabella con `tenant_id` ha la regola (tranne le due
+  - Test in `tests/database/test_db_roles.py`: ogni tabella con `tenant_id` ha la regola (tranne le due
     dell'accesso), un'azienda non vede né scrive i dati di un'altra, l'azienda resta dopo i
     commit veri, senza azienda nessuna riga.
   - Provato dal vivo come `sollecito_app`: riconciliazione e anno di solleciti con risultati
@@ -2328,7 +2328,7 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
     ricevuti e, della classificazione, riassunto, nuovo contatto e motivi. Restano date,
     categoria, fatture, importi e date promessi, indirizzo di risposta e collegamenti. Pratiche
     aperte escluse. Colonna `messages.anonymized_at` (migrazione `65c845aa5b7d`), evento
-    `messages_anonymized` senza dati personali. Test in `tests/test_privacy.py`.
+    `messages_anonymized` senza dati personali. Test in `tests/database/test_privacy.py`.
   - **Decisione aperta:** il registro `events` è in sola aggiunta e alcune descrizioni hanno
     indirizzi email (inoltri, mittenti sconosciuti): accettarlo come registro di sicurezza o
     scrivere solo identificativi.

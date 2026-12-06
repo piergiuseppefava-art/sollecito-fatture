@@ -28,7 +28,7 @@ from app.models import (
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
 from app.reconciliation.engine import reconcile
 from app.sending.dispatcher import Outbox
-from tests.test_sending import FakeSender
+from tests.messaging.test_sending import FakeSender
 
 D = date(2026, 5, 11)  # lunedì: rata del 30/4 + 10 giorni; serve l'estratto di venerdì 8/5
 HEADER = (

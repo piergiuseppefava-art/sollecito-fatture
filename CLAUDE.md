@@ -102,7 +102,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   `uv run python -m synthetic.evaluate_replies --insieme verifica [--modello ...] [--ripetizioni N]`
   · demo: `uv run python -m scripts.demo.risposte_claude [--svuota-mailpit] [--senza-api]`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
-  `tests/test_migrations.py` sul database di test
+  `tests/database/test_migrations.py` sul database di test
 - Interfaccia web (redesign): `uv run uvicorn app.api.main:app --port 8000` (http://127.0.0.1:8000)
   · sulla demo: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000`
   · utenti: `uv run python -m web.cli aggiungi --tenant lorvani --email ... --nome "..." [--ruolo admin|operator|viewer]`

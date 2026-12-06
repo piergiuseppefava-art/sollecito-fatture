@@ -26,7 +26,7 @@ from app.sending.delivery import (
 )
 from app.sending.dispatcher import Outbox
 from app.sending.transport import SendError, sender_from_env
-from tests.test_real_sending import (
+from tests.messaging.test_real_sending import (
     FIRST_DAY,
     FakeSmtp,
     fake_smtp,

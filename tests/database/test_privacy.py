@@ -11,8 +11,8 @@ from app.config.model import PrivacyConfig
 from app.models import DunningCase, Event, Message
 from app.models.enums import CaseStatus
 from app.privacy.retention import anonymize, months_before, plan
-from tests import test_replies_db as replies
-from tests.test_replies_db import FakeClassifier, classify, receive
+from tests.replies import test_replies_db as replies
+from tests.replies.test_replies_db import FakeClassifier, classify, receive
 
 cfg, tenant, customer, invoice, sent = (
     replies.cfg, replies.tenant, replies.customer, replies.invoice, replies.sent,

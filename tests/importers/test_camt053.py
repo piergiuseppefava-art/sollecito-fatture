@@ -16,7 +16,7 @@ from app.config import load_tenant_config, sync_tenant
 from app.importers.cli import import_bank
 from app.models import BankTransaction, Event, ImportIssue
 
-FIXTURES = Path(__file__).parent / "fixtures" / "estratti"
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "estratti"
 OROBICA, PADANO = "IT79J0351211102000483908741", "IT98A0889953210000455006550"
 HEADER = (
     "Data contabile;Data valuta;Dare;Avere;Divisa;Descrizione operazione;Causale;"

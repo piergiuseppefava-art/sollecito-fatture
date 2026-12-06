@@ -29,7 +29,7 @@ from synthetic.evaluate_reconciliation import evaluate as evaluate_reconciliatio
 from synthetic.params import Params
 from synthetic.validate import validate_dataset
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 FIRST_DAY = date(2026, 5, 11)  # primo sollecito della fattura di prova (vedi test_dunning)
 
 

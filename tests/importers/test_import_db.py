@@ -243,7 +243,7 @@ def test_file_di_un_altra_azienda_rifiutato(session, cfg, tenant, small_dataset,
 
 
 def test_p7m_e_xml_dello_stesso_documento(session, cfg, tenant):
-    fixtures = Path(__file__).parent / "fixtures"
+    fixtures = Path(__file__).parents[1] / "fixtures"
     results = cli.import_invoices(
         session, cfg, tenant, [fixtures / "fattura.xml.p7m", fixtures / "fattura.xml"]
     )

@@ -30,11 +30,11 @@ from app.sending.delivery import (
 )
 from app.sending.dispatcher import Outbox
 from app.sending.transport import SendError, sender_from_env
-from tests.test_real_sending import FIRST_DAY, setup_tenant
-from tests.test_ses_sending import FakeSes, fake_ses, load_ses, production_ses
+from tests.messaging.test_real_sending import FIRST_DAY, setup_tenant
+from tests.messaging.test_ses_sending import FakeSes, fake_ses, load_ses, production_ses
 
 __all__ = ["fake_ses"]  # fixture automatica del modulo importato: SES finto
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / "docs/aws/sollecito-ses.yaml"
 POLICY = ROOT / "docs/aws/iam-sollecito-prova.json"
 NOW = datetime(2026, 5, 11, 15, 0, tzinfo=UTC)

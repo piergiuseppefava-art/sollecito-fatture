@@ -13,8 +13,8 @@ from sqlalchemy import select
 from app.models import Contact, Promise
 from app.models.enums import HoldReason, MessageStatus
 from app.replies.manual import reset_reply
-from tests import test_replies_db as replies
-from tests.test_replies_db import FakeClassifier, classify, holds, receive
+from tests.replies import test_replies_db as replies
+from tests.replies.test_replies_db import FakeClassifier, classify, holds, receive
 
 cfg, tenant, customer, invoice, sent = (
     replies.cfg, replies.tenant, replies.customer, replies.invoice, replies.sent,

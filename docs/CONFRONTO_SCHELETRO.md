@@ -79,7 +79,7 @@ M = qualche giorno, L = una settimana o più.
 | ID | Stato | Note |
 | --- | --- | --- |
 | RNF-01 | Presente | Zero solleciti ingiustificati in tutte le simulazioni, ricontrollo prima dell'invio; senza estratti aggiornati o con movimenti non riconciliati motore e invio fermi (`app/reconciliation/bank_data.py`) |
-| RNF-02 | Presente | Una pratica aperta e un'azione in attesa per pratica; una sola azione di sollecito valida per pratica, livello e giorno (indice unico); messaggio «in invio» salvato prima della consegna, mai rimandato da solo (`tests/test_send_once.py`) |
+| RNF-02 | Presente | Una pratica aperta e un'azione in attesa per pratica; una sola azione di sollecito valida per pratica, livello e giorno (indice unico); messaggio «in invio» salvato prima della consegna, mai rimandato da solo (`tests/messaging/test_send_once.py`) |
 | RNF-03 | Assente | Solo locale |
 | RNF-04 | Non misurato | Anno intero simulato (~2.500 rate) in meno di 1 minuto; mai provato con 20.000 partite |
 | RNF-05 | Assente | Solo Mailpit |
@@ -93,10 +93,10 @@ M = qualche giorno, L = una settimana o più.
 
 | # | Stato | Dove / note |
 | --- | --- | --- |
-| T-01 | Presente | `tests/test_dunning.py`; giorni da configurazione (Lorvani: +10, vedi sotto) |
+| T-01 | Presente | `tests/dunning/test_dunning.py`; giorni da configurazione (Lorvani: +10, vedi sotto) |
 | T-02 | Presente | Motore rieseguito lo stesso giorno: nessun cambiamento |
 | T-03 | Presente | Livello 1 della riconciliazione; demo Fase 8: 2 solleciti fermati il giorno del pagamento |
-| T-04 | Presente | `tests/test_bank_data.py` (allarme solo in dashboard e registro: l'email con la pipeline programmata) |
+| T-04 | Presente | `tests/reconciliation/test_bank_data.py` (allarme solo in dashboard e registro: l'email con la pipeline programmata) |
 | T-05 | Presente | Rate sollecitabili per scadenza |
 | T-06 | Presente | La pratica si chiude come `paid` (non c'è un motivo `credit_note` separato) |
 | T-07 | Presente | Pagamento parziale: stesso livello con il nuovo residuo, una volta |
@@ -104,12 +104,12 @@ M = qualche giorno, L = una settimana o più.
 | T-09 | Parziale | Lacuna 9 |
 | T-10 | Presente | Blocco sulla fattura; le altre continuano (per fattura, non per rata) |
 | T-11 | Presente | Messa in mora sempre da approvare e inviata da una persona |
-| T-12 | Presente | `tests/test_riba.py` |
+| T-12 | Presente | `tests/reconciliation/test_riba.py` |
 | T-13 | Assente | Lacuna 10 |
 | T-14 | Assente | Lacuna 7 (c'è `manca_email` per i referenti senza indirizzo) |
 | T-15 | Presente | Pause 8–25 agosto e 23/12–6/1, festivi, giorni d'invio |
 | T-16 | Parziale | Il database rifiuta i collegamenti tra aziende (`test_collegamento_tra_aziende_rifiutato`); niente utenti, quindi niente 404 |
-| T-17 | Presente | `tests/test_send_guard.py` |
+| T-17 | Presente | `tests/messaging/test_send_guard.py` |
 | T-18 | Assente | Lacuna 11 |
 
 Simulazione dell'anno come test di integrazione: `uv run pytest -m lento`. La specifica la chiede

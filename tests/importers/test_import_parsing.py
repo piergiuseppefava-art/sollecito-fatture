@@ -17,7 +17,7 @@ from app.importers.fatturapa import FatturaPAError, read_fatturapa
 from app.importers.invoices import document_total, plan_installments
 from app.importers.p7m import P7mError, unwrap_p7m
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
 XML = (FIXTURES / "fattura.xml").read_bytes()
 NS = "{http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2}"
 

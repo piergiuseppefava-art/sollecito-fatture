@@ -16,9 +16,9 @@ from app.models import DunningAction, Message
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
 from app.sending.dispatcher import Outbox
 from app.sending.transport import SendResult
-from tests import test_sending as base
 from tests.conftest import assert_rejected
-from tests.test_sending import FIRST_DAY, FakeSender
+from tests.messaging import test_sending as base
+from tests.messaging.test_sending import FIRST_DAY, FakeSender
 
 # Fixture di test_sending: configurazione, azienda, cliente con referente, fattura 77/2026.
 cfg, tenant, customer, invoice = base.cfg, base.tenant, base.customer, base.invoice

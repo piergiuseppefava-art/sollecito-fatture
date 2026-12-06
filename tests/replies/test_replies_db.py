@@ -37,8 +37,8 @@ from app.replies.manual import (
     review_queue,
 )
 from app.sending.dispatcher import Outbox
-from tests import test_sending as base
-from tests.test_sending import FIRST_DAY, FakeSender, reply
+from tests.messaging import test_sending as base
+from tests.messaging.test_sending import FIRST_DAY, FakeSender, reply
 
 # Fixture di test_sending: configurazione, azienda, cliente con referente, fattura 77/2026,
 # sollecito inviato.

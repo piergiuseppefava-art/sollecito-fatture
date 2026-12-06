@@ -29,7 +29,7 @@ from app.sending.transport import (
     sender_from_env,
     ses_message_id,
 )
-from tests.test_real_sending import CONFIG, FIRST_DAY, setup_tenant
+from tests.messaging.test_real_sending import CONFIG, FIRST_DAY, setup_tenant
 
 
 def ses_delivery(**kw) -> dict:

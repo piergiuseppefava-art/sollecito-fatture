@@ -13,8 +13,8 @@ from sqlalchemy import select
 from app.dunning.engine import run_day
 from app.messaging.cli import generate
 from app.models import Contact, Event
-from tests import test_sending as base
-from tests.test_sending import FIRST_DAY, FakeSender
+from tests.messaging import test_sending as base
+from tests.messaging.test_sending import FIRST_DAY, FakeSender
 
 cfg, tenant = base.cfg, base.tenant
 

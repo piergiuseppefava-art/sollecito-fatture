@@ -21,7 +21,7 @@ from app.models import BankTransaction, Event, ImportIssue
 from app.reconciliation.bank_data import bank_data_problem
 from app.reconciliation.engine import reconcile
 
-FIXTURES = Path(__file__).parent / "fixtures" / "estratti"
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "estratti"
 DAY = date(2026, 5, 13)  # mercoledì: serve l'estratto fino al 12/5
 
 

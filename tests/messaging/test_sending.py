@@ -32,7 +32,7 @@ from tests.conftest import assert_rejected
 
 D = Decimal
 FIRST_DAY = date(2026, 5, 11)  # lunedì: rata del 30/4 + 10 giorni
-FIXTURE = Path(__file__).parent / "fixtures" / "fattura.xml"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "fattura.xml"
 
 
 class FakeSender:

@@ -27,7 +27,7 @@ from web.views import invoices as view
 
 DAY = date(2026, 5, 11)
 PASSWORD = "una-password-lunga"
-FIXTURE = Path(__file__).parent / "fixtures" / "fattura.xml"
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "fattura.xml"
 
 
 @pytest.fixture

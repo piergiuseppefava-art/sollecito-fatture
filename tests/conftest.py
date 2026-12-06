@@ -184,7 +184,8 @@ class Factory:
 
     def statements_up_to_date(self, cfg, tenant: Tenant, until: date = date(2099, 12, 31)):
         """Estratti conto di tutti i conti ricevuti fino a `until`. Per i test che non provano
-        gli estratti: senza, il motore e l'invio restano fermi (tests/test_bank_data.py)."""
+        gli estratti: senza, il motore e l'invio restano fermi
+        (tests/reconciliation/test_bank_data.py)."""
         for a in cfg.bank_accounts:
             self._add(
                 Event(tenant_id=tenant.id, actor_type="system", actor="test",

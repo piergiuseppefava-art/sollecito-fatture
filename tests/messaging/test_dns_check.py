@@ -1,6 +1,6 @@
 """Controllo dei record DNS per l'invio con Brevo (`valida SLUG --dns`), con un DNS finto."""
 
-from tests.test_real_sending import load
+from tests.messaging.test_real_sending import load
 
 DOMAIN_OK = {
     ("lorvani.example", "TXT"): ["brevo-code:0123456789abcdef", "v=spf1 include:_spf.x ~all"],
