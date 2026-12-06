@@ -5,7 +5,8 @@ Tutte le strade (webhook di Mailpit, webhook generico JSON, comando `ricevi`) ar
 - scartata se è una nostra email (Mailpit cattura anche quelle in uscita) o se non è
   indirizzata al dominio delle risposte di un'azienda configurata;
 - scartata se già ricevuta (stesso Message-ID);
-- collegata, nell'ordine, per indirizzo `pratica-<id>@` / `cliente-<id>@`, per
+- collegata, nell'ordine, per indirizzo di risposta (`pratica-<id>-<codice>@`, cercato tale e
+  quale tra i messaggi inviati: un indirizzo inventato non collega nulla), per
   In-Reply-To / References verso un nostro messaggio inviato, per mittente uguale a un
   referente noto; altrimenti resta senza cliente, da smistare a mano;
 - salvata come messaggio in entrata (`received`), da classificare (Fase 9).
@@ -27,12 +28,12 @@ from email.message import EmailMessage
 from email.utils import formataddr, getaddresses, make_msgid, parseaddr
 from functools import cache
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import CONFIG_DIR, TenantConfig, load_tenant_config
-from app.models import Contact, Customer, DunningCase, Event, Message, Tenant
+from app.models import Contact, DunningCase, Event, Message, Tenant
 from app.models.enums import (
     ActorType,
     CaseStatus,
@@ -46,7 +47,6 @@ log = logging.getLogger(__name__)
 
 ACTOR = "inbound"
 MAX_BODY_CHARS = 100_000
-REF_RE = re.compile(r"^(pratica|cliente)-(\d+)$")
 
 
 @dataclass(frozen=True)
@@ -118,26 +118,21 @@ def _link(session: Session, cfg: TenantConfig, tenant: Tenant, recipients: list[
     """(cliente, pratica, contatto, modo) per la risposta."""
     domain = cfg.messaging.reply_domain
     for address in recipients:
-        local, _, dom = address.partition("@")
-        m = REF_RE.match(local)
-        if dom != domain or not m:
+        if address.rpartition("@")[2] != domain:
             continue
-        if m.group(1) == "pratica":
-            case = session.scalar(
-                select(DunningCase).where(
-                    DunningCase.tenant_id == tenant.id, DunningCase.id == int(m.group(2))
-                )
+        sent = session.scalars(
+            select(Message)
+            .where(
+                Message.tenant_id == tenant.id,
+                Message.direction == MessageDirection.OUTBOUND,
+                func.lower(Message.reply_to) == address,
+                Message.customer_id.is_not(None),
             )
-            if case:
-                return case.customer_id, case.id, "indirizzo"
-        else:
-            customer = session.scalar(
-                select(Customer).where(
-                    Customer.tenant_id == tenant.id, Customer.id == int(m.group(2))
-                )
-            )
-            if customer:
-                return customer.id, None, "indirizzo"
+            .order_by(Message.id.desc())
+            .limit(1)
+        ).first()
+        if sent:
+            return sent.customer_id, sent.dunning_case_id, "indirizzo"
     if in_reply:
         original = session.scalar(
             select(Message).where(

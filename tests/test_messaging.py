@@ -1,6 +1,7 @@
 """Testi dei solleciti: modelli, apertura (fissa o LLM), controlli, destinatari, avvisi."""
 
 import html
+import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -156,7 +157,9 @@ def test_sollecito_cortese_in_italiano(session, cfg, tenant, customer, invoice):
     assert action.message_id == msg.id and msg.status == MessageStatus.DRAFT
     assert msg.subject == "Promemoria pagamento — Rossi Impianti S.r.l."
     assert msg.to_addresses == ["amm@cliente.example"] and msg.cc_addresses == []
-    assert msg.reply_to == f"pratica-{action.dunning_case_id}@risposte.lorvani.example"
+    assert re.fullmatch(
+        rf"pratica-{action.dunning_case_id}-[0-9a-f]{{10}}@risposte\.lorvani\.example", msg.reply_to
+    )  # codice casuale: l'indirizzo non si indovina
     body = msg.body_text
     assert "77/2026" in body and "30/04/2026" in body and "1.234,50 €" in body
     assert "IT79J0351211102000483908741" in body and "Causale: Saldo fatture 77/2026" in body

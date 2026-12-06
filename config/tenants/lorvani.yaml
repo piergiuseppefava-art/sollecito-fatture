@@ -256,7 +256,7 @@ dunning:
 messaging:
   from_name: "Ufficio amministrazione"
   from_address: "amministrazione@lorvani.example"
-  reply_to: "{ref}@risposte.lorvani.example"   # {ref} = pratica-<id> o cliente-<id>
+  reply_to: "{ref}@risposte.lorvani.example"   # {ref} = pratica-<id>-<codice> o cliente-<id>-<codice>
   phone: "035 4821190"
   payment_account: orobica                     # conto indicato per i bonifici
   languages_by_country: {IT: it}               # gli altri paesi: foreign_language

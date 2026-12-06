@@ -102,7 +102,8 @@ def test_email_con_testo_html_allegati_e_risposta_alla_pratica(session, cfg, ten
                       customer, None)  # fmt: skip
     email = build_email(cfg, msg, [pdf])
     assert email["To"] == "amm@rossi.example"
-    assert email["Reply-To"] == f"pratica-{action.dunning_case_id}@risposte.lorvani.example"
+    assert email["Reply-To"] == msg.reply_to
+    assert msg.reply_to.startswith(f"pratica-{action.dunning_case_id}-")
     assert "Ufficio amministrazione" in email["From"]
     assert email["Message-ID"].endswith("@lorvani.example>")
     parsed = message_from_bytes(bytes(email), policy=policy.default)
@@ -291,6 +292,21 @@ def test_risposta_collegata_dall_indirizzo(session, cfg, tenant, sent):
     (copy,) = forward.sent  # copia all'amministrazione
     assert copy["Subject"].startswith("[Risposta cliente]")
     assert f"pratica {action.dunning_case_id}" in copy.get_content()
+
+
+def test_indirizzo_indovinato_non_collega(session, cfg, tenant, sent):
+    """Senza il codice giusto l'indirizzo non collega la pratica (si indovinava `pratica-<id>@`)."""
+    action, msg = sent
+    case = action.dunning_case_id
+    for to in (f"pratica-{case}@risposte.lorvani.example",
+               f"pratica-{case}-0000000000@risposte.lorvani.example"):  # fmt: skip
+        raw = email_from_json({"from": "ignoto@altrove.example", "to": [to], "subject": "Re",
+                               "text": "Contestiamo tutto.", "message_id": f"x-{to}"})  # fmt: skip
+        r = ingest_raw(session, raw)
+        assert r.outcome == "salvata" and r.customer_id is None and r.case_id is None, to
+    upper = email_from_json({"from": "ignoto@altrove.example", "to": [msg.reply_to.upper()],
+                             "subject": "Re", "text": "ok", "message_id": "x-upper"})  # fmt: skip
+    assert ingest_raw(session, upper).case_id == case  # l'indirizzo vero, anche in maiuscolo
 
 
 def test_risposta_collegata_dal_riferimento(session, cfg, tenant, sent):

@@ -238,7 +238,8 @@ class MessagingConfig:
 
     from_name: str = ""
     from_address: str = ""
-    # {ref}: pratica-<id> o cliente-<id>; la risposta si collega da sola (Fase 8).
+    # {ref}: pratica-<id>-<codice> o cliente-<id>-<codice> (codice casuale); la risposta si
+    # collega da sola cercando l'indirizzo tra i messaggi inviati.
     reply_to: str = ""
     phone: str = ""
     payment_account: str = ""  # chiave di bank_accounts (vuoto = il primo)

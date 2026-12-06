@@ -13,6 +13,7 @@ recupero legale) non generano messaggi ma una scheda per chi deve agire (`task_s
 """
 
 import html
+import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -242,6 +243,9 @@ class Composer:
             if action.dunning_case_id
             else f"cliente-{customer.id}"
         )
+        # Codice casuale: l'indirizzo non si indovina; la risposta si collega cercando
+        # l'indirizzo esatto tra i messaggi inviati (app/replies/inbound.py).
+        ref = f"{ref}-{secrets.token_hex(5)}"
         attachments = (
             []
             if name == self.cfg.dunning.thank_you.template

@@ -1,8 +1,9 @@
 """Risposte da mittenti sconosciuti (lacuna d) e soglia di confidenza 0,85 della specifica.
 
-Gli indirizzi di risposta (`pratica-<id>@...`) si indovinano: una email da chi non è tra i
-referenti del cliente non deve poter fermare i solleciti (contestazione, «già pagato»,
-promessa, dilazione). Va nella coda manuale senza effetti; decide una persona.
+Gli indirizzi di risposta hanno un codice casuale, ma l'indirizzo può essere inoltrato o
+finire in mani sbagliate: una email da chi non è tra i referenti del cliente non deve poter
+fermare i solleciti (contestazione, «già pagato», promessa, dilazione). Va nella coda manuale
+senza effetti; decide una persona.
 """
 
 from decimal import Decimal

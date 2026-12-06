@@ -210,7 +210,7 @@ cambiano da account ad account: non vanno copiati da questa guida.
 >   email false a vostro nome. Partiamo con `p=none`, «solo osservazione», che non blocca nulla;
 >   dopo qualche settimana di invii regolari vi proporremo di renderlo più severo.
 > - **Risposte** (MX sul nome `risposte`): fa arrivare a noi le risposte dei clienti ai
->   solleciti, su un indirizzo dedicato come pratica-123@risposte.vostrazienda.it. La vostra
+>   solleciti, su un indirizzo dedicato come pratica-123-a1b2c3d4e5@risposte.vostrazienda.it. La vostra
 >   posta normale non cambia.
 > - **SPF**: per Brevo non serve. Se ne avete già uno (per esempio per Microsoft 365) resta com'è.
 >
