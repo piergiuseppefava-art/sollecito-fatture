@@ -72,10 +72,5 @@ def it_date(d: date) -> str:
     return d.strftime("%d/%m/%Y")
 
 
-def it_amount(value: Decimal) -> str:
-    """1234.5 -> '1.234,50' (formato dell'home banking italiano)."""
-    return f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
-
-
 MONTH_NAMES = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
                "agosto", "settembre", "ottobre", "novembre", "dicembre"]  # fmt: skip

@@ -105,8 +105,11 @@ def distinta(amt, day, ref, info, parts, with_amounts=True):
     """Movimento con più operazioni (TxDtls): (importo, riferimento, ordinante, causale)."""
     txs = ""
     for part_amt, part_ref, who, causale in parts:
-        amt_dtls = (f"            <AmtDtls><TxAmt><Amt Ccy=\"EUR\">{part_amt}</Amt></TxAmt>"
-                    "</AmtDtls>\n") if with_amounts else ""
+        amt_dtls = (
+            (f'            <AmtDtls><TxAmt><Amt Ccy="EUR">{part_amt}</Amt></TxAmt></AmtDtls>\n')
+            if with_amounts
+            else ""
+        )
         txs += f"""          <TxDtls>
             <Refs><AcctSvcrRef>{part_ref}</AcctSvcrRef></Refs>
 {amt_dtls}            <RltdPties><Dbtr><Nm>{who}</Nm></Dbtr></RltdPties>
@@ -251,25 +254,69 @@ def main() -> None:
     }
     # Distinte: 3 effetti che sommano (si dividono); 2 che non sommano e 2 senza importi
     # (restano un solo movimento). 5.000,00 + 1.000,00 + 200,00 + 120,00 = 6.320,00.
-    files["camt053_distinte.xml"] = doc(NS02, [stmt(
-        "PA-20260508", PADANO, "5000.00", "6320.00", "2026-05-07", "2026-05-08", [
-            distinta("1000.00", "2026-05-08", "PA-DIST-0001", "ACCREDITO EFFETTI SBF", [
-                ("500.00", "PA2605080001", "ROSSI IMPIANTI SRL",
-                 "EFF. N. 000101 SCAD. 08/05/2026 RIF. FT 77/2026"),
-                ("300.00", "PA2605080002", "BIANCHI METALLI SPA",
-                 "EFF. N. 000102 SCAD. 08/05/2026 RIF. FT 78/2026"),
-                ("200.00", "PA2605080003", "VERDI SRL",
-                 "EFF. N. 000103 SCAD. 08/05/2026 RIF. FT 79/2026"),
-            ]),
-            distinta("200.00", "2026-05-08", "PA-DIST-0002", "ACCREDITO EFFETTI SBF", [
-                ("100.00", "PA2605080004", "NERI SPA", "EFF. N. 000104"),
-                ("50.00", "PA2605080005", "GIALLI SRL", "EFF. N. 000105"),
-            ]),
-            distinta("120.00", "2026-05-08", "PA-DIST-0003", "ACCREDITO EFFETTI SBF", [
-                ("70.00", "PA2605080006", "BLU SRL", "EFF. N. 000106"),
-                ("50.00", "PA2605080007", "ROSA SRL", "EFF. N. 000107"),
-            ], with_amounts=False),
-        ])], "MSG-20260509-005")
+    files["camt053_distinte.xml"] = doc(
+        NS02,
+        [
+            stmt(
+                "PA-20260508",
+                PADANO,
+                "5000.00",
+                "6320.00",
+                "2026-05-07",
+                "2026-05-08",
+                [
+                    distinta(
+                        "1000.00",
+                        "2026-05-08",
+                        "PA-DIST-0001",
+                        "ACCREDITO EFFETTI SBF",
+                        [
+                            (
+                                "500.00",
+                                "PA2605080001",
+                                "ROSSI IMPIANTI SRL",
+                                "EFF. N. 000101 SCAD. 08/05/2026 RIF. FT 77/2026",
+                            ),
+                            (
+                                "300.00",
+                                "PA2605080002",
+                                "BIANCHI METALLI SPA",
+                                "EFF. N. 000102 SCAD. 08/05/2026 RIF. FT 78/2026",
+                            ),
+                            (
+                                "200.00",
+                                "PA2605080003",
+                                "VERDI SRL",
+                                "EFF. N. 000103 SCAD. 08/05/2026 RIF. FT 79/2026",
+                            ),
+                        ],
+                    ),
+                    distinta(
+                        "200.00",
+                        "2026-05-08",
+                        "PA-DIST-0002",
+                        "ACCREDITO EFFETTI SBF",
+                        [
+                            ("100.00", "PA2605080004", "NERI SPA", "EFF. N. 000104"),
+                            ("50.00", "PA2605080005", "GIALLI SRL", "EFF. N. 000105"),
+                        ],
+                    ),
+                    distinta(
+                        "120.00",
+                        "2026-05-08",
+                        "PA-DIST-0003",
+                        "ACCREDITO EFFETTI SBF",
+                        [
+                            ("70.00", "PA2605080006", "BLU SRL", "EFF. N. 000106"),
+                            ("50.00", "PA2605080007", "ROSA SRL", "EFF. N. 000107"),
+                        ],
+                        with_amounts=False,
+                    ),
+                ],
+            )
+        ],
+        "MSG-20260509-005",
+    )
     for name, text in files.items():
         (OUT / name).write_text(text, encoding="utf-8")
 

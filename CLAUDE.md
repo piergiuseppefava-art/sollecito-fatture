@@ -20,8 +20,9 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
 - python-multipart per i file caricati dall'interfaccia web (importazione fatture)
 - dnspython per il controllo dei record DNS dell'invio reale (`valida --dns`); Brevo per l'invio reale
-- Struttura cartelle: vedi `README.md` (riorganizzata il 2026-11-24; la guida in `docs/GUIDA.md`
-  descrive quella iniziale, i nomi vecchi → nuovi sono in `docs/PROGRESSO.md`)
+- Struttura cartelle: vedi `README.md` (riorganizzata il 2026-11-24 e il 2026-12-06; la guida in
+  `docs/GUIDA.md` descrive quella iniziale, i nomi vecchi → nuovi sono in `docs/PROGRESSO.md`);
+  indice dei documenti in `docs/README.md`; i test stanno in `tests/<parte>/` come in `app/`
 
 ## Regole di lavoro
 - Lavora UNA fase alla volta. Prima di scrivere codice proponi un piano e aspetta la mia conferma.

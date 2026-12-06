@@ -14,8 +14,13 @@ Meno ore spese tra fogli di calcolo ed email, meno clienti dimenticati, incassi 
 ## Parte tecnica
 
 Prototipo per aziende manifatturiere italiane, oggi provato **solo su dati sintetici** (due aziende
-finte, un anno di fatture e movimenti). Prima di caricare dati reali vanno chiusi i punti di
-sicurezza elencati in `docs/PROGRESSO.md` («Sicurezza — da fare prima del pilota»).
+finte, un anno di fatture e movimenti). La parte di codice della sicurezza è fatta (accesso e
+ruoli, isolamento tra aziende nel database, limiti, conservazione dei dati personali); prima di
+caricare dati reali restano HTTPS, record DNS dell'invio e gli accordi sulla privacy con
+l'azienda (`docs/GDPR.md`).
+
+**Da dove partire:** questa pagina per l'insieme, poi `docs/README.md` (cosa leggere e quando).
+Per vederlo funzionare: «Installazione» e la demo in «Avvio», qui sotto.
 
 ### Architettura
 
@@ -152,41 +157,50 @@ dei comandi, con le opzioni, è in `CLAUDE.md`.
 ### Struttura delle cartelle
 
 ```
-app/
+app/                 il servizio: una cartella per passo della catena (sopra)
   config/            configurazione per azienda: strutture, lettura del YAML, schema, `valida`
   models/            tabelle del database (ogni tabella ha tenant_id)
   importers/         importazione: FatturaPA XML e .p7m, CSV del gestionale, anagrafica, banca
+                     (schemi XSD ufficiali in importers/schemas/)
   receivables/       scadenzario: termini, giorni lavorativi, residui, anzianità
   reconciliation/    riconciliazione degli incassi (motore a livelli, combinazioni, causali)
   dunning/           regole ed escalation dei solleciti, decisioni di una persona
   messaging/         testi: modelli, composizione, controlli, apertura con Claude, PDF
   sending/           invio: dispatcher (ricontrollo prima dell'invio) e trasporto email
   replies/           risposte: ricezione, classificazione con Claude, azioni, coda manuale
-  reporting/         panoramica per la direzione e stima del valore del servizio
-  api/               server FastAPI: webhook e interfaccia web montata
+  reporting/         numeri per le pagine: panoramica, report, stima del valore del servizio
+  privacy/           conservazione e anonimizzazione dei messaggi
+  api/               server FastAPI: webhook, limiti delle richieste, interfaccia web montata
   pipeline.py        i passi della giornata
   db.py, identifiers.py, customer_admin.py   connessione, P.IVA e IBAN, scheda cliente
-web/                 interfaccia web (FastAPI + Jinja2 + htmx): routes/, views/, templates/, static/
+web/                 interfaccia web (Jinja2 + htmx): routes/ (indirizzi), views/ (dati delle
+                     pagine), templates/, static/; utenti con `web.cli`
 config/
   tenants/           un file YAML per azienda (+ testi personalizzati in <slug>/templates/)
   templates/         testi dei messaggi in italiano e inglese
   esempi/            modello commentato per una nuova azienda
   stima.yaml         ipotesi della pagina Stima, con le fonti
 alembic/             migrazioni del database (viste e trigger scritti a mano)
-schemas/fatturapa/   schema XSD ufficiale FatturaPA
 synthetic/           generatore deterministico del dataset finto e misure sulla verità
-scripts/             esempio del modello dati e demo (scripts/demo/)
-tests/               test automatici, un file per parte
-docs/                documentazione (sotto)
+scripts/
+  demo/              la demo del 7 settembre (preparazione e prova a vuoto)
+  video/             registrazione e montaggio del video LinkedIn, catture per quello di lancio
+  db/                utente del database dell'app (ruolo_app)
+  esempio_residui.py, prova_invio.py   verifica della Fase 1, prova dell'invio reale
+tests/               test automatici, nelle stesse cartelle di app/ (+ web/, database/,
+                     end_to_end/ e fixtures/)
+docs/                documentazione: indice in docs/README.md
+video/hyperframes/   video di lancio di 45 secondi (HyperFrames)
 ```
 
 ### Documentazione
 
+Indice completo in [`docs/README.md`](docs/README.md). I principali:
+
 | File | Contenuto |
 | --- | --- |
-| `docs/storico/scheletro.md` | Specifica di riferimento del sistema (con gli scostamenti voluti, sez. 13) |
-| `docs/storico/CONFRONTO_SCHELETRO.md` | Confronto voce per voce tra specifica e prototipo, lacune in ordine di impatto |
-| `docs/GUIDA.md` | Guida in 12 fasi con cui è stato costruito il prototipo |
 | `docs/PROGRESSO.md` | Cosa è fatto, decisioni prese, cosa resta aperto, fase per fase |
 | `docs/ONBOARDING.md` | Questionario e procedura per configurare una nuova azienda |
-| `docs/DEMO.md`, `docs/video/VIDEO.md` | Copione della demo dal vivo e del video |
+| `docs/GDPR.md` | Dati personali: cosa c'è, cosa è già fatto, cosa fare prima del pilota |
+| `docs/DEMO.md` | Copione della demo dal vivo |
+| `docs/GUIDA.md` | Guida in 12 fasi con cui è stato costruito il prototipo |

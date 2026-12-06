@@ -2365,3 +2365,24 @@ remote `origin`). Prima del caricamento controllata la storia: nessun `.env` (so
 `.env.example`), nessuna cartella `data/`, nessuna chiave o password vera. Decisione
 dell'utente: diventa pubblico solo quando il codice sarà pulito; fino ad allora il link non va
 nel video (da privato non si apre per chi guarda).
+
+## Riordino delle cartelle (2026-12-06)
+
+Richiesta dell'utente: progetto in ordine e facile da leggere, togliendo ciò che non serve.
+Il codice era già pulito (`ruff`; `vulture` con `uvx` ha trovato due sole funzioni mai usate,
+tolte: `messaging.pdf.project_path`, `synthetic.util.it_amount`). Spostamenti:
+- **Test** in `tests/<parte>/` come in `app/`: `importers`, `receivables`, `reconciliation`,
+  `dunning`, `messaging` (con l'invio), `replies`, `web` (con la stima e le azioni
+  dell'operatore), `database` (vincoli, ruoli, migrazioni, privacy), `end_to_end` (dataset
+  sintetico, anno intero, seconda azienda). `tests/fixtures/` e `conftest.py` restano.
+- **Schemi XSD**: `schemas/` → `app/importers/schemas/`.
+- **Demo**: una sola, quella del 7 settembre; parti comuni in `scripts/demo/comune.py`. Tolte le
+  demo superate delle Fasi 8-10 (`posta_12_marzo`, `risposte_claude`, `giornata_12_marzo`):
+  restano nella storia di git. I comandi citati sopra per quelle fasi non esistono più.
+- **Documenti**: indice `docs/README.md`; `docs/invio-reale/` (prove SES e Brevo, modelli AWS),
+  `docs/video/` (copioni), `docs/storico/` (specifica, confronto, brief del redesign).
+  `GUIDA`, `PROGRESSO`, `ONBOARDING`, `GDPR` e `DEMO` restano in `docs/`.
+- README: stato della sicurezza, «Da dove partire», struttura e documenti aggiornati.
+  `ruff format --check` ora pulito su tutto il repository (anche il generatore delle fixture
+  camt.053, con file generati identici).
+

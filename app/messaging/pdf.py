@@ -10,7 +10,6 @@ dati del database (intestazione, totale, scadenze) e lo dice. In ogni caso porta
 import io
 from dataclasses import dataclass
 from decimal import Decimal
-from pathlib import Path
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
@@ -197,7 +196,3 @@ def letter_pdf(title: str, text: str) -> bytes:
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, title=title, invariant=1).build(story)
     return buf.getvalue()
-
-
-def project_path(relative: str) -> Path:
-    return PROJECT_DIR / relative
