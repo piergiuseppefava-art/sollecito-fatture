@@ -1,7 +1,7 @@
 # Tre storie per il video LinkedIn (2026-12-06)
 
-Fatti usati (tutti dalla demo del 7 settembre, dati sintetici e nomi coperti, `docs/LINKEDIN.md`
-e `docs/VIDEO.md`): 743.389 € scaduti; 15 incassi su 16 abbinati da soli; Cliente Atlante paga
+Fatti usati (tutti dalla demo del 7 settembre, dati sintetici e nomi coperti, `docs/video/LINKEDIN.md`
+e `docs/video/VIDEO.md`): 743.389 € scaduti; 15 incassi su 16 abbinati da soli; Cliente Atlante paga
 13,63 € in meno (spese della sua banca) e il sistema chiede; Cliente Orione riceve il sollecito e
 promette «venerdì 18» → sospeso fino al 18/09; Cliente Uniform contesta → bloccato e inoltrato;
 Cliente Zulu va chiamato; stima: da 90 a 225 ore all'anno, 150 mila € in cassa prima se i

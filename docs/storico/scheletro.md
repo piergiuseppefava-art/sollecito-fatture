@@ -556,7 +556,7 @@ Segnala anche ciò che il prototipo fa e la specifica non prevede.
 ```
 ## 13. Scostamenti voluti del prototipo
 
-Il prototipo segue questa specifica salvo i punti sotto, scelti dopo averli misurati sui dati sintetici (dettaglio voce per voce in `docs/CONFRONTO_SCHELETRO.md`). Valgono come correzioni della specifica: le lacune si chiudono senza toccarli. Sono divisi per chi decide.
+Il prototipo segue questa specifica salvo i punti sotto, scelti dopo averli misurati sui dati sintetici (dettaglio voce per voce in `docs/storico/CONFRONTO_SCHELETRO.md`). Valgono come correzioni della specifica: le lacune si chiudono senza toccarli. Sono divisi per chi decide.
 
 **Regole del prodotto (fisse, non configurabili)**
 

@@ -3,7 +3,7 @@ Description: >-
   Sollecito: esiti di consegna di Amazon SES per un'azienda (configuration set -> SNS -> SQS,
   letti dal programma; nessun server esposto). Solo consegne, rimbalzi, reclami, rifiuti e
   ritardi: mai aperture o clic. Il configuration set va creato prima, a mano, senza
-  tracciamento (docs/PROVA_SES.md). Le risorse delle risposte arrivano con il passo 3.
+  tracciamento (docs/invio-reale/PROVA_SES.md). Le risorse delle risposte arrivano con il passo 3.
 
 Parameters:
   Nome:

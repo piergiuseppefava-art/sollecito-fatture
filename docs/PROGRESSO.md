@@ -923,7 +923,7 @@ Test: 448 passati più quello lento sull'anno (13 nuovi).
   accanto, quanto il sistema ha fatto davvero negli ultimi 90 giorni (98,4% degli incassi
   abbinati senza intervento sulla demo).
 - **Copioni:** `docs/DEMO.md` (15 minuti nei 7 passi della guida, con battute, clic, numeri
-  attesi, domande probabili, cosa fare se qualcosa va storto) e `docs/VIDEO.md` (3-4 minuti,
+  attesi, domande probabili, cosa fare se qualcosa va storto) e `docs/video/VIDEO.md` (3-4 minuti,
   scene con tempi e voce, come registrare).
 - **Bug trovato dalla prova:** la copia della fattura in PDF si rompeva all'invio per le fatture
   con riepilogo IVA a zero (clienti esteri): `Decimal(0) or 0` dà l'intero 0. Corretto, con test.
@@ -951,7 +951,7 @@ Test: 448 passati più quello lento sull'anno (13 nuovi).
 
 ### Cosa resta aperto
 - **Prova con una persona** che non conosce il progetto (criterio della fase): dell'utente.
-- **Video** da registrare (copione in `docs/VIDEO.md`).
+- **Video** da registrare (copione in `docs/video/VIDEO.md`).
 - **Invio reale** verso caselle vere (spam, lettura da telefono): prima del pilota.
 - **Fonti della stima:** link al rapporto Cerved; quota di ore risparmiate da confermare con le
   interviste; i giorni recuperati sono un obiettivo, da misurare al pilota (nei dati sintetici i
@@ -1029,7 +1029,7 @@ per gruppo. Le sezioni sopra usano i nomi di allora; ecco dove sono finiti:
 - `.env.example`: aggiunta `ANTHROPIC_API_KEY` (era in `.env` ma non nell'esempio) e
   `SOLLECITO_OGGI`. Nessuna credenziale era nel codice.
 - Comandi aggiornati in `CLAUDE.md`, `docs/DEMO.md`, `docs/ONBOARDING.md`,
-  `docs/CONFRONTO_SCHELETRO.md`. I nomi dei file di test e delle funzioni di test non sono
+  `docs/storico/CONFRONTO_SCHELETRO.md`. I nomi dei file di test e delle funzioni di test non sono
   cambiati (gli esiti si confrontano per nome).
 
 ### Decisioni prese
@@ -1429,7 +1429,7 @@ riporta.
 solo SPF, MX delle risposte verso Brevo; esito «ok», «da guardare» o «manca» per riga, codice
 d'uscita 1 se manca qualcosa; per le aziende su Mailpit non controlla nulla. Provato il
 resolver su un dominio pubblico (brevo.com). Scheda della prova reale per l'utente in
-`docs/PROVA_INVIO_REALE.md` (dominio, account Brevo, record, caselle, cosa guardare).
+`docs/invio-reale/PROVA_INVIO_REALE.md` (dominio, account Brevo, record, caselle, cosa guardare).
 
 Test: 5 nuovi in `tests/messaging/test_dns_check.py` (DNS finto: tutto a posto, dominio vuoto, errori
 frequenti, DNS lento, `valida --dns`); 564 passati; test lento passato; preparazione della demo
@@ -1437,12 +1437,12 @@ del 7 settembre con gli stessi numeri (e quelli di `docs/DEMO.md`); prova a vuot
 non eseguita (2 chiamate, non necessaria: nessun cambiamento nel percorso delle risposte).
 
 **Resta aperto:** passo 4 (prova reale con il dominio di prova, la fa l'utente: vedi
-`docs/PROVA_INVIO_REALE.md`), passo 5 (webhook di consegna e ricezione delle risposte da
+`docs/invio-reale/PROVA_INVIO_REALE.md`), passo 5 (webhook di consegna e ricezione delle risposte da
 Brevo, con il server in HTTPS: punto 5 della sicurezza).
 
 **Dominio di prova su Cloudflare (2026-11-25).** La prova reale userà
 `prove.synapseplus.it.com` (zona `synapseplus.it.com` su Cloudflare; mittente
-`amministrazione@prove…`, risposte su `risposte.prove…`). `docs/PROVA_INVIO_REALE.md` riscritto
+`amministrazione@prove…`, risposte su `risposte.prove…`). `docs/invio-reale/PROVA_INVIO_REALE.md` riscritto
 per Cloudflare: nomi da scrivere nel campo «Nome» (`prove`, `brevo1._domainkey.prove`,
 `brevo2._domainkey.prove`, `_dmarc.prove`, `risposte.prove`) e avvertenza sui CNAME DKIM in
 «Solo DNS» (Cloudflare propone «Con proxy»). Una riga sullo stesso errore nella guida per le
@@ -1533,7 +1533,7 @@ errori di SES fermano l'invio. Client AWS creato solo con le chiavi dell'azienda
 `~/.aws` né `AWS_*`) e i certificati di `certifi`. Le tre condizioni per l'invio reale valgono
 anche per SES (`MAIL_TRANSPORT=ses`). Nei test le variabili `SES_*` e `AWS_*` sono tolte.
 `scripts/prova_invio.py prepara` scrive la prova per SES (`--servizio brevo` per Brevo).
-Scheda per l'utente `docs/PROVA_SES.md`, permessi IAM in `docs/aws/iam-sollecito-prova.json`.
+Scheda per l'utente `docs/invio-reale/PROVA_SES.md`, permessi IAM in `docs/invio-reale/aws/iam-sollecito-prova.json`.
 Cambiamento di un test esistente: il messaggio di `MAIL_TRANSPORT` sconosciuto ora dice
 «mailpit, ses o brevo». Test: 20 nuovi in `tests/messaging/test_ses_sending.py`; 587 passati; test lento
 passato. **Resta:** `valida --dns` per le aziende SES non fa ancora nulla (passo 4); Website
@@ -1541,7 +1541,7 @@ URL per la richiesta di produzione (dall'utente).
 
 ### Passo 2 — Esiti di consegna da SES (fatto, 2026-11-26)
 
-**Fatto.** Modello CloudFormation `docs/aws/sollecito-ses.yaml` (parametro `Nome` = nome del
+**Fatto.** Modello CloudFormation `docs/invio-reale/aws/sollecito-ses.yaml` (parametro `Nome` = nome del
 configuration set, creato a mano prima): coda SQS `<Nome>-esiti` (14 giorni, cifrata da SQS,
 dopo 5 letture fallite i messaggi vanno in `<Nome>-esiti-scartati`), argomento SNS su cui può
 pubblicare solo SES da quel configuration set e account, iscrizione «raw» alla coda,
@@ -1593,9 +1593,9 @@ sottodominio, **`prove.synapsesolutions.eu`**, perché un'eventuale cattiva repu
 prove non tocchi il dominio principale (MAIL FROM `bounce.prove…`, risposte `risposte.prove…`).
 **Fatto (parte A):** `DOMAIN` in `scripts/prova_invio.py`, `config/tenants/prova.yaml` (fuori
 dal repository: solo il dominio sostituito, il resto invariato), permessi IAM
-(`docs/aws/iam-sollecito-prova.json`: mittente ammesso e identità), `docs/PROVA_SES.md` (nomi,
+(`docs/invio-reale/aws/iam-sollecito-prova.json`: mittente ammesso e identità), `docs/invio-reale/PROVA_SES.md` (nomi,
 record per Namecheap, MX solo con «Custom MX», sezione «Passaggio al nuovo dominio», Website
-URL), nota in cima a `docs/PROVA_INVIO_REALE.md` (scheda Brevo, ora storica). Nessun test usa
+URL), nota in cima a `docs/invio-reale/PROVA_INVIO_REALE.md` (scheda Brevo, ora storica). Nessun test usa
 il dominio; nessun cambiamento di comportamento. I risultati delle prove precedenti qui sopra
 restano con il vecchio dominio.
 **Resta (parte B, utente):** identità SES, DKIM, DMARC e MAIL FROM sul nuovo dominio, policy
@@ -1759,7 +1759,7 @@ coperti.
   giornata (1 proposta, 2 approvazioni, 3 email). Cercati i nomi originali nel database della
   demo e in Mailpit: nessuno. Restano solo parole di settore nelle causali verso i fornitori
   («Pagamento ft. … Siderurgica»).
-- `docs/LINKEDIN.md`: preparazione, sette scene di circa 75 secondi con le scritte, testo del
+- `docs/video/LINKEDIN.md`: preparazione, sette scene di circa 75 secondi con le scritte, testo del
   post con l'avviso sui dati sintetici.
 
 **Decisioni.** Officine Metalliche Lorvani (l'azienda della demo, inventata) resta con il suo
@@ -1840,7 +1840,7 @@ Tre bozze statiche (A una cosa alla volta, B cruscotto chiaro, C una sola coda):
 ## Redesign dell'interfaccia (piano approvato il 2026-12-05)
 
 L'utente non vuole più né la dashboard Streamlit né il video: nuova direzione in
-`docs/Prompt_Redesign_Gestionale_Sollecito_Fatture.md` (SaaS B2B «Premium Fintech», palette di
+`docs/storico/Prompt_Redesign_Gestionale_Sollecito_Fatture.md` (SaaS B2B «Premium Fintech», palette di
 blu, sidebar navy, Lucide, niente emoji). **Decisioni dell'utente:** FastAPI + Jinja2 + htmx
 (non React), font Onest, e gli adattamenti alle regole del progetto:
 - «Registra pagamento» → «Abbina un incasso» (movimento della banca + rata): il pagato viene
@@ -2209,7 +2209,7 @@ che demo e video hanno funzionato. Nessuna dipendenza nuova (tolta `streamlit`).
   pagine nuove, azioni fuori scena con il percorso della prova a vuoto; `SOLLECITO_URL` per un
   altro server); `monta.py` con il carattere e i blu dell'interfaccia e scritte nuove. Video
   nuovo: `data/video/sollecito_linkedin_2026-12-05.mp4` (circa 86 secondi, nomi coperti; il
-  vecchio è rimasto). `docs/LINKEDIN.md` e `docs/VIDEO.md` aggiornati.
+  vecchio è rimasto). `docs/video/LINKEDIN.md` e `docs/video/VIDEO.md` aggiornati.
 - **7d, via Streamlit.** Tolti `dashboard/`, `.streamlit/`, `scripts/demo/prova_12_marzo.py` e
   la dipendenza `streamlit`. I test delle funzioni dell'app usate dalle azioni di una persona
   sono in `tests/web/test_azioni_operatore.py`; tolti quelli che aprivano le pagine Streamlit

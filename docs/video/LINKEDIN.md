@@ -3,7 +3,7 @@
 Versione corta della demo di `docs/DEMO.md`, per il feed di LinkedIn: si guarda senza audio,
 quindi racconta tutto con scritte brevi. Formato 1080×1080: titolo in alto, registrazione dello
 schermo al centro (1080×720), scritta della scena in basso. Il video lungo per i contatti
-(3-4 minuti, con la voce) resta quello di `docs/VIDEO.md`.
+(3-4 minuti, con la voce) resta quello di `docs/video/VIDEO.md`.
 
 **Nomi coperti.** Per il video si usa il dataset con i nomi coperti: stessi dati e stessi casi
 della demo, ma i clienti si chiamano «Cliente Alfa S.r.l.», «Cliente Orione S.r.l.»… e i

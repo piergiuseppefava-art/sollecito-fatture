@@ -37,7 +37,7 @@ togli `.synapsesolutions.eu` prima di incollarli, altrimenti il nome risulta dop
 4. Attendi che SES mostri «Verified» per l'identità, DKIM «Successful» e MAIL FROM «Successful»
    (di solito minuti, al massimo 72 ore).
 5. IAM → «Users» → `sollecito-prova` → «Permissions» → la policy inline → «Edit» → JSON:
-   incolla il nuovo [`docs/aws/iam-sollecito-prova.json`](aws/iam-sollecito-prova.json)
+   incolla il nuovo [`docs/invio-reale/aws/iam-sollecito-prova.json`](aws/iam-sollecito-prova.json)
    (sostituendo di nuovo `ACCOUNT_ID`). Cambiano solo il mittente ammesso e l'identità.
 6. Prova: comandi della sezione 2 con un nuovo `--giro` (i clienti dei giri 1 e 2 sono già
    stati sollecitati).
@@ -87,7 +87,7 @@ togli `.synapsesolutions.eu` prima di incollarli, altrimenti il nome risulta dop
 
 **Esiti di consegna** (dopo il passo 10)
 11. CloudFormation (regione Milano) → «Create stack» → «With new resources» → «Upload a
-    template file»: [`docs/aws/sollecito-ses.yaml`](aws/sollecito-ses.yaml). Nome dello stack
+    template file»: [`docs/invio-reale/aws/sollecito-ses.yaml`](aws/sollecito-ses.yaml). Nome dello stack
     `sollecito-prova`, parametro `Nome` = `sollecito-prova` (il nome del configuration set).
     Avanti fino a «Submit»; dopo un paio di minuti lo stato è `CREATE_COMPLETE`. Crea:
     - la coda `sollecito-prova-esiti` (letta dal programma, messaggi tenuti 14 giorni) e la coda
@@ -109,7 +109,7 @@ togli `.synapsesolutions.eu` prima di incollarli, altrimenti il nome risulta dop
 **Utente per il programma**
 13. IAM → «Users» → «Create user» `sollecito-prova`, **senza** accesso alla console. «Add
     permissions» → «Create inline policy» → JSON: il testo di
-    [`docs/aws/iam-sollecito-prova.json`](aws/iam-sollecito-prova.json), sostituendo
+    [`docs/invio-reale/aws/iam-sollecito-prova.json`](aws/iam-sollecito-prova.json), sostituendo
     `ACCOUNT_ID` (7 volte) con il numero dell'account (12 cifre, in alto a destra nella
     console). Poi «Security credentials» → «Create access key» → «Application running outside
     AWS». Nel `.env` (mai altrove):

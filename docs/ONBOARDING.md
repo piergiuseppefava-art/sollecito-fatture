@@ -233,7 +233,7 @@ Note per noi:
   «Impostazioni» → «Tracciamento», scegliere l'anonimizzazione. Spegnerlo del tutto Brevo lo
   concede solo su richiesta, ai clienti Enterprise; nessuna intestazione SMTP lo spegne per il
   singolo messaggio. L'immagine di tracciamento che Brevo aggiunge all'HTML pesa sul punteggio
-  antispam (prova del 26/11/2026, `docs/PROVA_INVIO_REALE.md`).
+  antispam (prova del 26/11/2026, `docs/invio-reale/PROVA_INVIO_REALE.md`).
 - **Dominio di ritorno (Return-Path) e «branded subdomain».** Brevo di norma usa un suo
   dominio per il mittente della busta (Return-Path), quindi l'SPF passa per il dominio di Brevo
   e non è allineato al nostro (DMARC passa comunque grazie al DKIM). SpamAssassin lo nota

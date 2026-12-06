@@ -3,9 +3,10 @@
 Si leggono a ogni «Ricevi e classifica» o con `messaging.cli esiti`:
 - Amazon SES: dalla coda SQS `<configuration set>-esiti` dell'account AWS dell'azienda, dove
   il configuration set pubblica (via SNS) solo consegne, rimbalzi, reclami, rifiuti e
-  ritardi (modello CloudFormation `docs/aws/sollecito-ses.yaml`). Nessun server esposto: è il
-  programma a leggere la coda. I messaggi si tolgono dalla coda solo dopo il commit degli
-  effetti; un messaggio illeggibile resta e dopo 5 letture finisce nella coda degli scartati.
+  ritardi (modello CloudFormation `docs/invio-reale/aws/sollecito-ses.yaml`). Nessun server
+  esposto: è il programma a leggere la coda. I messaggi si tolgono dalla coda solo dopo il
+  commit degli effetti; un messaggio illeggibile resta e dopo 5 letture finisce nella coda
+  degli scartati.
 - Brevo: con le API (`GET /v3/smtp/statistics/events`), con la chiave API dell'account
   dell'azienda (`<account>_API_KEY` nel .env).
 Più avanti, con il server in HTTPS, potranno arrivare via webhook: gli effetti restano questi
@@ -262,8 +263,9 @@ class SqsEvents:
         except ClientError as exc:
             code = exc.response.get("Error", {}).get("Code", "")
             if "NonExistentQueue" in code or "QueueDoesNotExist" in code:
-                raise SendError(f"coda {self.queue_name} inesistente: crea le risorse con il "
-                                "modello docs/aws/sollecito-ses.yaml") from exc  # fmt: skip
+                raise SendError(f"coda {self.queue_name} inesistente: crea le risorse con "
+                                "il modello docs/invio-reale/aws/sollecito-ses.yaml"
+                                ) from exc  # fmt: skip
             raise SendError(f"esiti di consegna non letti da SES: {exc}") from exc
         except BotoCoreError as exc:
             raise SendError(f"esiti di consegna non letti da SES: {exc}") from exc

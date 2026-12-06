@@ -35,8 +35,8 @@ from tests.messaging.test_ses_sending import FakeSes, fake_ses, load_ses, produc
 
 __all__ = ["fake_ses"]  # fixture automatica del modulo importato: SES finto
 ROOT = Path(__file__).resolve().parents[2]
-TEMPLATE = ROOT / "docs/aws/sollecito-ses.yaml"
-POLICY = ROOT / "docs/aws/iam-sollecito-prova.json"
+TEMPLATE = ROOT / "docs/invio-reale/aws/sollecito-ses.yaml"
+POLICY = ROOT / "docs/invio-reale/aws/iam-sollecito-prova.json"
 NOW = datetime(2026, 5, 11, 15, 0, tzinfo=UTC)
 ACCOUNT = "123456789012"
 QUEUE_URL = f"https://sqs.eu-south-1.amazonaws.com/{ACCOUNT}/sollecito-lorvani-esiti"

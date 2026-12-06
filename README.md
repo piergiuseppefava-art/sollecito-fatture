@@ -184,9 +184,9 @@ docs/                documentazione (sotto)
 
 | File | Contenuto |
 | --- | --- |
-| `docs/scheletro.md` | Specifica di riferimento del sistema (con gli scostamenti voluti, sez. 13) |
-| `docs/CONFRONTO_SCHELETRO.md` | Confronto voce per voce tra specifica e prototipo, lacune in ordine di impatto |
+| `docs/storico/scheletro.md` | Specifica di riferimento del sistema (con gli scostamenti voluti, sez. 13) |
+| `docs/storico/CONFRONTO_SCHELETRO.md` | Confronto voce per voce tra specifica e prototipo, lacune in ordine di impatto |
 | `docs/GUIDA.md` | Guida in 12 fasi con cui è stato costruito il prototipo |
 | `docs/PROGRESSO.md` | Cosa è fatto, decisioni prese, cosa resta aperto, fase per fase |
 | `docs/ONBOARDING.md` | Questionario e procedura per configurare una nuova azienda |
-| `docs/DEMO.md`, `docs/VIDEO.md` | Copione della demo dal vivo e del video |
+| `docs/DEMO.md`, `docs/video/VIDEO.md` | Copione della demo dal vivo e del video |

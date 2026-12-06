@@ -14,7 +14,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - lxml per XML FatturaPA, rapidfuzz per abbinamenti approssimati, holidays per i festivi italiani
 - API di Claude per classificazione e generazione testi (output JSON)
 - Interfaccia web: FastAPI + Jinja2 + htmx (file in `web/static/vendor`), icone Lucide, font Onest
-  (redesign dal 2026-12-05, `docs/Prompt_Redesign_Gestionale_Sollecito_Fatture.md`); la vecchia
+  (redesign dal 2026-12-05, `docs/storico/Prompt_Redesign_Gestionale_Sollecito_Fatture.md`); la vecchia
   dashboard Streamlit è stata tolta il 2026-12-05 (passo 7)
 - Mailpit per le email in sviluppo, pytest per i test
 - uvicorn per il server FastAPI, reportlab per i PDF, httpx solo nei test (client di FastAPI)
@@ -91,7 +91,7 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · `verifica-invio MESSAGGIO --partito|--non-partito` (invio interrotto, da verificare)
   · `invia --conferma-volume` (oltre il limite di sicurezza) · `sospendi-invii --motivo ...|riprendi-invii`
   · interruttore generale: `SOLLECITO_INVII_SOSPESI=1` in `.env`
-  · invio reale (Amazon SES o Brevo, un account per azienda): `messaging.delivery` nel file + `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=ses` (o `brevo`) nel .env; prova con SES: `docs/PROVA_SES.md`, modello CloudFormation degli esiti `docs/aws/sollecito-ses.yaml`
+  · invio reale (Amazon SES o Brevo, un account per azienda): `messaging.delivery` nel file + `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=ses` (o `brevo`) nel .env; prova con SES: `docs/invio-reale/PROVA_SES.md`, modello CloudFormation degli esiti `docs/invio-reale/aws/sollecito-ses.yaml`
   · esiti di consegna dal servizio reale (consegnati, rimbalzi, spam): `uv run python -m app.messaging.cli esiti --tenant SLUG`
   · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
 - Risposte (Fase 9): `uv run python -m app.replies.cli classifica --tenant lorvani [--al ...]`
@@ -111,20 +111,20 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - Onboarding (Fase 11): `uv run python -m app.config valida [SLUG]` (controlla il file e stampa
   il riepilogo; senza slug tutte le aziende; `--dir config/esempi` per il modello)
   · modello commentato: `config/esempi/modello.yaml` · questionario: `docs/ONBOARDING.md`
-  · record DNS per l'invio con Brevo: `uv run python -m app.config valida SLUG --dns` (guida per l'azienda in `docs/ONBOARDING.md`; prova reale: `docs/PROVA_INVIO_REALE.md`)
+  · record DNS per l'invio con Brevo: `uv run python -m app.config valida SLUG --dns` (guida per l'azienda in `docs/ONBOARDING.md`; prova reale: `docs/invio-reale/PROVA_INVIO_REALE.md`)
   · seconda azienda finta: `uv run python -m synthetic.generate --tenant valbruna`
   (in `data/synthetic/valbruna-seed-42`) · misura senza toccare il database principale:
   `uv run python -m synthetic.evaluate_reconciliation data/synthetic/valbruna-seed-42 --tenant valbruna --importa --test-db`
   (uguale per `evaluate_dunning` e `review_messages`)
 - Dati personali: `docs/GDPR.md` · anonimizzazione dei messaggi oltre
   `privacy.messages_retention_months`: `uv run python -m app.privacy.cli anonimizza --tenant SLUG [--esegui]`
-- Demo (Fase 12): copione `docs/DEMO.md`, video `docs/VIDEO.md`
+- Demo (Fase 12): copione `docs/DEMO.md`, video `docs/video/VIDEO.md`
   · prepara (1 minuto, nessuna chiamata API): `uv run python -m scripts.demo.giornata_7_settembre`
   (crea anche l'utente della demo: email e password in `data/demo/accesso-demo.txt`)
   · interfaccia: `SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000`
   · prova a vuoto del copione (2 chiamate a Claude): `uv run python -m scripts.demo.prova_7_settembre`
   · ipotesi della pagina Stima: `config/stima.yaml` · test sull'anno intero: `uv run pytest -m lento`
-  · video LinkedIn (nomi coperti, copione e post): `docs/LINKEDIN.md`; dati con i nomi coperti:
+  · video LinkedIn (nomi coperti, copione e post): `docs/video/LINKEDIN.md`; dati con i nomi coperti:
   `uv run python -m synthetic.generate --nomi-coperti` (in `data/synthetic/seed-42-coperto`),
   demo da quei dati: `SOLLECITO_DEMO_DATI=seed-42-coperto uv run python -m scripts.demo.giornata_7_settembre`
   · video automatico: `uv run --with playwright python -m scripts.video.registra CARTELLA` (2 chiamate a

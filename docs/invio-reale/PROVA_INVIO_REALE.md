@@ -1,7 +1,7 @@
 # Prova reale dell'invio (passo 4 del piano dell'invio reale)
 
 > **Scheda storica (Brevo, novembre 2026).** Dal 26/11/2026 l'invio reale si prova con Amazon
-> SES (`docs/PROVA_SES.md`) e dal 1/12/2026 il dominio di prova è `prove.synapsesolutions.eu`
+> SES (`docs/invio-reale/PROVA_SES.md`) e dal 1/12/2026 il dominio di prova è `prove.synapsesolutions.eu`
 > (DNS su Namecheap), non più `prove.synapseplus.it.com` su Cloudflare. I nomi qui sotto sono
 > quelli della prova con Brevo; `scripts.prova_invio prepara --servizio brevo` usa ora il nuovo
 > dominio, che in Brevo andrebbe autenticato da capo.

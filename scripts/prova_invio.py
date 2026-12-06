@@ -1,5 +1,5 @@
-"""Prova reale dell'invio con Amazon SES (`docs/PROVA_SES.md`) o con Brevo
-(`docs/PROVA_INVIO_REALE.md`).
+"""Prova reale dell'invio con Amazon SES (`docs/invio-reale/PROVA_SES.md`) o con Brevo
+(`docs/invio-reale/PROVA_INVIO_REALE.md`).
 
     uv run python -m scripts.prova_invio prepara --caselle a@gmail.com b@outlook.com
     uv run python -m scripts.prova_invio prepara --servizio brevo --caselle ...
@@ -76,7 +76,7 @@ def write_config(inboxes: list[str], live_from: date, domain: str = DOMAIN,
     for role in data["routing"]["roles"].values():
         role["email"] = role["email"].replace("lorvani.example", domain)
     head = (
-        "# Azienda finta per la prova reale dell'invio (docs/PROVA_SES.md).\n"
+        "# Azienda finta per la prova reale dell'invio (docs/invio-reale/PROVA_SES.md).\n"
         "# Scritto da scripts/prova_invio.py; fuori dal repository (caselle personali).\n\n"
     )
     text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False, width=100)

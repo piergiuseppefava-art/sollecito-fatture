@@ -1,6 +1,6 @@
 # Confronto con `scheletro.md` (2026-11-24)
 
-Confronto voce per voce tra la specifica di riferimento (`docs/scheletro.md`) e il prototipo al commit
+Confronto voce per voce tra la specifica di riferimento (`docs/storico/scheletro.md`) e il prototipo al commit
 `ac53688`. Per ogni voce: **Presente**, **Parziale** o **Assente**, dove si trova e cosa manca.
 Verificato sul codice e sulle misure di `docs/PROGRESSO.md`. Nessun codice modificato.
 
