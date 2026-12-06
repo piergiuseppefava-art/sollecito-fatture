@@ -995,7 +995,7 @@ aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
    dominio di invio.
 6. **GDPR:** DPA art. 28 con Anthropic tra i sotto-responsabili (email dei clienti, causali),
    hosting UE, cifratura a riposo, backup, conservazione dei messaggi e anonimizzazione.
-7. **Controllo delle librerie:** `uvx pip-audit` mai eseguito (manda l'elenco dei pacchetti a
+7. ~~**Controllo delle librerie:**~~ **fatto il 2026-12-06** (nessuna vulnerabilità nota). `uvx pip-audit` mai eseguito (manda l'elenco dei pacchetti a
    un servizio esterno: chiedere prima).
 
 ## Riorganizzazione per la presentazione (2026-11-24)
@@ -2308,4 +2308,9 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
   `?token=`, che resta per Mailpit); il webhook di Mailpit risponde 404 e la documentazione
   automatica dell'API (`/docs`, `/redoc`, `/openapi.json`) è spenta. HTTPS e SPF/DKIM/DMARC
   dipendono da dove andrà il server e dal dominio: si fanno con il pilota (`valida --dns` c'è).
-- Test: 731 passati, `alembic check` e `ruff check` puliti.
+- Test: 730 passati, `alembic check` e `ruff check` puliti.
+- **Punto 7, librerie.** `pip-audit` (permesso dell'utente) sulle 58 versioni bloccate in
+  `uv.lock`, sviluppo compreso: «No known vulnerabilities found». Al servizio esterno vanno solo
+  nomi e versioni dei pacchetti. Non coperti: htmx e Lucide in `web/static/vendor` (copiati a
+  mano: si controllano a ogni aggiornamento) e gli strumenti npm del video, che non fanno parte
+  dell'app. Da rifare prima del pilota e a ogni aggiornamento delle dipendenze.

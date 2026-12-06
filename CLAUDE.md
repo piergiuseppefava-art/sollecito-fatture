@@ -59,6 +59,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (vista e trigger sono scritti a mano nella migrazione, non da autogenerate)
 - Test: `uv run pytest` (usa `TEST_DATABASE_URL`, ricrea lo schema del database `*_test`)
 - Lint e formattazione: `uv run ruff check . && uv run ruff format .`
+- Vulnerabilità note delle librerie (manda nomi e versioni a PyPI/OSV):
+  `uv export --frozen --no-hashes --no-emit-project --all-groups > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt --disable-pip --no-deps`
 - Verifica Fase 1: `uv run python -m scripts.esempio_residui` (`--commit` per salvare i dati)
 - Dataset sintetico: `uv run python -m synthetic.generate` (seed 42 in `data/synthetic/seed-42`;
   `--seed N`, `--small` per lo scenario ridotto, `--force` per rigenerare,
