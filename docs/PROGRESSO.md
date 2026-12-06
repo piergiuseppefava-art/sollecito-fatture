@@ -2335,4 +2335,12 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
 - Test: 736 passati, `alembic check` e `ruff check` puliti.
 
 **Aperto dopo la sicurezza:** HTTPS e SPF/DKIM/DMARC (con il server e il dominio del pilota),
-DPA e decisioni privacy con l'azienda (`docs/GDPR.md`), poi GitHub e le rifiniture del video.
+DPA e decisioni privacy con l'azienda (`docs/GDPR.md`), poi le rifiniture del video.
+
+## Repository su GitHub (2026-12-06)
+
+Creato **privato**: https://github.com/piergiuseppefava-art/sollecito-fatture (ramo `main`,
+remote `origin`). Prima del caricamento controllata la storia: nessun `.env` (solo
+`.env.example`), nessuna cartella `data/`, nessuna chiave o password vera. Decisione
+dell'utente: diventa pubblico solo quando il codice sarà pulito; fino ad allora il link non va
+nel video (da privato non si apre per chi guarda).
