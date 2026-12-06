@@ -59,7 +59,7 @@ def file_archive(monkeypatch, tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def test_url() -> str:
-    url = database_url(test=True)
+    url = database_url(test=True, admin=True)
     # Protezione: lo schema viene distrutto, quindi solo su un database *_test.
     assert make_url(url).database.endswith("_test"), "TEST_DATABASE_URL deve puntare a *_test"
     return url

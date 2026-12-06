@@ -45,7 +45,10 @@ e rispetta il criterio "Finita quando" di ogni fase.
 
 ## Comandi utili
 - Database: `brew services start postgresql@17` (stop: `brew services stop postgresql@17`)
-- psql: `/opt/homebrew/opt/postgresql@17/bin/psql -h localhost -U sollecito sollecito`
+- psql: `/opt/homebrew/opt/postgresql@17/bin/psql -d sollecito` (dal Mac senza password, come
+  amministratore; in rete serve la password: `pg_hba.conf` in `scram-sha-256` dal 2026-12-06)
+- Utente dell'app `sollecito_app` (dati sì, struttura e registro no; l'app lo usa se in .env ci
+  sono gli URL `..._APP`): `uv run python -m scripts.db.ruolo_app [--genera]`
 - Dipendenze: `uv sync`
 - Migrazioni: `uv run alembic upgrade head` · nuova: `uv run alembic revision --autogenerate -m "..."`
   · verifica allineamento modelli/schema: `uv run alembic check`

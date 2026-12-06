@@ -18,7 +18,7 @@ target_metadata = Base.metadata
 
 def get_url() -> str:
     # Chi chiama Alembic da codice (es. i test) può passare l'URL come attributo.
-    return config.attributes.get("database_url") or database_url()
+    return config.attributes.get("database_url") or database_url(admin=True)
 
 
 def run_migrations_offline() -> None:

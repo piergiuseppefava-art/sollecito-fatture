@@ -974,16 +974,19 @@ aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
 1. ~~**Dashboard aperta sulla rete locale**~~ **fatto il 2026-11-24:** `.streamlit/config.toml`
    con `address = "127.0.0.1"` (verificato: dall'IP del Wi-Fi non risponde più) e
    `gatherUsageStats = false` (Streamlit mandava statistiche d'uso dal browser).
-2. **Nessun login sulla dashboard:** il nome si scrive nella barra laterale. Serve un accesso
+2. ~~**Nessun login sulla dashboard:**~~ **fatto il 2026-12-05/06** (accesso dell'interfaccia
+   web, sola lettura controllata in un posto solo; HTTPS va col punto 5). il nome si scrive nella barra laterale. Serve un accesso
    protetto da password (la guida ne chiede uno solo) e HTTPS.
-3. **Solleciti fermabili da chiunque** (controllo sul mittente fatto il 2026-11-24, lacuna d;
+3. ~~**Solleciti fermabili da chiunque**~~ **fatto il 2026-12-06** (codice casuale negli
+   indirizzi di risposta). (controllo sul mittente fatto il 2026-11-24, lacuna d;
    resta il codice casuale nell'indirizzo di risposta): gli indirizzi di risposta sono sequenziali
    (`pratica-123@...`); un'email da un mittente che non è tra i referenti, se collegata per
    indirizzo, può bloccare le fatture con una «contestazione» (fino a `sblocca`) o sospendere
    5 giorni con «già pagato». Il controllo sul mittente oggi c'è solo per i documenti.
    Ipotesi: contestazione e «già pagato» da mittenti sconosciuti in coda manuale; codice
    casuale nell'indirizzo di risposta.
-4. **PostgreSQL in `trust`:** password `scram-sha-256` in `pg_hba.conf`, ruolo applicativo
+4. **PostgreSQL in `trust`:** password e utente dell'app **fatti il 2026-12-06**; resta la
+   row level security. password `scram-sha-256` in `pg_hba.conf`, ruolo applicativo
    separato da quello delle migrazioni (niente UPDATE/DELETE su `events`), row level security
    per `tenant_id`.
 5. **Server esposto:** `WEBHOOK_TOKEN` (o firma del provider) e HTTPS; SPF/DKIM/DMARC sul
@@ -2240,3 +2243,35 @@ dopo la demo e `tests/fixtures/estratti/genera.py` da formattare con `ruff forma
 
 **Aperto:** versione 9:16; link GitHub quando ci sarà il repository; i 7 punti di sicurezza
 prima di un pilota reale.
+
+## Sicurezza prima del pilota (2026-12-06)
+
+Ordine deciso con l'utente: punti 2, 3, 4 (password e utente dell'app, poi row level
+security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
+
+- **Punto 2, sola lettura.** Il ruolo si controlla nella dipendenza comune di ogni POST
+  (`web/main.py`, `action_ctx`), non più rotta per rotta; aperti a tutti solo uscita, cambio
+  della propria password e prova del catalogo (`OPEN_TO_ALL`). Il test
+  `test_sola_lettura_non_cambia_nulla` prende l'elenco delle azioni dall'applicazione e le prova
+  tutte: senza il controllo centrale trovava una rotta scoperta
+  (`/clienti/{id}/referente/{id}/{azione}`). Chi è in sola lettura riceve 403 anche per
+  un'azione che non esiste (prima 404).
+- **Punto 3, indirizzi di risposta.** `pratica-<id>-<codice>@` e `cliente-<id>-<codice>@`, codice
+  casuale di 10 caratteri esadecimali (`secrets`). La risposta si collega cercando l'indirizzo
+  esatto (senza maiuscole) tra i messaggi inviati: un indirizzo inventato o senza codice non
+  collega nulla e passa agli altri collegamenti (riferimenti, mittente). Nessuna migrazione:
+  l'indirizzo era già salvato sul messaggio, e quelli vecchi della demo continuano a funzionare.
+- **Punto 4a, password e utente dell'app.**
+  - `pg_hba.conf`: `peer` dal Mac (solo l'utente del sistema), `scram-sha-256` da rete; copia
+    della versione precedente in `pg_hba.conf.prima-della-sicurezza` accanto all'originale.
+  - Utente `sollecito_app` creato da `scripts/db/ruolo_app.py` (`--genera` scrive gli URL
+    `..._APP` in .env con una password a caso): legge e scrive i dati, nel registro `events`
+    solo aggiunta, niente struttura, trigger, `alembic_version`. Permessi dati dalla migrazione
+    `a41c7e9d2b58` (solo se l'utente esiste) e dallo script, più i privilegi predefiniti per le
+    tabelle nuove.
+  - `app/db.py`: server, comandi e script usano `..._APP` se c'è (in produzione è obbligatorio);
+    migrazioni, test e demo rifatte da zero usano il proprietario (`admin=True`).
+  - Test in `tests/test_db_roles.py` (si collegano come `sollecito_app`; contano solo i rifiuti
+    per permessi, codice 42501). Verificato anche dal vivo: sei URL, password sbagliata
+    rifiutata, demo rifatta e interfaccia usata come `sollecito_app`.
+- Test: 726 passati, `alembic check` e `ruff check` puliti.
