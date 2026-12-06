@@ -45,6 +45,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
+from app.db import bind_tenant
 from app.dunning.engine import ACTOR as ENGINE_ACTOR
 from app.dunning.manual import create_hold, create_promise
 from app.models import (
@@ -538,5 +539,6 @@ def classify_all(session: Session, on: date, sender: Sender | None = None,
             continue
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
         if tenant is not None:
+            bind_tenant(session, tenant.id)
             results += classify_pending(session, cfg, tenant, classifier, on, sender)
     return results

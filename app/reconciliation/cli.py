@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.config import ConfigError, load_tenant_config
-from app.db import get_session
+from app.db import bind_tenant, get_session
 from app.models import (
     Allocation,
     BankTransaction,
@@ -162,6 +162,7 @@ def main(argv: list[str] | None = None) -> None:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
         if tenant is None:
             sys.exit(f"Azienda {cfg.slug} non presente: importare prima i dati")
+        bind_tenant(session, tenant.id)
         if args.command == "esegui":
             print_run(reconcile(session, cfg, tenant, llm=proposer_from_config(cfg)))
             session.commit()

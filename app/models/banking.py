@@ -3,7 +3,16 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import (
@@ -61,6 +70,9 @@ class Allocation(TenantScoped, Base):
     __tablename__ = "allocations"
     __table_args__ = (
         tenant_unique(),
+        # La vista dei residui somma le allocazioni di una rata: con l'isolamento per azienda
+        # (row level security) senza questo indice PostgreSQL scorre tutta l'azienda per rata.
+        Index("ix_allocations_tenant_id_installment_id", "tenant_id", "installment_id"),
         tenant_fk("installment_id", "installments"),
         tenant_fk("bank_transaction_id", "bank_transactions"),
         tenant_fk("credit_note_id", "invoices"),

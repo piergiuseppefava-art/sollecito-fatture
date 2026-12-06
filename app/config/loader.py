@@ -40,6 +40,7 @@ from app.config.model import (
     VolumeGuardConfig,
 )
 from app.config.schema import unknown_keys
+from app.db import bind_tenant
 from app.identifiers import is_valid_iban, is_valid_vat
 from app.models import Tenant
 from app.models.enums import ContactRole, TransactionCategory
@@ -690,4 +691,5 @@ def sync_tenant(session: Session, cfg: TenantConfig) -> Tenant:
     else:
         tenant.legal_name = cfg.legal_name
     session.flush()
+    bind_tenant(session, tenant.id)  # da qui la sessione lavora per questa azienda
     return tenant

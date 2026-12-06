@@ -26,7 +26,7 @@ from datetime import date
 from sqlalchemy import select
 
 from app.config import ConfigError, load_tenant_config
-from app.db import get_session
+from app.db import bind_tenant, get_session
 from app.dunning.engine import DunningError
 from app.dunning.manual import find_customer
 from app.models import Customer, Message, Tenant
@@ -124,6 +124,7 @@ def main(argv: list[str] | None = None) -> None:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
         if tenant is None:
             sys.exit(f"Azienda {cfg.slug} non presente: importare prima i dati")
+        bind_tenant(session, tenant.id)
         cmd, who = args.command, args.utente
         if cmd == "classifica":
             classifier = classifier_from_config(cfg)

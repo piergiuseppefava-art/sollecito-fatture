@@ -985,8 +985,8 @@ aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
    5 giorni con «già pagato». Il controllo sul mittente oggi c'è solo per i documenti.
    Ipotesi: contestazione e «già pagato» da mittenti sconosciuti in coda manuale; codice
    casuale nell'indirizzo di risposta.
-4. **PostgreSQL in `trust`:** password e utente dell'app **fatti il 2026-12-06**; resta la
-   row level security. password `scram-sha-256` in `pg_hba.conf`, ruolo applicativo
+4. ~~**PostgreSQL in `trust`:**~~ **fatto il 2026-12-06** (password, utente dell'app, row
+   level security per azienda). password `scram-sha-256` in `pg_hba.conf`, ruolo applicativo
    separato da quello delle migrazioni (niente UPDATE/DELETE su `events`), row level security
    per `tenant_id`.
 5. **Server esposto:** `WEBHOOK_TOKEN` (o firma del provider) e HTTPS; SPF/DKIM/DMARC sul
@@ -2274,4 +2274,30 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
   - Test in `tests/test_db_roles.py` (si collegano come `sollecito_app`; contano solo i rifiuti
     per permessi, codice 42501). Verificato anche dal vivo: sei URL, password sbagliata
     rifiutata, demo rifatta e interfaccia usata come `sollecito_app`.
-- Test: 726 passati, `alembic check` e `ruff check` puliti.
+- **Punto 4b, isolamento per azienda (row level security).**
+  - Migrazione `b7e3f0a9c215`: su 17 tabelle con `tenant_id` una regola `per_azienda` che mostra
+    e accetta solo le righe dell'azienda della sessione (`sollecito.tenant_id`). Chiusa per
+    difetto: senza azienda indicata l'utente dell'app non vede nulla. Fuori `users` e
+    `web_sessions` (servono a scoprire l'azienda di chi entra) e `tenants`. La vista dei
+    residui legge con i permessi di chi la usa (`security_invoker`). Il proprietario non ha il
+    limite (migrazioni, test, demo rifatte).
+  - `app/db.py`: `bind_tenant(session, id)` imposta l'azienda; un evento su ogni inizio di
+    transazione la reimposta, quindi vale anche dopo i commit (`set_config` locale alla
+    transazione: niente residui sulle connessioni riusate). Chiamato dove il codice scopre
+    l'azienda: `sync_tenant`, i comandi `--tenant`, `web.cli`, l'accesso web (sessione e
+    registro), il webhook delle risposte, la classificazione di tutte le aziende, gli script di
+    misura e `prova_invio`.
+  - Test in `tests/test_db_roles.py`: ogni tabella con `tenant_id` ha la regola (tranne le due
+    dell'accesso), un'azienda non vede né scrive i dati di un'altra, l'azienda resta dopo i
+    commit veri, senza azienda nessuna riga.
+  - Provato dal vivo come `sollecito_app`: riconciliazione e anno di solleciti con risultati
+    identici a quelli del proprietario; demo con comandi (prepara, genera, approva), webhook
+    delle risposte (con codice: collegata dall'indirizzo; senza: dal mittente noto) e pagine.
+  - **Velocità.** Sui dati salvati l'anno simulato richiede 27 s contro 24 del proprietario.
+    Le misure con `--importa --test-db` invece, che importano e simulano in una sola
+    transazione con statistiche vecchie, sono molto più lente come utente dell'app (216 s
+    contro 27): PostgreSQL crede le tabelle quasi vuote e con le regole sceglie cicli
+    annidati. Per quelle misure si usa il proprietario (`TEST_DATABASE_URL_APP= uv run ...`).
+    Aggiunto l'indice `allocations (tenant_id, installment_id)` (migrazione `cb8bbd241edf`),
+    che la vista dei residui usa per rata (da 377 a 216 s in quel caso).
+- Test: 729 passati, `alembic check` e `ruff check` puliti.

@@ -48,7 +48,11 @@ e rispetta il criterio "Finita quando" di ogni fase.
 - psql: `/opt/homebrew/opt/postgresql@17/bin/psql -d sollecito` (dal Mac senza password, come
   amministratore; in rete serve la password: `pg_hba.conf` in `scram-sha-256` dal 2026-12-06)
 - Utente dell'app `sollecito_app` (dati sì, struttura e registro no; l'app lo usa se in .env ci
-  sono gli URL `..._APP`): `uv run python -m scripts.db.ruolo_app [--genera]`
+  sono gli URL `..._APP`): `uv run python -m scripts.db.ruolo_app [--genera]`. Vede solo
+  l'azienda indicata con `app.db.bind_tenant` (row level security): ogni nuovo punto d'ingresso
+  deve chiamarla appena sa l'azienda. Le misure `--importa --test-db` si lanciano come
+  proprietario (`TEST_DATABASE_URL_APP= uv run python -m synthetic.evaluate_...`): come utente
+  dell'app sono molto più lente
 - Dipendenze: `uv sync`
 - Migrazioni: `uv run alembic upgrade head` · nuova: `uv run alembic revision --autogenerate -m "..."`
   · verifica allineamento modelli/schema: `uv run alembic check`

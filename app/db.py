@@ -6,14 +6,19 @@ Due utenti del database (punto 4 della sicurezza):
 - l'utente dell'app `sollecito_app` (stesse variabili con `_APP` in fondo): server, comandi e
   script. Legge e scrive i dati, ma non cambia la struttura, non tocca i trigger e nel registro
   `events` può solo aggiungere. In produzione è obbligatorio.
+
+Per l'utente dell'app il database mostra solo le righe di un'azienda (row level security):
+quella che il codice gli comunica con `bind_tenant` appena sa di chi si tratta. Senza, non
+vede nessuna riga delle tabelle con `tenant_id` (tranne utenti e sessioni dell'accesso, che
+servono a scoprire l'azienda). Il proprietario non ha questo limite.
 """
 
 import os
 from functools import cache
 
 from dotenv import load_dotenv
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import Connection, Engine, create_engine, event, text
+from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 
 load_dotenv()
 
@@ -71,3 +76,23 @@ def get_engine(test: bool = False) -> Engine:
 
 def get_session(test: bool = False) -> Session:
     return sessionmaker(bind=get_engine(test))()
+
+
+# --- azienda della sessione (row level security, migrazione 20261206_b) ------------------
+
+TENANT_SETTING = "sollecito.tenant_id"
+_SET_TENANT = text("SELECT set_config(:name, :value, true)")  # true: vale per la transazione
+
+
+def bind_tenant(session: Session, tenant_id: int) -> None:
+    """Da qui in avanti la sessione lavora per questa azienda, anche dopo ogni commit."""
+    session.info["tenant_id"] = int(tenant_id)
+    if session.in_transaction():
+        session.execute(_SET_TENANT, {"name": TENANT_SETTING, "value": str(int(tenant_id))})
+
+
+@event.listens_for(Session, "after_begin")
+def _tenant_on_begin(session: Session, transaction: SessionTransaction, conn: Connection) -> None:
+    tenant_id = session.info.get("tenant_id")
+    if tenant_id is not None:
+        conn.execute(_SET_TENANT, {"name": TENANT_SETTING, "value": str(tenant_id)})

@@ -30,7 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.config import ConfigError, load_tenant_config
-from app.db import get_session
+from app.db import bind_tenant, get_session
 from app.dunning import manual
 from app.dunning.engine import REMINDER_LEVEL, DayResult, DunningError, run_day, simulate
 from app.models import (
@@ -175,6 +175,7 @@ def main(argv: list[str] | None = None) -> None:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
         if tenant is None:
             sys.exit(f"Azienda {cfg.slug} non presente: importare prima i dati")
+        bind_tenant(session, tenant.id)
         cmd = args.command
         if cmd == "azioni":
             print_actions(session, tenant, args.tutte)

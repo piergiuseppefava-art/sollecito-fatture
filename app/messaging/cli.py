@@ -35,7 +35,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.config import ConfigError, load_tenant_config
-from app.db import get_session
+from app.db import bind_tenant, get_session
 from app.messaging.compose import ComposeError, Composer, task_sheet
 from app.messaging.opening import opening_from_config
 from app.messaging.pdf import letter_pdf
@@ -146,6 +146,7 @@ def main(argv: list[str] | None = None) -> None:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
         if tenant is None:
             sys.exit(f"Azienda {cfg.slug} non presente: importare prima i dati")
+        bind_tenant(session, tenant.id)
         cmd = args.command
         if cmd == "genera":
             done, errors = generate(session, cfg, tenant)

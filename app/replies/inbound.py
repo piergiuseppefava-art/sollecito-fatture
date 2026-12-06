@@ -33,6 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import CONFIG_DIR, TenantConfig, load_tenant_config
+from app.db import bind_tenant
 from app.models import Contact, DunningCase, Event, Message, Tenant
 from app.models.enums import (
     ActorType,
@@ -180,6 +181,7 @@ def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None) -> In
     tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
     if tenant is None:
         return InboundResult("ignorata", f"azienda {cfg.slug} non presente")
+    bind_tenant(session, tenant.id)
     message_id = (_ids(str(email.get("Message-ID", ""))) or [None])[0]
     if message_id:
         existing = session.scalar(

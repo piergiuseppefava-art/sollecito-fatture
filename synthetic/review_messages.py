@@ -23,7 +23,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.config import load_tenant_config, sync_tenant
-from app.db import get_engine
+from app.db import bind_tenant, get_engine
 from app.dunning.engine import simulate
 from app.messaging.cli import generate
 from app.messaging.compose import Composer, task_sheet
@@ -119,6 +119,7 @@ def main(argv: list[str] | None = None) -> None:
             tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
             if tenant is None:
                 sys.exit(f"Azienda {cfg.slug} non presente: usare --importa")
+        bind_tenant(session, tenant.id)
 
         def analyze(r):
             if r.day.day == 1:

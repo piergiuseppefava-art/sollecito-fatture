@@ -36,7 +36,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig, load_tenant_config, sync_tenant
-from app.db import get_engine
+from app.db import bind_tenant, get_engine
 from app.dunning.engine import REMINDER_LEVEL, simulate
 from app.models import (
     Customer,
@@ -345,6 +345,7 @@ def main(argv: list[str] | None = None) -> None:
             tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))
             if tenant is None:
                 sys.exit(f"Azienda {cfg.slug} non presente: usare --importa")
+        bind_tenant(session, tenant.id)
         if session.scalar(
             select(DunningAction.id).where(DunningAction.tenant_id == tenant.id).limit(1)
         ):

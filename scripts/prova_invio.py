@@ -25,7 +25,7 @@ import yaml
 from sqlalchemy import select
 
 from app.config import CONFIG_DIR, load_tenant_config, sync_tenant
-from app.db import get_session
+from app.db import bind_tenant, get_session
 from app.dunning.engine import run_day
 from app.messaging.cli import generate, print_message
 from app.models import (
@@ -161,6 +161,7 @@ def show() -> None:
     cfg = load_tenant_config(SLUG)
     with get_session() as session:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == SLUG))
+        bind_tenant(session, tenant.id)
         actions = session.scalars(
             select(DunningAction)
             .where(DunningAction.tenant_id == tenant.id, DunningAction.message_id.is_not(None),

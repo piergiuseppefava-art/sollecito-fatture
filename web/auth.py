@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.db import bind_tenant
 from app.models import Event, Tenant, User, WebSession
 from app.models.enums import ActorType, UserRole
 
@@ -98,6 +99,7 @@ class Login:
 
 
 def _event(db: Session, user: User, kind: str, reason: str | None = None) -> None:
+    bind_tenant(db, user.tenant_id)
     db.add(Event(tenant_id=user.tenant_id, actor_type=ActorType.USER, actor=user.full_name,
                  event_type=kind, entity_type="user", entity_id=user.id,
                  reason=reason))  # fmt: skip
@@ -139,6 +141,7 @@ def current(db: Session, token: str | None) -> Login | None:
     if user is None or not user.active:
         return None
     tenant = db.get(Tenant, ws.tenant_id)
+    bind_tenant(db, tenant.id)  # da qui la richiesta vede solo i dati della sua azienda
     return Login(user, tenant, ws)
 
 

@@ -18,7 +18,7 @@ import sys
 
 from sqlalchemy import delete, select
 
-from app.db import get_session
+from app.db import bind_tenant, get_session
 from app.models import Tenant, User, WebSession
 from app.models.enums import UserRole
 from web import auth
@@ -60,6 +60,7 @@ def main(argv: list[str] | None = None) -> None:
             tenant = session.scalar(select(Tenant).where(Tenant.slug == args.tenant))
             if tenant is None:
                 raise ValueError(f"azienda {args.tenant} non presente nel database")
+            bind_tenant(session, tenant.id)
         if args.cmd == "aggiungi":
             user = auth.add_user(session, tenant, args.email, args.nome, args.ruolo,
                                  read_password())  # fmt: skip
