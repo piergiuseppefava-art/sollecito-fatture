@@ -989,7 +989,9 @@ aggiunta, invio solo a Mailpit, server dei webhook solo su 127.0.0.1.
    level security per azienda). password `scram-sha-256` in `pg_hba.conf`, ruolo applicativo
    separato da quello delle migrazioni (niente UPDATE/DELETE su `events`), row level security
    per `tenant_id`.
-5. **Server esposto:** `WEBHOOK_TOKEN` (o firma del provider) e HTTPS; SPF/DKIM/DMARC sul
+5. **Server esposto** (parte di codice **fatta il 2026-12-06**: in produzione token obbligatorio
+   di almeno 32 caratteri, anche nell'intestazione, niente webhook di Mailpit né `/docs`;
+   restano HTTPS e SPF/DKIM/DMARC, da fare con il server e il dominio del pilota): `WEBHOOK_TOKEN` (o firma del provider) e HTTPS; SPF/DKIM/DMARC sul
    dominio di invio.
 6. **GDPR:** DPA art. 28 con Anthropic tra i sotto-responsabili (email dei clienti, causali),
    hosting UE, cifratura a riposo, backup, conservazione dei messaggi e anonimizzazione.
@@ -2300,4 +2302,10 @@ security), 5 (parte di codice), 7 (`pip-audit`, permesso dato), 6 (GDPR).
     annidati. Per quelle misure si usa il proprietario (`TEST_DATABASE_URL_APP= uv run ...`).
     Aggiunto l'indice `allocations (tenant_id, installment_id)` (migrazione `cb8bbd241edf`),
     che la vista dei residui usa per rata (da 377 a 216 s in quel caso).
-- Test: 729 passati, `alembic check` e `ruff check` puliti.
+- **Punto 5, parte di codice** (`app/api/main.py`). Con `SOLLECITO_AMBIENTE=produzione` il
+  server non parte senza `WEBHOOK_TOKEN` di almeno 32 caratteri; il token si può mandare
+  nell'intestazione `X-Webhook-Token` (non finisce nei log degli indirizzi, a differenza di
+  `?token=`, che resta per Mailpit); il webhook di Mailpit risponde 404 e la documentazione
+  automatica dell'API (`/docs`, `/redoc`, `/openapi.json`) è spenta. HTTPS e SPF/DKIM/DMARC
+  dipendono da dove andrà il server e dal dominio: si fanno con il pilota (`valida --dns` c'è).
+- Test: 731 passati, `alembic check` e `ruff check` puliti.

@@ -407,6 +407,25 @@ def test_webhook_con_token(client, monkeypatch):
     assert client.post("/webhooks/inbound", json=body).status_code == 401
     assert client.post("/webhooks/inbound?token=sbagliato", json=body).status_code == 401
     assert client.post("/webhooks/inbound?token=segreto", json=body).status_code == 200
+    headers = {"X-Webhook-Token": "segreto"}  # nell'intestazione: non finisce nei log degli URL
+    body["message_id"] = "altro@b.example"
+    assert client.post("/webhooks/inbound", json=body, headers=headers).status_code == 200
+    bad = {"X-Webhook-Token": "sbagliato"}
+    assert client.post("/webhooks/inbound?token=segreto", json=body, headers=bad).status_code == 401
+
+
+def test_in_produzione_webhook_protetti(client, monkeypatch):
+    monkeypatch.setenv("SOLLECITO_AMBIENTE", "produzione")
+    monkeypatch.setenv("WEBHOOK_TOKEN", "corto")
+    with pytest.raises(RuntimeError, match="WEBHOOK_TOKEN"):
+        api.check_production_settings()
+    monkeypatch.delenv("WEBHOOK_TOKEN")
+    with pytest.raises(RuntimeError, match="WEBHOOK_TOKEN"):
+        api.check_production_settings()
+    monkeypatch.setenv("WEBHOOK_TOKEN", "x" * 32)
+    api.check_production_settings()  # token abbastanza lungo: si parte
+    h = {"X-Webhook-Token": "x" * 32}
+    assert client.post("/webhooks/inbound/mailpit", json={"ID": "1"}, headers=h).status_code == 404
 
 
 def test_mai_un_sollecito_di_livello_inferiore_a_quello_della_pratica(session, cfg, tenant,

@@ -9,7 +9,10 @@ mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit
   message_id, in_reply_to), per un servizio reale (Postmark, SES) più avanti.
 Dopo la risposta al webhook, in sottofondo, le risposte nuove vengono classificate e le
 azioni applicate (Fase 9), per le aziende con `replies.enabled`.
-Se WEBHOOK_TOKEN è impostato in .env, va passato come ?token=... (Mailpit lo mette nell'URL).
+Se WEBHOOK_TOKEN è impostato in .env, va passato nell'intestazione X-Webhook-Token o come
+?token=... (Mailpit lo mette nell'URL). In produzione (SOLLECITO_AMBIENTE=produzione) il server
+non parte senza un token di almeno 32 caratteri, il webhook di Mailpit non c'è e nemmeno la
+documentazione automatica dell'API (/docs).
 """
 
 import hmac
@@ -18,7 +21,7 @@ import os
 from collections.abc import Callable, Iterator
 from typing import Annotated, Any
 
-from fastapi import BackgroundTasks, Body, Depends, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -34,7 +37,24 @@ from app.sending.transport import Sender, sender_from_env
 from web import main as web
 from web.context import working_day
 
-app = FastAPI(title="Sollecito", version="0.1")
+MIN_TOKEN_CHARS = 32
+
+
+def production() -> bool:
+    return os.environ.get("SOLLECITO_AMBIENTE") == "produzione"
+
+
+def check_production_settings() -> None:
+    """In produzione il server non parte se i webhook resterebbero aperti a chiunque."""
+    if production() and len(os.environ.get("WEBHOOK_TOKEN", "")) < MIN_TOKEN_CHARS:
+        raise RuntimeError(f"In produzione serve WEBHOOK_TOKEN di almeno {MIN_TOKEN_CHARS} "
+                           "caratteri (es. python -c 'import secrets; "
+                           "print(secrets.token_urlsafe(32))')")  # fmt: skip
+
+
+check_production_settings()
+_docs = {} if not production() else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(title="Sollecito", version="0.1", **_docs)
 log = logging.getLogger(__name__)
 
 
@@ -71,10 +91,19 @@ def background_classifier() -> Callable[[Sender | None], None] | None:
 Classifier = Annotated[Callable[[Sender | None], None] | None, Depends(background_classifier)]
 
 
-def check_token(token: Annotated[str | None, Query()] = None) -> None:
+def check_token(
+    token: Annotated[str | None, Query()] = None,
+    header: Annotated[str | None, Header(alias="X-Webhook-Token")] = None,
+) -> None:
     expected = os.environ.get("WEBHOOK_TOKEN")
-    if expected and not hmac.compare_digest(token or "", expected):
+    if expected and not hmac.compare_digest(header or token or "", expected):
         raise HTTPException(status_code=401, detail="token non valido")
+
+
+def dev_only() -> None:
+    """Il webhook di Mailpit scarica dal Mailpit locale: in produzione non esiste."""
+    if production():
+        raise HTTPException(status_code=404)
 
 
 def _answer(result: InboundResult) -> dict[str, Any]:
@@ -86,7 +115,7 @@ def health() -> dict[str, str]:
     return {"stato": "ok"}
 
 
-@app.post("/webhooks/inbound/mailpit", dependencies=[Depends(check_token)])
+@app.post("/webhooks/inbound/mailpit", dependencies=[Depends(dev_only), Depends(check_token)])
 def inbound_mailpit(
     summary: Annotated[dict[str, Any], Body()],
     session: Annotated[Session, Depends(db)],
