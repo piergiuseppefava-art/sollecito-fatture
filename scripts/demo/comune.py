@@ -1,32 +1,26 @@
-"""Demo della Fase 10: una giornata di lavoro fatta solo dall'interfaccia.
+"""Parti comuni della demo: database `*_demo` rifatto da zero fino al giorno prima, Mailpit.
 
-    mailpit                                   # in un altro terminale
-    uv run python -m scripts.demo.giornata_12_marzo [--giorno 2026-03-12] [--tieni-mailpit]
-    SOLLECITO_DB=demo SOLLECITO_OGGI=2026-03-12 uv run uvicorn app.api.main:app --port 8000
-
-Svuota Mailpit e rifà da zero il database della demo (DEMO_DATABASE_URL, *_demo) fermandosi
-al giorno prima:
-- anagrafica e fatture del dataset seed-42 (le fatture successive non contano prima della
-  loro data: scadenzario, motore e riconciliazione guardano la data di emissione);
-- estratti conto SOLO fino al giorno prima, riconciliati;
-- motore fino al giorno prima, con le azioni considerate già inviate.
-Scrive in data/demo/estratti/ gli estratti conto del giorno, da caricare in Incassi, e crea
-l'utente della demo (come `giornata_7_settembre`). Poi, dall'interfaccia: estratto e
-riconciliazione, solleciti, approvazioni, invio a Mailpit, risposte («Simula una risposta»
-nella dashboard), ricezione e classificazione, code. Demo superata da quella del 7 settembre.
+Le usano `giornata_7_settembre` (preparazione), `prova_7_settembre` (prova a vuoto) e gli
+script del video (`scripts/video/`).
 """
 
-import argparse
 import csv
 import io
+import json
+import os
+import sys
+import urllib.request
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import create_engine, select, text, update
+from alembic.config import Config
+from sqlalchemy import create_engine, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+import app.db  # noqa: F401  (carica .env)
+from alembic import command
 from app.config import load_tenant_config, sync_tenant
 from app.dunning.engine import simulate
 from app.importers.cli import import_bank, import_customers, import_invoices
@@ -35,9 +29,49 @@ from app.models.enums import ActionStatus
 from app.receivables.apply import update_schedule
 from app.reconciliation.engine import reconcile
 from app.reconciliation.llm import proposer_from_config
-from scripts.demo.posta_12_marzo import DATASET, ROOT, cfg_start, check_mailpit, demo_url, reset
+from app.replies.inbound import mailpit_api
 
-OUT = ROOT / "data" / "demo" / "estratti"
+ROOT = Path(__file__).resolve().parents[2]
+# Dati della demo: di norma il dataset sintetico seed-42; per il video quello con i nomi coperti
+# (`synthetic.generate --nomi-coperti`): SOLLECITO_DEMO_DATI=seed-42-coperto.
+DATASET = ROOT / "data" / "synthetic" / os.environ.get("SOLLECITO_DEMO_DATI", "seed-42")
+OUT = ROOT / "data" / "demo" / "estratti"  # estratti conto del giorno, da caricare in Incassi
+
+
+def demo_url() -> str:
+    url = os.environ.get("DEMO_DATABASE_URL")
+    if not url:
+        sys.exit("DEMO_DATABASE_URL non impostata in .env")
+    if not make_url(url).database.endswith("_demo"):
+        sys.exit("DEMO_DATABASE_URL deve puntare a un database *_demo (viene rifatto da zero)")
+    return url
+
+
+def reset(url: str) -> None:
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    engine.dispose()
+    config = Config(str(ROOT / "alembic.ini"))
+    config.attributes["database_url"] = url
+    command.upgrade(config, "head")
+
+
+def check_mailpit(empty: bool) -> None:
+    try:
+        with urllib.request.urlopen(f"{mailpit_api()}/api/v1/info", timeout=3):
+            pass
+    except OSError:
+        sys.exit("Mailpit non raggiungibile su 127.0.0.1:8025: avviarlo con `mailpit`")
+    if empty:
+        req = urllib.request.Request(f"{mailpit_api()}/api/v1/messages", method="DELETE")
+        urllib.request.urlopen(req, timeout=5)
+
+
+def cfg_start() -> date:
+    manifest = json.loads((DATASET / "manifest.json").read_text(encoding="utf-8"))
+    return date.fromisoformat(manifest["params"]["start"])
 
 
 def split_statement(path: Path, cfg, day: date) -> tuple[Path, Path, int, int]:
@@ -99,33 +133,3 @@ def prepare_day(day: date, before_engine: Callable[[Session, Tenant], None] | No
         )
         session.commit()
     return daily_files
-
-
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Demo della Fase 10")
-    parser.add_argument("--giorno", type=date.fromisoformat, default=date(2026, 3, 12))
-    parser.add_argument("--tieni-mailpit", action="store_true",
-                        help="non svuotare Mailpit (di norma si svuota: le risposte di una demo "
-                        "precedente citano pratiche che non esistono più)")  # fmt: skip
-    args = parser.parse_args(argv)
-    day = args.giorno
-    check_mailpit(empty=not args.tieni_mailpit)
-    daily_files = prepare_day(day)
-    # qui e non in cima: giornata_7_settembre importa da questo modulo
-    from scripts.demo.giornata_7_settembre import ACCESS, ADDRESS, add_demo_user  # noqa: PLC0415
-
-    with Session(create_engine(demo_url())) as session:
-        tenant = session.execute(select(Tenant).where(Tenant.slug == "lorvani")).scalar_one()
-        email = add_demo_user(session, tenant)
-        session.commit()
-    print(f"\nPronto. Estratti conto del {day:%d/%m/%Y} da caricare in Incassi:")
-    for path, n in daily_files:
-        print(f"   {path.relative_to(ROOT)}  ({n} movimenti)")
-    print("\nAvvio dell'interfaccia (Mailpit acceso per invio e risposte):")
-    print(f"   SOLLECITO_DB=demo SOLLECITO_OGGI={day.isoformat()} "
-          "uv run uvicorn app.api.main:app --port 8000")  # fmt: skip
-    print(f"   {ADDRESS} come {email} (password in {ACCESS.relative_to(ROOT)})")
-
-
-if __name__ == "__main__":
-    main()

@@ -20,8 +20,8 @@ os.environ.setdefault("SOLLECITO_OGGI", "2026-09-07")
 from playwright.sync_api import TimeoutError as PlaywrightTimeout  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
+from scripts.demo.comune import ROOT  # noqa: E402
 from scripts.demo.giornata_7_settembre import ADDRESS, DEMO_USER, demo_password  # noqa: E402
-from scripts.demo.posta_12_marzo import ROOT  # noqa: E402
 from scripts.video.registra import pending_reminder, replies_off_screen, sent_today  # noqa: E402
 
 URL = os.environ.get("SOLLECITO_URL", ADDRESS)

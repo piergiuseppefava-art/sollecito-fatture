@@ -34,8 +34,8 @@ from app.models.enums import (  # noqa: E402
     MessageDirection,
     MessageStatus,
 )
+from scripts.demo.comune import ROOT, demo_url  # noqa: E402
 from scripts.demo.giornata_7_settembre import ADDRESS, DEMO_USER, demo_password  # noqa: E402
-from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
 
 URL = os.environ.get("SOLLECITO_URL", ADDRESS)
 W, H = 1200, 800

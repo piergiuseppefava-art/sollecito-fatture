@@ -93,14 +93,12 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · interruttore generale: `SOLLECITO_INVII_SOSPESI=1` in `.env`
   · invio reale (Amazon SES o Brevo, un account per azienda): `messaging.delivery` nel file + `SOLLECITO_AMBIENTE=produzione` e `MAIL_TRANSPORT=ses` (o `brevo`) nel .env; prova con SES: `docs/PROVA_SES.md`, modello CloudFormation degli esiti `docs/aws/sollecito-ses.yaml`
   · esiti di consegna dal servizio reale (consegnati, rimbalzi, spam): `uv run python -m app.messaging.cli esiti --tenant SLUG`
-  · demo (rifà il database `sollecito_demo`): `uv run python -m scripts.demo.posta_12_marzo [--svuota-mailpit]`
   · comandi e server sulla demo: `SOLLECITO_DB=demo ...`
 - Risposte (Fase 9): `uv run python -m app.replies.cli classifica --tenant lorvani [--al ...]`
   (anche da sola dopo `ricevi` e dopo il webhook) · `coda` · `mostra|chiudi|riclassifica MESSAGGIO`
   · `collega MESSAGGIO CLIENTE` · `contatto conferma|rifiuta MESSAGGIO` · `referente MESSAGGIO [--ruolo administration]`
   · misura del classificatore (chiama l'API, risposte in cache):
   `uv run python -m synthetic.evaluate_replies --insieme verifica [--modello ...] [--ripetizioni N]`
-  · demo: `uv run python -m scripts.demo.risposte_claude [--svuota-mailpit] [--senza-api]`
 - Mai `alembic downgrade` sul database principale: le prove di migrazione le fa
   `tests/database/test_migrations.py` sul database di test
 - Interfaccia web (redesign): `uv run uvicorn app.api.main:app --port 8000` (http://127.0.0.1:8000)
@@ -110,9 +108,6 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · catalogo dei componenti (non in produzione): http://127.0.0.1:8000/componenti
   · copie dei file importati (per scaricare l'XML originale): `data/archivio/<azienda>/<sha256>.xml`
   (`SOLLECITO_ARCHIVIO` per un'altra cartella; si riempie anche reimportando gli stessi file)
-- Giornata della Fase 10 (demo precedente): `uv run python -m scripts.demo.giornata_12_marzo`
-  (svuota Mailpit, rifà `sollecito_demo` al giorno prima, estratti del giorno in
-  `data/demo/estratti/`, utente della demo) · poi l'interfaccia con `SOLLECITO_OGGI=2026-03-12`
 - Onboarding (Fase 11): `uv run python -m app.config valida [SLUG]` (controlla il file e stampa
   il riepilogo; senza slug tutte le aziende; `--dir config/esempi` per il modello)
   · modello commentato: `config/esempi/modello.yaml` · questionario: `docs/ONBOARDING.md`

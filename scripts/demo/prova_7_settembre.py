@@ -40,8 +40,8 @@ from app.models import (  # noqa: E402
     ReconciliationResult,
 )
 from app.models.enums import ActionKind, MessageStatus  # noqa: E402
+from scripts.demo.comune import ROOT, demo_url  # noqa: E402
 from scripts.demo.giornata_7_settembre import ACCESS, DEMO_USER, demo_password  # noqa: E402
-from scripts.demo.posta_12_marzo import ROOT, demo_url  # noqa: E402
 from web.views.simulator import promise_day  # noqa: E402
 
 MAILPIT = "http://127.0.0.1:8025/api/v1/messages?limit=200"

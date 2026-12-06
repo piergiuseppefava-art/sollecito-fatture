@@ -5,7 +5,7 @@
     SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000
 
 Il servizio è attivo da novembre 2025: lo script rifà il database della demo fino al giorno
-prima (come `giornata_12_marzo`) e in più fa lavorare un operatore simulato, che ha chiuso la coda
+prima (`comune.prepare_day`) e in più fa lavorare un operatore simulato, che ha chiuso la coda
 di riconciliazione giorno per giorno secondo la verità del dataset. Restano da gestire solo i
 movimenti degli ultimi giorni, quelli che la demo mostra. Poi controlla che il giorno abbia
 quello che il copione (docs/DEMO.md) racconta e stampa i numeri da dire. Crea anche l'utente
@@ -35,8 +35,7 @@ from app.models.enums import ReconciliationOutcome
 from app.reconciliation import manual
 from app.reconciliation.engine import reconcile
 from app.reporting.overview import overview
-from scripts.demo.giornata_12_marzo import prepare_day
-from scripts.demo.posta_12_marzo import DATASET, ROOT, check_mailpit, demo_url
+from scripts.demo.comune import DATASET, ROOT, check_mailpit, demo_url, prepare_day
 from web import auth
 
 DAY = date(2026, 9, 7)
