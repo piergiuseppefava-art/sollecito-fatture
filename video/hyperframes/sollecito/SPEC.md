@@ -7,7 +7,8 @@ numeri delle prove non usati; GitHub fuori finché il repository non esiste (var
 
 ```text
 GOAL:    un titolare o un responsabile amministrativo di una PMI capisce cosa fa il prodotto,
-         che le decisioni restano a una persona, e scrive per fare da azienda pilota.
+         che le decisioni restano a una persona, e si ricorda il nome (niente richiesta di
+         azienda pilota: tolta il 2026-12-10).
 OUTPUT:  HyperFrames, 1920 x 1080, 30 fps (poi adattamento 9:16 a parte)
 TIME:    45 s x 30 = 1350 fotogrammi; musica: letto lento, tempo dal brano scelto
 LOOK:    fondo avorio caldo #F5F2EC (piano), seconda superficie sabbia #ECE6DC;
@@ -73,11 +74,13 @@ SHOTS:
      ricostruiti sopra contano dai valori del mattino a quelli della sera, veri: Insoluti
      743.389 € → 669.417 €, Incassato nel mese 240.178 € → 322.587 €. Titolo «Meno attività
      manuali. Più controllo sugli incassi.»; «Dati dimostrativi» resta visibile.
-  S7 40:00-45:00 CHIAMATA. Avorio; marchio (la spunta si disegna), «Cerchiamo un'azienda
-     pilota.», «Proviamo Sollecito Fatture insieme, su un caso reale.»; a destra contatti:
-     Piergiuseppe Fava, piergiuseppefava@gmail.com, linkedin.com/in/piergiuseppe-fava-647347314
-     (GitHub solo se la variabile è piena); «Contattami per una prima sperimentazione.»
-     Fermo fino a 44,5, poi dissolvenza pulita.
+  S7 40:00-45:00 CHIUSURA (rifatta il 2026-12-10, senza la richiesta di un'azienda pilota).
+     Avorio. Risponde alla domanda di S1: «Smetti di inseguire / i pagamenti.» parola per
+     parola, sopra la scritta «Sollecito Fatture»; «Li segue il sistema. Le decisioni restano
+     tue.»; sotto, firma discreta (Piergiuseppe Fava, email, LinkedIn; GitHub solo quando il
+     repository sarà pubblico). A destra il marchio in grande si disegna; 0,55 s il timbro
+     rosso «Scaduta» di S1 si stampa sul foglio (pop), 1,35 se ne va e 1,55 al suo posto si
+     disegna la spunta blu (chime). Fermo fino a 44,5, poi dissolvenza pulita.
 SOUND:   letto minimal (ambient elettronico, piano o synth morbido, basso caldo, pulsazione
          leggera), più presente sul finale; effetti: clic sui 3 clic del cursore, pop leggero
          sui timbri e sugli esiti, tono di conferma sugli abbinamenti, notifica all'arrivo
@@ -91,5 +94,5 @@ BANNED:  vuoto scuro con piccoli oggetti al centro; bagliori, particelle, gradie
 QA:      t=0 (miniatura piena e leggibile), 3,0 (titolo S1 intero), 7,5 (marchio + dashboard),
          10,3 (clic), 15,5 (linee e «Da confermare»), 18,5 (residui a zero + avviso),
          23,5 (dati bloccati), 26,0 (passi), 28,7 (approvato), 31,6 (promessa sospesa),
-         34,0 (contestazione), 38,5 (indicatori della sera), 43,5 (contatti leggibili).
+         34,0 (contestazione), 38,5 (indicatori della sera), 43,5 (chiusura e firma leggibili).
 ```

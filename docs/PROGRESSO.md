@@ -2230,7 +2230,7 @@ dopo la demo e `tests/fixtures/estratti/genera.py` da formattare con `ruff forma
 
 - **Cosa:** video da 45 secondi, 16:9, 1920×1080 a 30 fps, fatto con HyperFrames (HTML e GSAP)
   in `video/hyperframes/sollecito/`. Sette scene: problema, prodotto, importa e riconcilia,
-  sollecito, controllo umano con le risposte classificate, quadro della giornata, azienda pilota
+  sollecito, controllo umano con le risposte classificate, quadro della giornata, chiusura
   con i contatti. Uscita in `video/hyperframes/sollecito/renders/` (fuori dal repository).
 - **Dati:** solo la demo del 7 settembre con i nomi inventati (non quelli coperti). Catture
   dell'interfaccia con `uv run --with playwright python -m scripts.video.cattura_lancio`
@@ -2241,7 +2241,7 @@ dopo la demo e `tests/fixtures/estratti/genera.py` da formattare con `ruff forma
   `audio_request.json`, non è nel repository) e 26 effetti sonori sincronizzati sui movimenti,
   CC0 o Pixabay (`assets/sfx/CREDITS.md`).
 - **Decisioni:** contatti finali email e LinkedIn; GitHub fuori finché il progetto non ha un
-  repository (la riga è pronta, commentata, in `compositions/s7-pilota.html`); rosso solo su
+  repository (la riga è pronta, commentata, in `compositions/s7-chiusura.html`); rosso solo su
   ciò che è scaduto.
 
 **Aperto:** versione 9:16; link GitHub quando ci sarà il repository; i 7 punti di sicurezza
@@ -2386,3 +2386,13 @@ tolte: `messaging.pdf.project_path`, `synthetic.util.it_amount`). Spostamenti:
   `ruff format --check` ora pulito su tutto il repository (anche il generatore delle fixture
   camt.053, con file generati identici).
 
+
+## Video di lancio: nuova chiusura (2026-12-10)
+
+Richiesta dell'utente: il video non deve presentarsi come in cerca di un'azienda pilota. La scena
+finale (`compositions/s7-pilota.html` → `s7-chiusura.html`) ora risponde alla domanda d'apertura:
+«Smetti di inseguire i pagamenti.» e «Li segue il sistema. Le decisioni restano tue.», con il
+marchio in grande su cui il timbro rosso «Scaduta» della prima scena lascia il posto alla spunta
+blu (due effetti sonori nuovi, `pop` e `chime`). Restano i contatti, come firma discreta.
+`SPEC.md` aggiornato; `check` senza errori. Il video in `renders/` è ancora quello vecchio: va
+rifatto il render dopo l'approvazione dell'anteprima.
