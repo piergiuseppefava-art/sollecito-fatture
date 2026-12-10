@@ -76,9 +76,8 @@ SHOTS:
      manuali. Più controllo sugli incassi.»; «Dati dimostrativi» resta visibile.
   S7 40:00-45:00 CHIUSURA (rifatta il 2026-12-10, senza la richiesta di un'azienda pilota).
      Avorio. Risponde alla domanda di S1: «Smetti di inseguire / i pagamenti.» parola per
-     parola, sopra la scritta «Sollecito Fatture»; «Li segue il sistema. Le decisioni restano
-     tue.»; sotto, firma discreta (Piergiuseppe Fava, email, LinkedIn; GitHub solo quando il
-     repository sarà pubblico). A destra il marchio in grande si disegna; 0,55 s il timbro
+     parola, sopra la scritta «Sollecito Fatture»; sotto, firma discreta (Piergiuseppe Fava,
+     email, LinkedIn, github.com/piergiuseppefava-art/sollecito-fatture). A destra il marchio in grande si disegna; 0,55 s il timbro
      rosso «Scaduta» di S1 si stampa sul foglio (pop), 1,35 se ne va e 1,55 al suo posto si
      disegna la spunta blu (chime). Fermo fino a 44,5, poi dissolvenza pulita.
 SOUND:   letto minimal (ambient elettronico, piano o synth morbido, basso caldo, pulsazione

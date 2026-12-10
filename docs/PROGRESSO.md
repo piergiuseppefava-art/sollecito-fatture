@@ -2391,8 +2391,10 @@ tolte: `messaging.pdf.project_path`, `synthetic.util.it_amount`). Spostamenti:
 
 Richiesta dell'utente: il video non deve presentarsi come in cerca di un'azienda pilota. La scena
 finale (`compositions/s7-pilota.html` → `s7-chiusura.html`) ora risponde alla domanda d'apertura:
-«Smetti di inseguire i pagamenti.» e «Li segue il sistema. Le decisioni restano tue.», con il
+«Smetti di inseguire i pagamenti.», con il
 marchio in grande su cui il timbro rosso «Scaduta» della prima scena lascia il posto alla spunta
-blu (due effetti sonori nuovi, `pop` e `chime`). Restano i contatti, come firma discreta.
+blu (due effetti sonori nuovi, `pop` e `chime`). Restano i contatti, come firma discreta, ora
+con il link GitHub del progetto (decisione dell'utente, anche se il repository è ancora privato:
+finché non diventa pubblico chi guarda non lo apre).
 `SPEC.md` aggiornato; `check` senza errori. Il video in `renders/` è ancora quello vecchio: va
 rifatto il render dopo l'approvazione dell'anteprima.
