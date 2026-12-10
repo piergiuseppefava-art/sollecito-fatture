@@ -2395,6 +2395,6 @@ finale (`compositions/s7-pilota.html` → `s7-chiusura.html`) ora risponde alla 
 marchio in grande su cui il timbro rosso «Scaduta» della prima scena lascia il posto alla spunta
 blu (due effetti sonori nuovi, `pop` e `chime`). Restano i contatti, come firma discreta, ora
 con il link GitHub del progetto (decisione dell'utente, anche se il repository è ancora privato:
-finché non diventa pubblico chi guarda non lo apre).
-`SPEC.md` aggiornato; `check` senza errori. Il video in `renders/` è ancora quello vecchio: va
-rifatto il render dopo l'approvazione dell'anteprima.
+finché non diventa pubblico chi guarda non lo apre). Tolta dalla firma l'email personale: restano nome, LinkedIn e
+GitHub (richiesta dell'utente). Rifatto il render in `renders/`.
+`SPEC.md` aggiornato; `check` senza errori.
