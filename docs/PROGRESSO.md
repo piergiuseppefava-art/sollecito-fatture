@@ -2424,3 +2424,47 @@ Richiesta dell'utente: far vedere il progetto a recruiter italiani ed esteri.
 
 **Aperto:** rendere pubblico il repository (decisione dell'utente); il video, quando c'è un
 link pubblico, in cima al README.
+
+## Correzioni dalla valutazione tecnica (2026-12-11)
+
+Una valutazione tecnica del repository (fatta fuori da questa sessione) ha trovato un
+difetto High, tre Medium e quattro Low. Piano concordato con l'utente, con le sue correzioni
+(memoria di scrypt, niente attese nella richiesta, intestazioni di autenticazione false, cache
+con data di modifica). Un commit per correzione, ognuno con il suo test:
+- **Doppio invio in concorrenza (High, riprodotto: 2 email per 1 sollecito).**
+  `Outbox.claim`: da bozza a «in invio» con una sola UPDATE condizionata sullo stato; consegna
+  solo chi la vince. Test con due connessioni e dati salvati davvero
+  (`tests/messaging/test_send_concurrency.py`, fixture che svuota il database alla fine).
+- **Mittente falsificabile (Medium).** `app/replies/sender_auth.py`: in produzione un referente
+  non verificato (SPF, DKIM, DMARC) vale come mittente sconosciuto, nessun effetto automatico.
+  Conta solo la prima Authentication-Results con l'identificativo del nostro servizio
+  (`messaging.inbound_authserv_id`) o i verdetti del webhook JSON (`spf`, `dkim`, `dmarc`,
+  `dkim_domain`, `spf_domain`). Colonna `messages.sender_authenticated` (migrazione
+  `b2f3a42e2345`). Demo e sviluppo senza controllo (Mailpit non verifica): scritto nei README.
+- **Errori del database sullo schermo (Low).** `web/errors.py`: un errore di SQLAlchemy va nel
+  log del server, all'utente un testo generico; usato da tutte le azioni dell'interfaccia.
+- **Configurazione (Low).** `load_tenant_config` rilegge il file solo se cambia (data di
+  modifica e dimensione): interfaccia e webhook vedono la stessa versione, senza riavvii.
+- **Password (Low).** scrypt N=2^17 con `maxmem` esplicito (senza: errore oltre 32 MB), al
+  massimo due impronte insieme (circa 256 MB), calcolo fuori dal ciclo degli eventi
+  (`run_in_threadpool`), impronte vecchie rifatte al primo accesso riuscito. Nei test il
+  costo è 2^12 (`fast_passwords` in `tests/conftest.py`), un test prova quello vero.
+- **Tentativi di accesso (Medium).** Tabella `login_attempts` (migrazione `ccdc9160b25f`) al
+  posto del dizionario in memoria: condivisa dai processi, solo impronte SHA-256 delle chiavi,
+  righe oltre un'ora cancellate a ogni errore. Per IP blocco progressivo (30 s, poi il doppio,
+  fino a 15 minuti), per email un ritardo (5 s, fino a un minuto) e non più 15 minuti di
+  blocco. Risposta immediata «riprova tra N secondi». Ha `tenant_id` (vuoto se l'email non è
+  di un utente) ed è fuori dall'isolamento per azienda come `users` e `web_sessions`.
+- **Avvisi di SQLAlchemy.** Tolte le tre chiamate a `Result.tuples()`: i test non danno più
+  avvisi.
+- **README:** sezione «Known limitations» (e riassunto in `README.it.md`), con il rimando a
+  «How it was built»; numero dei test aggiornato.
+- Test: 777 passati, `ruff` e `alembic check` puliti. Migrazioni applicate anche al database
+  principale e alla demo.
+
+**Lasciato all'utente:** l'esercizio 9 della valutazione (filtro LIKE sul dominio del
+mittente in `app/replies/inbound.py`: scrivere il test con un mittente `x@%`, vederlo fallire,
+correggere).
+**Aperto:** paginazione in SQL e scadenzario senza caricare tutte le rate; container, deploy,
+scheduler, log strutturati, monitoraggio, backup; controllo statico dei tipi; scadenza della
+sessione per inattività (`web_sessions.last_seen_at` esiste ma non si aggiorna).

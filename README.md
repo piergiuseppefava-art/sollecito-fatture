@@ -37,7 +37,9 @@ rule: **when the system is not sure, it asks a person.**
 - **Paid status is derived, never stored.** What is left to pay on an instalment is always
   computed from the payment allocations, in `Decimal`, never `float`.
 - **Re-checked right before sending.** The balance is verified again at send time, so a
-  payment that arrived after approval stops the email.
+  payment that arrived after approval stops the email. A message is claimed for sending with
+  a single conditional `UPDATE`, so two sends started at the same moment cannot both deliver
+  it.
 - **Multi-tenant from day one.** Every table carries `tenant_id`; PostgreSQL row-level
   security isolates companies even if the application code has a bug. Everything
   company-specific (payment terms, escalation rules, templates, sending days, bank accounts)
@@ -56,7 +58,7 @@ it, not eyeballed.
 | Payment reconciliation | **0 wrong automatic matches** on 25 generated datasets; 98.5% of customer payments matched with no human input on the main dataset (1,700 of 1,726) |
 | Dunning engine, 12 months simulated day by day | **0 unjustified reminders**, 0 reminders on holidays or non-sending days, 0 skipped escalation levels |
 | Reply classification (Claude) | 100% on a held-out set of 60 replies, stable over 3 runs; 0 critical errors (a dispute is never read as a payment promise) |
-| Test suite | 738 tests (pytest, real PostgreSQL), plus a slow test that replays a full year |
+| Test suite | 777 tests (pytest, real PostgreSQL), including one with two concurrent connections, plus a slow test that replays a full year |
 
 ## Screenshots
 
@@ -114,7 +116,8 @@ payment terms ("60 gg fine mese"), certified email (PEC) export for formal notic
 ## Security and privacy
 
 Done in code: login with roles (admin, operator, read-only) enforced centrally, CSRF and
-origin checks, rate-limited login, request size limits, a separate database user for the app
+origin checks, login attempts limited in the database (shared by all server processes),
+scrypt password hashes at the OWASP cost, request size limits, a separate database user for the app
 without schema rights, row-level security per company, authenticated webhooks, unguessable
 reply addresses, message retention and anonymisation (GDPR), dependency audit with
 `pip-audit`. A security review with live attacks against the demo is documented in
@@ -125,6 +128,30 @@ In production a customer reply has automatic effects (holds, payment promises) o
 receiving mail service verified the sender with SPF, DKIM or DMARC: the `From` header alone can
 be forged. **The demo does not apply this check**, because Mailpit verifies nothing; there the
 sender only has to be a known contact of the customer.
+
+## Known limitations
+
+This is a prototype, and it is honest to say where it stops:
+
+- **Synthetic data only.** It has never processed files from a real ERP or bank, which are
+  usually messier than generated data.
+- **Not ready to operate.** No container or deploy scripts, no scheduler (the day starts from
+  a button in the interface or from the command line), no structured logging, monitoring or
+  error tracking, no backups; `/health` does not check the database.
+- **One machine.** Uploaded files and the archive live on local disk, emails are sent
+  synchronously inside the HTTP request, and each company's configuration is a YAML file on
+  the server.
+- **Small volumes.** Invoice lists and the receivables ledger load every instalment and
+  paginate in memory: fine for a pilot with a few companies, not for tens of thousands of
+  invoices each.
+- **Code.** A few very long functions (invoice detail, configuration parsing), configuration
+  validation written by hand, no static type checking in CI; comments, commit messages and
+  command names are in Italian.
+- **Demo vs production.** The demo does not verify the sender of customer replies (see above).
+- **Review.** A technical review in December 2026 found a race that could send the same
+  reminder twice and replies trusting a forgeable `From` header. Both are fixed, each with a
+  test that reproduces the problem.
+- **Authorship.** The code was written with an AI coding agent: see the next section.
 
 ## How it was built
 
@@ -145,7 +172,7 @@ for db in sollecito sollecito_test sollecito_demo; do createdb -O sollecito $db;
 cp .env.example .env          # database URLs; ANTHROPIC_API_KEY only for the AI features
 uv sync
 uv run alembic upgrade head
-uv run pytest                 # 738 tests, about 2 minutes
+uv run pytest                 # 777 tests, about 2 minutes
 ```
 
 Demo day (7 September of the synthetic year, about one minute to prepare, no API calls):

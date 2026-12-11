@@ -24,6 +24,12 @@ l'azienda (`docs/GDPR.md`).
 **Da dove partire:** questa pagina per l'insieme (in inglese, per chi valuta il progetto: `README.md`), poi `docs/README.md` (cosa leggere e quando).
 Per vederlo funzionare: «Installazione» e la demo in «Avvio», qui sotto.
 
+**Limiti dichiarati** (elenco completo in inglese, «Known limitations» in `README.md`): solo
+dati sintetici; niente container, deploy, scheduler, monitoraggio e backup; tutto su una
+macchina (file su disco, invio dentro la richiesta, configurazione in YAML); elenchi paginati
+in memoria; la demo non verifica il mittente delle risposte. Il codice è scritto con un
+agente AI (Claude Code).
+
 ### Architettura
 
 Una catena di passi separati che leggono e scrivono solo sul database: se un passo si ferma,
@@ -131,8 +137,8 @@ uv run uvicorn app.api.main:app --host 127.0.0.1 --port 8000 \
 ```
 
 - `--proxy-headers` fa vedere al server l'IP vero di chi si collega: i tentativi di accesso
-  sbagliati si contano per IP, e senza questa opzione un proxy li sommerebbe tutti insieme
-  (5 errori di chiunque bloccherebbero tutti per 15 minuti).
+  sbagliati si contano anche per IP (`web/attempts.py`), e senza questa opzione un proxy li
+  sommerebbe tutti insieme (5 errori di chiunque bloccherebbero tutti, sempre più a lungo).
 - Nel proxy: solo HTTPS, e lo stesso limite alla dimensione delle richieste del server
   (`app/api/limits.py`: 1 MB, 101 MB per i caricamenti di fatture ed estratti, 40 MB per i
   webhook), per esempio `client_max_body_size 101m` in nginx.
