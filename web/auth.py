@@ -5,7 +5,10 @@
   massimo `SCRYPT_AT_ONCE` impronte insieme, per non esaurire la memoria di un server piccolo;
   un'impronta con un costo diverso da quello attuale si rifà al primo accesso riuscito.
 - Sessione: codice casuale nel cookie (HttpOnly, SameSite=Lax, Secure in produzione); nel
-  database solo la sua impronta SHA-256. Scade dopo `SESSION_HOURS` ore.
+  database solo la sua impronta SHA-256. Scade dopo `SESSION_HOURS` ore, o prima se resta
+  ferma più di `IDLE_MINUTES` minuti. L'ultimo uso (`last_seen_at`) si scrive al massimo una
+  volta ogni `SEEN_EVERY_MINUTES` per sessione, non a ogni richiesta: l'inattività si misura
+  quindi con quella precisione (una sessione può chiudersi fino a 5 minuti prima).
 - CSRF: ogni sessione ha un suo codice, da rimandare con ogni POST (campo `csrf` o
   intestazione `X-CSRF-Token`, che htmx aggiunge da solo).
 """
@@ -19,7 +22,7 @@ import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.db import bind_tenant
@@ -28,6 +31,8 @@ from app.models.enums import ActorType, UserRole
 
 COOKIE = "sollecito_sessione"
 SESSION_HOURS = 12
+IDLE_MINUTES = 30
+SEEN_EVERY_MINUTES = 5
 MIN_PASSWORD = 10
 # Costo di scrypt (i test lo abbassano: tests/conftest.py). Memoria: 128 * n * r * p byte.
 SCRYPT = {"n": 2**17, "r": 8, "p": 1}
@@ -152,7 +157,8 @@ def open_session(db: Session, user: User) -> str:
     token = secrets.token_urlsafe(32)
     db.add(WebSession(tenant_id=user.tenant_id, user_id=user.id, token_hash=_token_hash(token),
                       csrf_token=secrets.token_urlsafe(32),
-                      expires_at=now() + timedelta(hours=SESSION_HOURS)))  # fmt: skip
+                      expires_at=now() + timedelta(hours=SESSION_HOURS),
+                      last_seen_at=now()))  # fmt: skip
     user.last_login_at = now()
     # Le sessioni scadute dello stesso utente non servono più.
     db.execute(delete(WebSession).where(WebSession.user_id == user.id,
@@ -166,14 +172,28 @@ def current(db: Session, token: str | None) -> Login | None:
     if not token:
         return None
     ws = db.scalar(select(WebSession).where(WebSession.token_hash == _token_hash(token)))
-    if ws is None or ws.expires_at < now():
+    at = now()
+    if ws is None or ws.expires_at < at or ws.last_seen_at < at - timedelta(minutes=IDLE_MINUTES):
         return None
+    if ws.last_seen_at < at - timedelta(minutes=SEEN_EVERY_MINUTES):
+        _seen(db, ws.id, at)  # dopo il commit, ws.tenant_id qui sotto la ricarica (nel thread)
     user = db.scalar(select(User).where(User.tenant_id == ws.tenant_id, User.id == ws.user_id))
     if user is None or not user.active:
         return None
     tenant = db.get(Tenant, ws.tenant_id)
     bind_tenant(db, tenant.id)  # da qui la richiesta vede solo i dati della sua azienda
     return Login(user, tenant, ws)
+
+
+def _seen(db: Session, session_id: int, at: datetime) -> None:
+    """Segna l'uso della sessione e lo salva subito (le pagine in sola lettura non fanno
+    commit). La condizione nell'UPDATE fa scrivere una richiesta sola anche se ne arrivano
+    più insieme."""
+    stale = at - timedelta(minutes=SEEN_EVERY_MINUTES)
+    db.execute(update(WebSession).where(WebSession.id == session_id,
+                                        WebSession.last_seen_at < stale)
+               .values(last_seen_at=at).execution_options(synchronize_session="fetch"))  # fmt: skip
+    db.commit()
 
 
 def close_session(db: Session, token: str | None) -> None:

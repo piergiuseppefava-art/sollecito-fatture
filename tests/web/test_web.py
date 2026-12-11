@@ -113,6 +113,66 @@ def test_troppi_tentativi(client, user):
     assert "Troppi tentativi" in r.text and auth.COOKIE not in r.cookies
 
 
+def test_sessione_attiva_resta_valida_e_si_aggiorna(client, session, user):
+    login(client)
+    ws = session.scalars(select(WebSession)).one()
+    ws.last_seen_at = auth.now() - timedelta(minutes=29)
+    session.flush()
+    assert client.get("/").status_code == 200
+    session.refresh(ws)
+    assert auth.now() - ws.last_seen_at < timedelta(minutes=1)  # aggiornata ora
+
+
+def test_dopo_l_aggiornamento_la_sessione_resta_caricata(client, session, user):
+    """Dopo il commit dell'ultimo uso nulla resta da rileggere: il controllo CSRF, che è
+    async, non deve fare query al database nel ciclo degli eventi. (Protezione: oggi la
+    ricarica la lettura di ws.tenant_id subito dopo, in auth.current.)"""
+    from sqlalchemy import inspect
+
+    login(client)
+    ws = session.scalars(select(WebSession)).one()
+    ws.last_seen_at = auth.now() - timedelta(minutes=10)
+    session.flush()
+    token = client.cookies.get(auth.COOKIE)
+    found = auth.current(session, token)
+    assert found is not None and not inspect(found.session).expired_attributes
+    assert found.session.csrf_token
+
+
+def test_sessione_ferma_da_31_minuti_rifiutata(client, session, user):
+    """Ferma da più di IDLE_MINUTES: non vale più, anche se mancano ore alla scadenza."""
+    login(client)
+    ws = session.scalars(select(WebSession)).one()
+    assert ws.expires_at - auth.now() > timedelta(hours=11)
+    ws.last_seen_at = auth.now() - timedelta(minutes=auth.IDLE_MINUTES + 1)
+    session.flush()
+    assert client.get("/").status_code == 303
+
+
+def test_nessuna_scrittura_se_l_ultimo_aggiornamento_e_recente(client, session, user):
+    from sqlalchemy import event
+
+    login(client)
+    ws = session.scalars(select(WebSession)).one()
+    recent = auth.now() - timedelta(minutes=2)
+    ws.last_seen_at = recent
+    session.flush()
+    updates = []
+
+    def spy(conn, cursor, statement, *args):
+        if statement.lstrip().upper().startswith("UPDATE WEB_SESSIONS"):
+            updates.append(statement)
+
+    event.listen(session.bind, "before_cursor_execute", spy)
+    try:
+        for _ in range(3):
+            assert client.get("/").status_code == 200
+    finally:
+        event.remove(session.bind, "before_cursor_execute", spy)
+    session.refresh(ws)
+    assert updates == [] and ws.last_seen_at == recent
+
+
 def test_utente_disattivato_o_sessione_scaduta(client, session, user):
     login(client)
     assert client.get("/").status_code == 200
