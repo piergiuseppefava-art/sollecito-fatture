@@ -51,6 +51,33 @@ CONFIG_DIR = Path(__file__).resolve().parents[2] / "config" / "tenants"
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
+class MissingField(ConfigError, KeyError):
+    """Campo obbligatorio assente. È anche un KeyError: chi lo aspettava non cambia."""
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
+class _Node(dict):
+    """Dizionario letto dal file che sa dove si trova: `a["iban"]` senza iban dice
+    «bank_accounts[0].iban mancante» invece di un KeyError('iban') senza contesto."""
+
+    path = ""
+
+    def __missing__(self, key: Any) -> Any:
+        raise MissingField(f"{self.path}.{key} mancante" if self.path else f"{key} mancante")
+
+
+def _tracked(value: Any, path: str = "") -> Any:
+    if isinstance(value, dict):
+        node = _Node({k: _tracked(v, f"{path}.{k}" if path else str(k)) for k, v in value.items()})
+        node.path = path
+        return node
+    if isinstance(value, list):
+        return [_tracked(v, f"{path}[{i}]") for i, v in enumerate(value)]
+    return value
+
+
 def _get(data: dict, path: str, required: bool = True, default: Any = None) -> Any:
     node: Any = data
     for part in path.split("."):
@@ -107,9 +134,13 @@ def load_tenant_config(slug: str, config_dir: Path = CONFIG_DIR) -> TenantConfig
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path.name}: YAML non valido: {exc}") from exc
     try:
-        cfg = _parse(slug, data)
+        cfg = _parse(slug, _tracked(data))
     except ConfigError as exc:
         raise ConfigError(f"{path.name}: {exc}") from exc
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        # Un tipo sbagliato (una lista al posto di una sezione, un testo al posto di un
+        # elenco): errore di configurazione, così chi legge tutte le aziende salta il file.
+        raise ConfigError(f"{path.name}: valore non valido ({type(exc).__name__}: {exc})") from exc
     _LOADED[path] = (stat.st_mtime_ns, stat.st_size, cfg)
     return cfg
 

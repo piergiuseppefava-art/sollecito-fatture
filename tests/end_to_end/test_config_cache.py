@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app.api import main as api
-from app.config import CONFIG_DIR, ConfigError, load_tenant_config
+from app.config import CONFIG_DIR, ConfigError, load_tenant_config, sync_tenant
 from app.models import Message
 from app.replies import inbound
 
@@ -99,3 +99,17 @@ def test_mailpit_con_un_file_non_valido_continua_e_lascia_da_riprovare(config_di
     monkeypatch.setattr(inbound, "mailpit_list", lambda limit=200: summaries)
     results = inbound.sync_mailpit(session)
     assert [outcome for outcome, _ in results] == ["da_riprovare"]
+
+
+def test_un_campo_mancante_non_ferma_la_risposta_per_l_azienda_valida(config_dir, session):
+    """Prima un `iban` mancante in un altro file dava KeyError, e il webhook rispondeva 500
+    per tutte le aziende. Ora quel file si salta e la risposta per Lorvani si salva."""
+    sync_tenant(session, load_tenant_config("lorvani", config_dir))
+    broken = (config_dir / "lorvani.yaml").read_text(encoding="utf-8")
+    broken = broken.replace('    iban: "IT79J0351211102000483908741"\n', "", 1)
+    (config_dir / "rotta.yaml").write_text(broken.replace("lorvani.example", "rotta.example"),
+                                           encoding="utf-8")  # fmt: skip
+    with pytest.raises(ConfigError, match="bank_accounts\\[0\\]\\.iban mancante"):
+        load_tenant_config("rotta", config_dir)
+    r = post(session, "cliente-1-abc@risposte.lorvani.example")
+    assert r.status_code == 200 and r.json()["outcome"] == "salvata"

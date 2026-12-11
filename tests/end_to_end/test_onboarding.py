@@ -68,6 +68,42 @@ def test_configurazione_rifiutata(tmp_path, mutate, match):
         load(tmp_path, mutate)
 
 
+@pytest.mark.parametrize(
+    ("mutate", "match"),
+    [
+        (
+            lambda d: d["bank_accounts"][0].pop("iban"),
+            r"^prova\.yaml: bank_accounts\[0\]\.iban mancante$",
+        ),
+        (lambda d: d["bank_accounts"][1].pop("key"), r"bank_accounts\[1\]\.key mancante"),
+        (lambda d: d.update(bank_accounts=["solo testo"]), r"^prova\.yaml: valore non valido"),
+        (lambda d: d["routing"].update(roles=["x"]), r"^prova\.yaml: valore non valido"),
+    ],
+)
+def test_campo_mancante_o_di_tipo_sbagliato_e_un_errore_di_configurazione(tmp_path, mutate, match):
+    """Non KeyError o TypeError: chi legge tutte le aziende (webhook) salta solo questo file."""
+    with pytest.raises(ConfigError, match=match):
+        load(tmp_path, mutate)
+
+
+def test_file_che_non_e_una_mappa(tmp_path):
+    (tmp_path / "prova.yaml").write_text("- solo\n- una lista\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="prova.yaml"):
+        load_tenant_config("prova", tmp_path)
+
+
+def test_valida_mostra_un_errore_leggibile(tmp_path, capsys):
+    data = yaml.safe_load((CONFIG_DIR / "lorvani.yaml").read_text(encoding="utf-8"))
+    data["bank_accounts"][0].pop("iban")
+    (tmp_path / "prova.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(SystemExit) as exit_:
+        config_check.main(["valida", "prova", "--dir", str(tmp_path)])
+    out = capsys.readouterr()
+    assert exit_.value.code == 1
+    assert out.out.strip() == "ERRORE prova: prova.yaml: bank_accounts[0].iban mancante"
+    assert "Traceback" not in out.out + out.err
+
+
 def test_fonte_senza_sezione_csv(tmp_path):
     def mutate(d):
         d["imports"].pop("invoices_csv")
