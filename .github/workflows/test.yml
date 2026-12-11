@@ -1,0 +1,68 @@
+# Test su ogni push e pull request: lint, allineamento modelli/migrazioni e pytest su un
+# PostgreSQL 17 vero, anche come utente dell'app (sollecito_app, row level security).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Solo per il database usa e getta del CI: nessun segreto vero.
+      PGPASSWORD: postgres
+      DATABASE_URL: postgresql+psycopg://sollecito:sollecito-ci@localhost:5432/sollecito
+      TEST_DATABASE_URL: postgresql+psycopg://sollecito:sollecito-ci@localhost:5432/sollecito_test
+      TEST_DATABASE_URL_APP: postgresql+psycopg://sollecito_app:app-ci@localhost:5432/sollecito_test
+      PG_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Dipendenze
+        run: uv sync --frozen
+
+      - name: Lint e formattazione
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Database e utente dell'app
+        run: |
+          psql -h localhost -U postgres -c "CREATE ROLE sollecito LOGIN PASSWORD 'sollecito-ci'"
+          psql -h localhost -U postgres -c "CREATE DATABASE sollecito OWNER sollecito"
+          psql -h localhost -U postgres -c "CREATE DATABASE sollecito_test OWNER sollecito"
+          uv run python -m scripts.db.ruolo_app
+
+      - name: Migrazioni allineate ai modelli
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+
+      - name: Test
+        run: uv run pytest
