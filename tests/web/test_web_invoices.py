@@ -22,7 +22,6 @@ from app.reporting.invoice_detail import invoice_detail
 from app.reporting.invoices import invoice_rows
 from web import auth
 from web import context as web_context
-from web import main as web
 from web.views import invoices as view
 
 DAY = date(2026, 5, 11)
@@ -151,7 +150,6 @@ def client(session, monkeypatch, tmp_path):
 
     monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
     monkeypatch.setattr(pipeline, "UPLOADS", tmp_path / "uploads")
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)

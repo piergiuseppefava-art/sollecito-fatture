@@ -16,7 +16,6 @@ from app.models.views import installment_balance as ib
 from app.reconciliation.engine import reconcile
 from web import auth
 from web import context as web_context
-from web import main as web
 
 D = Decimal
 Out = ReconciliationOutcome
@@ -62,7 +61,6 @@ def client(session, monkeypatch):
         yield session
 
     monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)

@@ -16,7 +16,6 @@ from app.reporting import invoices as inv
 from app.reporting.dashboard import dashboard
 from web import auth, charts
 from web import context as web_context
-from web import main as web
 from web.views import dashboard as view
 
 D = Decimal
@@ -167,7 +166,6 @@ def client(session, monkeypatch):
         yield session
 
     monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)

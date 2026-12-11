@@ -10,7 +10,7 @@ from app.models.invoices import Installment, Invoice
 from app.models.messages import Message
 from app.models.reconciliation import CustomerBankAccount, ReconciliationResult
 from app.models.tenants import SourceFile, Tenant
-from app.models.users import User, WebSession
+from app.models.users import LoginAttempt, User, WebSession
 from app.models.views import installment_balance
 
 __all__ = [
@@ -28,6 +28,7 @@ __all__ = [
     "ImportIssue",
     "Installment",
     "Invoice",
+    "LoginAttempt",
     "Message",
     "Promise",
     "ReconciliationResult",

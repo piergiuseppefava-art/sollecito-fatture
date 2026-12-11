@@ -9,8 +9,6 @@ urlencoded` e si leggono con `form()`: niente dipendenze in più per ora.
 """
 
 import json
-import time
-from collections import defaultdict
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs, quote, unquote
@@ -24,7 +22,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.sending.transport import SendError
-from web import auth
+from web import attempts, auth
 from web.charts import sparkline
 from web.context import Ctx, database_name, db, is_demo, make_ctx, working_day
 from web.errors import error_text
@@ -137,17 +135,6 @@ def render(request: Request, name: str, c: Ctx | None = None, **data) -> HTMLRes
 
 # --- accesso -------------------------------------------------------------------------------
 
-# Tentativi sbagliati per indirizzo e per email (in memoria: un solo processo).
-FAILS: dict[str, list[float]] = defaultdict(list)
-MAX_FAILS, WINDOW = 5, 15 * 60
-
-
-def _too_many(keys: list[str]) -> bool:
-    limit = time.monotonic() - WINDOW
-    for key in keys:
-        FAILS[key] = [t for t in FAILS[key] if t > limit]
-    return any(len(FAILS[k]) >= MAX_FAILS for k in keys)
-
 
 @router.get("/accedi", response_class=HTMLResponse)
 def login_page(request: Request, session: Db, dopo: str = "/"):
@@ -165,22 +152,21 @@ async def login_submit(request: Request, session: Db):
     if not same_origin(request):
         raise HTTPException(status_code=403, detail="Richiesta non valida.")
     error = None
-    if _too_many(keys):
-        error = "Troppi tentativi sbagliati. Riprova tra qualche minuto."
+    wait = attempts.wait_seconds(session, keys)
+    if wait:
+        error = attempts.message(wait)
     else:
         # scrypt dura un quarto di secondo: fuori dal ciclo degli eventi, che serve tutti.
         user = await run_in_threadpool(auth.authenticate, session, email, password)
         if user is None:
-            for k in keys:
-                FAILS[k].append(time.monotonic())
+            attempts.record_failure(session, keys, auth.tenant_of(session, email))
             error = "Email o password non corrette."
     if error:
         session.commit()  # il registro dei tentativi rifiutati
         return render(request, "login.html", dopo=target, error=error, email=email)
     token = auth.open_session(session, user)
+    attempts.clear(session, keys[1])
     session.commit()
-    for k in keys:
-        FAILS.pop(k, None)
     response = RedirectResponse(target, status_code=303)
     response.set_cookie(auth.COOKIE, token, max_age=auth.SESSION_HOURS * 3600, httponly=True,
                         samesite="lax", secure=auth.secure_cookies())  # fmt: skip

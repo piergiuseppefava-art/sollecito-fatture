@@ -7,7 +7,18 @@ impersonare nessuno. Una sessione si chiude cancellandone la riga.
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, String, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantScoped, check_in, tenant_fk, tenant_unique
@@ -53,3 +64,26 @@ class WebSession(TenantScoped, Base):
     last_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class LoginAttempt(Base):
+    """Accesso sbagliato, per i limiti dei tentativi (`web/attempts.py`).
+
+    Della chiave (IP o email) si salva solo l'impronta SHA-256: nessun dato personale. Le
+    righe più vecchie di un'ora si cancellano. `tenant_id` c'è quando l'email è di un utente;
+    altrimenti è vuoto, perché prima dell'accesso l'azienda non si conosce. Per lo stesso
+    motivo, come `users` e `web_sessions`, è fuori dall'isolamento per azienda.
+    """
+
+    __tablename__ = "login_attempts"
+    __table_args__ = (
+        CheckConstraint("key_hash ~ '^[0-9a-f]{64}$'", name="key_hash_format"),
+        Index("ix_login_attempts_key_hash_failed_at", "key_hash", "failed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    tenant_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tenants.id", ondelete="RESTRICT"), index=True
+    )
+    key_hash: Mapped[str] = mapped_column(String(64))
+    failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

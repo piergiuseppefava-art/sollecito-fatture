@@ -11,7 +11,6 @@ from app.config import load_tenant_config, sync_tenant
 from app.reporting import schedule as report
 from web import auth
 from web import context as web_context
-from web import main as web
 from web.views import schedule as view
 
 DAY = date(2026, 5, 11)  # lunedì
@@ -56,7 +55,6 @@ def client(session, monkeypatch):
         yield session
 
     monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)

@@ -1,13 +1,11 @@
 """Impostazioni (passo 6 del redesign): dati dell'azienda in sola lettura e password."""
 
-import time
-
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from web import auth
-from web.main import FAILS, ActionCtx, PageCtx, _too_many, render
+from web import attempts, auth
+from web.main import ActionCtx, PageCtx, render
 from web.routes.invoices import form_lists, notify
 from web.views import settings as view
 
@@ -24,16 +22,16 @@ def settings_page(request: Request, c: PageCtx):
 async def change_password(request: Request, c: ActionCtx):
     """Ogni ruolo cambia la propria password (anche chi è in sola lettura)."""
     data = await form_lists(request)
-    keys = [f"email:{c.login.user.email}"]  # stesso limite dell'accesso: 5 in 15 minuti
-    if _too_many(keys):
-        return notify(Response(status_code=204), "Troppi tentativi sbagliati. Riprova tra "
-                      "qualche minuto.", "err", False)  # fmt: skip
+    keys = [f"email:{c.login.user.email}"]  # stesso limite dell'accesso (web/attempts.py)
+    wait = attempts.wait_seconds(c.db, keys)
+    if wait:
+        return notify(Response(status_code=204), attempts.message(wait), "err", False)
     try:
         await run_in_threadpool(auth.change_password, c.db, c.login, data.get("attuale") or "",
                                 data.get("nuova") or "", data.get("ripeti") or "")  # fmt: skip
     except ValueError as exc:
         if isinstance(exc, auth.WrongPassword):
-            FAILS[keys[0]].append(time.monotonic())
+            attempts.record_failure(c.db, keys, c.tenant.id)
         c.db.commit()  # resta il tentativo sbagliato tra gli eventi
         return notify(Response(status_code=204), f"Password non cambiata: {exc}", "err", False)
     c.db.commit()

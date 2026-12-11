@@ -12,7 +12,6 @@ from app.config import load_tenant_config, sync_tenant
 from app.sending.dispatcher import PAUSE_ENV, sending_paused
 from web import auth
 from web import context as web_context
-from web import main as web
 from web.views import automations as view
 
 DAY = date(2026, 5, 9)  # sabato: oggi non si invia
@@ -37,7 +36,6 @@ def client(session, monkeypatch):
 
     monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
     monkeypatch.delenv(PAUSE_ENV, raising=False)
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)

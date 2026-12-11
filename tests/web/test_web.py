@@ -11,7 +11,7 @@ from sqlalchemy import select
 from app.api import main as api
 from app.config import load_tenant_config, sync_tenant
 from app.models import Event, ImportIssue, User, WebSession
-from web import auth, cli
+from web import attempts, auth, cli
 from web import context as web_context
 from web import main as web
 
@@ -42,7 +42,6 @@ def client(session, monkeypatch):
         yield session
 
     monkeypatch.setenv("SOLLECITO_OGGI", "2026-05-11")
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)
@@ -108,7 +107,7 @@ def test_accesso_rifiutato(client, session, user):
 
 
 def test_troppi_tentativi(client, user):
-    for _ in range(web.MAX_FAILS):
+    for _ in range(attempts.FREE):
         login(client, password="sbagliata-davvero")
     r = login(client)  # anche con la password giusta, per un po' no
     assert "Troppi tentativi" in r.text and auth.COOKIE not in r.cookies

@@ -84,7 +84,7 @@ def test_non_tocca_registro_ne_struttura(app_conn, statement):
 
 # --- isolamento per azienda (row level security) ---------------------------------------------
 
-EXEMPT = {"users", "web_sessions"}  # servono a scoprire l'azienda di chi entra
+EXEMPT = {"users", "web_sessions", "login_attempts"}  # prima di sapere l'azienda di chi entra
 
 
 def test_ogni_tabella_con_tenant_id_ha_l_isolamento(engine):

@@ -12,7 +12,6 @@ from app.config import load_tenant_config, sync_tenant
 from app.models import Event, User, WebSession
 from web import auth
 from web import context as web_context
-from web import main as web
 
 DAY = date(2026, 5, 11)
 PASSWORD = "una-password-lunga"
@@ -31,13 +30,11 @@ def client(session, monkeypatch):
         yield session
 
     monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)
     finally:
         api.app.dependency_overrides.clear()
-        web.FAILS.clear()
 
 
 def log_in(client, session, tenant, role="viewer") -> dict:

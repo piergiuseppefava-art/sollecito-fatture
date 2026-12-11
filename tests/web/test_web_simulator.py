@@ -13,7 +13,6 @@ from app.models.enums import MessageStatus
 from app.sending.transport import SendError, SendResult
 from web import auth
 from web import context as web_context
-from web import main as web
 from web.routes import simulator as route
 from web.views.simulator import EXAMPLES, example_text, promise_day
 
@@ -52,7 +51,6 @@ def client(session, monkeypatch):
 
     monkeypatch.setenv("SOLLECITO_OGGI", DAY.isoformat())
     monkeypatch.setenv("SOLLECITO_DB", "demo")
-    web.FAILS.clear()
     api.app.dependency_overrides[web_context.db] = test_db
     try:
         yield TestClient(api.app, follow_redirects=False)
