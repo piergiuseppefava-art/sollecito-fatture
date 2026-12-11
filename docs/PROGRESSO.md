@@ -2526,3 +2526,28 @@ fidati ora sono lettere (`startswith`/`endswith`/`contains` con `autoescape=True
   rischio basso, l'indirizzo si ricontrolla dopo).
 Prima i test (falliti tutti sul codice vecchio), poi la correzione. La ricerca dell'interfaccia
 (`web/search.py`) faceva già l'escape. Test: 793 passati.
+
+### Terza revisione, blocco 1 (2026-12-11)
+
+Regole dell'utente: prima un test che fallisce, poi la correzione, poi `ruff check`,
+`ruff format --check`, `alembic check` e `pytest`; un commit per correzione; niente push.
+- **Campo mancante nella configurazione:** un `iban` assente in `bank_accounts` dava
+  `KeyError` e il webhook rispondeva 500 per tutte le aziende (saltava solo i `ConfigError`).
+  Ora i dizionari letti dal file sanno il proprio percorso (`bank_accounts[0].iban
+  mancante`), e `KeyError`, `TypeError`, `ValueError`, `AttributeError` di `_parse`
+  diventano `ConfigError` con il nome del file. Il campo mancante è anche un `KeyError`
+  (`MissingField`): chi lo intercettava come tale non cambia. Test: errore leggibile anche
+  da `valida` (senza traceback), e con quel file accanto la risposta per Lorvani si salva.
+  Un caso del test (escalation come testo) dava già un errore chiaro: sostituito con uno
+  che dava davvero `AttributeError`.
+- **README:** tra i limiti, il 503 con un file non valido (la risposta si perde oltre la
+  finestra di ritentativi del servizio di posta; nessun allarme, solo il log). Nessun test:
+  è documentazione.
+- **Sessione scaduta per inattività:** `last_seen_at` si aggiorna in `auth.current` al
+  massimo ogni 5 minuti (`UPDATE` condizionato, commit subito perché le pagine in lettura
+  non salvano); oltre `IDLE_MINUTES = 30` la sessione non vale più, anche prima delle 12
+  ore. Precisione di 5 minuti, scritta nel modulo. Il test «nessuna scrittura se recente»
+  passava già prima (non si scriveva mai): fa da protezione. L'utente dell'app ha il
+  permesso di aggiornare `web_sessions` (verificato su principale e demo).
+  Con questo è chiuso il punto «scadenza della sessione per inattività» tra gli aperti.
+- Test: 804 passati, `ruff` e `alembic check` puliti. Commit locali, nessun push.
