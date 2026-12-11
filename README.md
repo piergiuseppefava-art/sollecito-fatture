@@ -148,6 +148,10 @@ This is a prototype, and it is honest to say where it stops:
   validation written by hand, no static type checking in CI; comments, commit messages and
   command names are in Italian.
 - **Demo vs production.** The demo does not verify the sender of customer replies (see above).
+- **Invalid configuration and replies.** If a company's configuration file is invalid, the
+  reply webhook answers 503 to emails no valid company claims, so the mail service retries
+  later. The reply is saved only if the service keeps retrying until the file is fixed: past
+  its retry window it is lost. There is no alert yet, only the log.
 - **Review.** A technical review in December 2026 found a race that could send the same
   reminder twice and replies trusting a forgeable `From` header. Both are fixed, each with a
   test that reproduces the problem.

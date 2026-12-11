@@ -27,8 +27,10 @@ Per vederlo funzionare: «Installazione» e la demo in «Avvio», qui sotto.
 **Limiti dichiarati** (elenco completo in inglese, «Known limitations» in `README.md`): solo
 dati sintetici; niente container, deploy, scheduler, monitoraggio e backup; tutto su una
 macchina (file su disco, invio dentro la richiesta, configurazione in YAML); elenchi paginati
-in memoria; la demo non verifica il mittente delle risposte. Il codice è scritto con un
-agente AI (Claude Code).
+in memoria; la demo non verifica il mittente delle risposte; con un file di configurazione
+non valido il webhook risponde 503 e la risposta si salva solo se il servizio di posta
+continua a riprovare (oltre la sua finestra di ritentativi si perde; nessun allarme, solo il
+log). Il codice è scritto con un agente AI (Claude Code).
 
 ### Architettura
 
