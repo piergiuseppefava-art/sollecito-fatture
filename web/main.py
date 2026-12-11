@@ -26,6 +26,7 @@ from app.sending.transport import SendError
 from web import auth
 from web.charts import sparkline
 from web.context import Ctx, database_name, db, is_demo, make_ctx, working_day
+from web.errors import error_text
 from web.formats import FILTERS
 from web.icons import icon
 from web.nav import GROUPS
@@ -227,7 +228,7 @@ def run_action(request: Request, c: Ctx, fn, page) -> Response:
         c.db.commit()
     except (ValueError, SendError, SQLAlchemyError) as exc:
         c.db.rollback()
-        return toast(Response(status_code=204), f"Non fatto: {exc}", "err")
+        return toast(Response(status_code=204), f"Non fatto: {error_text(exc)}", "err")
     return toast(page(request, c), text)
 
 

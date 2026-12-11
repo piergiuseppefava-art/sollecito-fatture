@@ -17,6 +17,7 @@ from app.replies.manual import (
     reject_contact,
     reset_reply,
 )
+from web.errors import error_text
 from web.main import ActionCtx
 from web.routes.dunning import page
 from web.routes.invoices import can_act, form_lists, notify, who
@@ -61,7 +62,7 @@ async def reply_action(request: Request, c: ActionCtx, message_id: int, what: st
         c.db.commit()
     except (ReplyError, SQLAlchemyError) as exc:
         c.db.rollback()
-        return notify(Response(status_code=204), f"Non fatto: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non fatto: {error_text(exc)}", "err", False)
     referer = QueryParams(request.headers.get("hx-current-url", "").partition("?")[2])
     params = QueryParams({**dict(referer), "scheda": "risposte"})
     response = page(request, c, params)

@@ -17,6 +17,7 @@ from app.dunning.manual import block, promise, release
 from app.models import Contact, Customer
 from app.models.enums import ContactRole, HoldReason, PromiseSource
 from web.context import Ctx
+from web.errors import error_text
 from web.main import ActionCtx, PageCtx, render
 from web.routes.invoices import can_act, form_lists, notify, who
 from web.views import customers as view
@@ -71,7 +72,7 @@ async def act(request: Request, c: Ctx, customer_id: int, fn) -> Response:
         c.db.commit()
     except ERRORS as exc:
         c.db.rollback()
-        return notify(Response(status_code=204), f"Non fatto: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non fatto: {error_text(exc)}", "err", False)
     tab = data.get("scheda") or QueryParams(request.headers.get("hx-current-url", "")
                                             .partition("?")[2]).get("scheda")  # fmt: skip
     response = detail(request, c, customer_id, tab)

@@ -14,6 +14,7 @@ from starlette.datastructures import QueryParams
 from app.reconciliation import manual
 from app.reconciliation.bank_data import BankDataError, release_block
 from web.context import Ctx
+from web.errors import error_text
 from web.main import ActionCtx, PageCtx, render
 from web.routes.invoices import can_act, form_lists, notify, who
 from web.views import payments as view
@@ -49,7 +50,7 @@ async def act(request: Request, c: Ctx, fn) -> Response:
         c.db.commit()
     except ERRORS as exc:
         c.db.rollback()
-        return notify(Response(status_code=204), f"Non fatto: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non fatto: {error_text(exc)}", "err", False)
     current = QueryParams(request.headers.get("hx-current-url", "").partition("?")[2])
     response = page(request, c, current)
     response.headers.update({"HX-Retarget": "#shell", "HX-Reselect": "#shell",
@@ -103,7 +104,7 @@ async def payment_statements(request: Request, c: ActionCtx):
         c.db.commit()
     except (view.UploadError, ValueError, SQLAlchemyError) as exc:
         c.db.rollback()
-        return notify(Response(status_code=204), f"Non importato: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non importato: {error_text(exc)}", "err", False)
     current = QueryParams(request.headers.get("hx-current-url", "").partition("?")[2])
     response = page(request, c, current)
     response.headers.update({"HX-Retarget": "#shell", "HX-Reselect": "#shell",

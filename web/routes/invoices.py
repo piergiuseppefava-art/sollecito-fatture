@@ -22,6 +22,7 @@ from app.models import SourceFile
 from app.reporting.invoice_detail import get_invoice, invoice_detail
 from app.reporting.invoices import invoice_rows
 from web.context import Ctx
+from web.errors import error_text
 from web.main import ActionCtx, PageCtx, render
 from web.views import invoices as view
 
@@ -99,7 +100,7 @@ async def invoice_bulk_dispute(request: Request, c: ActionCtx):
         c.db.commit()
     except (DunningError, SQLAlchemyError) as exc:
         c.db.rollback()
-        return notify(Response(status_code=204), f"Non fatto: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non fatto: {error_text(exc)}", "err", False)
     text = f"Contestate: {done}" + (f"; saltate {skipped} (pagate o già contestate)"
                                     if skipped else "")  # fmt: skip
     return notify(Response(status_code=204), text)
@@ -124,10 +125,10 @@ async def invoice_import(request: Request, c: ActionCtx):
     try:
         summary = view.import_uploaded(c, files)
     except view.UploadError as exc:
-        return notify(Response(status_code=204), f"Non importato: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non importato: {error_text(exc)}", "err", False)
     except SQLAlchemyError as exc:
         c.db.rollback()
-        return notify(Response(status_code=204), f"Non importato: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non importato: {error_text(exc)}", "err", False)
     page = render(request, "partials/invoice_import.html", c, summary=summary)
     return notify(page, summary.text, "err" if summary.rejected and not summary.imported else "ok")
 
@@ -175,7 +176,7 @@ async def detail_action(request: Request, c: Ctx, invoice_id: int, fn) -> Respon
         c.db.commit()
     except (AdminError, DunningError, SQLAlchemyError) as exc:
         c.db.rollback()
-        return notify(Response(status_code=204), f"Non fatto: {exc}", "err", False)
+        return notify(Response(status_code=204), f"Non fatto: {error_text(exc)}", "err", False)
     # Si aggiorna tutto il pannello (o tutta la pagina): anche lo stato nell'intestazione.
     if data.get("vista") == "pagina":
         page = detail(request, c, invoice_id, "pages/invoice.html", "pagina")

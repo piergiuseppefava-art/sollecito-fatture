@@ -24,6 +24,7 @@ from app.models.enums import ActionKind, ActionStatus, MessageChannel
 from app.sending.dispatcher import mark_sent_manually
 from app.sending.transport import SendError
 from web.context import Ctx
+from web.errors import error_text
 from web.formats import plural
 from web.main import ActionCtx, PageCtx, flash, render
 from web.routes.invoices import can_act, form_lists, notify, who
@@ -101,7 +102,7 @@ async def approve_many(request: Request, c: ActionCtx):
         c.db.commit()
     except DECISION_ERRORS as exc:
         c.db.rollback()
-        return failed(str(exc))
+        return failed(error_text(exc))
     return notify(refreshed(back(request, c), request),
                   plural(done, "sollecito approvato", "solleciti approvati"))  # fmt: skip
 
@@ -115,7 +116,7 @@ async def send_ready(request: Request, c: ActionCtx):
         c.db.commit()
     except DECISION_ERRORS as exc:
         c.db.rollback()
-        return failed(str(exc))
+        return failed(error_text(exc))
     text, kind = view.sent_text(result)
     if result.volume_blocked:
         text += ". Se è tutto giusto, usa «Invia comunque»."
@@ -132,7 +133,7 @@ def prepare(request: Request, c: ActionCtx):
         c.db.commit()
     except DECISION_ERRORS as exc:
         c.db.rollback()
-        return failed(str(exc))
+        return failed(error_text(exc))
     return notify(refreshed(back(request, c)), text)
 
 
@@ -169,7 +170,7 @@ async def new_create(request: Request, c: ActionCtx):
                      "C'è già un sollecito in corso per questo cliente: eccolo", "err")  # fmt: skip
     except DECISION_ERRORS as exc:
         c.db.rollback()
-        return failed(str(exc))
+        return failed(error_text(exc))
     text, kind = "Sollecito creato e approvato", "ok"
     if action.kind == ActionKind.TASK:
         text = "Attività creata e approvata: è tra le attività da fare"
@@ -181,7 +182,7 @@ async def new_create(request: Request, c: ActionCtx):
                 text = f"Creato e approvato, ma non inviato ora: {text}"
         except DECISION_ERRORS as exc:
             c.db.rollback()
-            text, kind = f"Creato e approvato, ma non inviato ora: {exc}", "err"
+            text, kind = f"Creato e approvato, ma non inviato ora: {error_text(exc)}", "err"
     return go_to(f"/solleciti/{action.id}", text, kind)
 
 
@@ -206,7 +207,7 @@ async def dunning_preview(request: Request, c: ActionCtx, action_id: int):
     try:
         draft = view.preview(c, action, data.get("oggetto") or "", data.get("testo") or "")
     except DECISION_ERRORS as exc:
-        return failed(str(exc))
+        return failed(error_text(exc))
     v = view.action_view(c, action)
     doc = view.email_document(draft.body_html or text_html(draft.body_text), draft.subject, v.lang)
     return render(request, "partials/email_preview.html", c, v=v, draft=draft, preview_doc=doc)
@@ -221,7 +222,7 @@ async def decide(request: Request, c: Ctx, action_id: int, fn) -> Response:
         c.db.commit()
     except DECISION_ERRORS as exc:
         c.db.rollback()
-        return failed(str(exc))
+        return failed(error_text(exc))
     if isinstance(text, tuple):  # (testo, tono)
         text, kind = text
     else:
@@ -261,7 +262,7 @@ async def dunning_approve(request: Request, c: ActionCtx, action_id: int):
         c.db.commit()  # l'approvazione resta anche se l'invio subito non riesce
     except DECISION_ERRORS as exc:
         c.db.rollback()
-        return failed(str(exc))
+        return failed(error_text(exc))
     kind = "ok"
     if data.get("invia") == "1" and action.channel != MessageChannel.PEC:
         try:
@@ -272,7 +273,7 @@ async def dunning_approve(request: Request, c: ActionCtx, action_id: int):
                 text = f"Approvato, ma non inviato ora: {text}"
         except DECISION_ERRORS as exc:
             c.db.rollback()
-            text, kind = f"Approvato, ma non inviato ora: {exc}", "err"
+            text, kind = f"Approvato, ma non inviato ora: {error_text(exc)}", "err"
     return notify(refreshed(back(request, c, action_id), request), text, kind)
 
 
