@@ -9,7 +9,8 @@ Tutte le strade (webhook di Mailpit, webhook generico JSON, comando `ricevi`) ar
   quale tra i messaggi inviati: un indirizzo inventato non collega nulla), per
   In-Reply-To / References verso un nostro messaggio inviato, per mittente uguale a un
   referente noto; altrimenti resta senza cliente, da smistare a mano;
-- salvata come messaggio in entrata (`received`), da classificare (Fase 9).
+- salvata come messaggio in entrata (`received`), da classificare (Fase 9), con l'esito della
+  verifica del mittente (SPF, DKIM, DMARC: `app/replies/sender_auth.py`).
 
 Il testo dei clienti è dato NON fidato: si salva e si mostra, non se ne segue nulla.
 Una copia viene inoltrata all'amministrazione se configurato (`forward_replies_to`).
@@ -42,6 +43,7 @@ from app.models.enums import (
     MessageDirection,
     MessageStatus,
 )
+from app.replies import sender_auth
 from app.sending.transport import Sender, SendError, for_tenant
 
 log = logging.getLogger(__name__)
@@ -169,7 +171,10 @@ def _link(session: Session, cfg: TenantConfig, tenant: Tenant, recipients: list[
     return None, None, None
 
 
-def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None) -> InboundResult:
+def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None,
+               json_auth: dict | None = None) -> InboundResult:  # fmt: skip
+    """`json_auth`: i verdetti del webhook JSON (spf, dkim, dmarc); senza, la verifica del
+    mittente si legge dall'intestazione Authentication-Results del nostro servizio."""
     email = message_from_bytes(raw, policy=policy.default)
     from_address = parseaddr(str(email.get("From", "")))[1].lower()
     recipients = _addresses(email, "To", "Cc", "Delivered-To", "X-Original-To")
@@ -215,6 +220,12 @@ def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None) -> In
             )
             .limit(1)
         )
+    if json_auth is not None:
+        authenticated = sender_auth.from_json(json_auth, from_address)
+    else:
+        authenticated = sender_auth.from_email(
+            email, from_address, cfg.messaging.inbound_authserv_id
+        )
     text, html = _bodies(email)
     files = [
         {"nome": part.get_filename(), "tipo": part.get_content_type()}
@@ -238,6 +249,7 @@ def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None) -> In
         in_reply_to=in_reply[0] if in_reply else None,
         received_at=datetime.now(UTC),
         attachments=files,
+        sender_authenticated=authenticated,
     )
     try:
         with session.begin_nested():
@@ -255,7 +267,12 @@ def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None) -> In
             entity_id=msg.id,
             customer_id=customer_id,
             reason=how or "non collegata",
-            payload={"collegamento": how, "pratica": case_id, "allegati": len(files)},
+            payload={
+                "collegamento": how,
+                "pratica": case_id,
+                "allegati": len(files),
+                "mittente_autenticato": authenticated,
+            },
         )
     )
     session.flush()
@@ -290,7 +307,10 @@ def _forward(cfg: TenantConfig, msg: Message, how: str | None) -> EmailMessage:
 
 
 def email_from_json(data: dict) -> bytes:
-    """Webhook generico: JSON normalizzato -> email grezza (stessa strada di Mailpit)."""
+    """Webhook generico: JSON normalizzato -> email grezza (stessa strada di Mailpit).
+
+    I verdetti sul mittente (`spf`, `dkim`, `dmarc`, `dkim_domain`, `spf_domain`) non entrano
+    nell'email: si passano a parte a `ingest_raw` (`json_auth`)."""
     email = EmailMessage()
     email["From"] = str(data["from"])
     email["To"] = ", ".join(data.get("to") or [])

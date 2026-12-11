@@ -61,7 +61,9 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 - Serve a decidere chi approva, chi telefona e chi riceve le copie; il tempo dedicato oggi è
   il termine di paragone per la demo.
 - Dove va: `routing.roles` (ruolo, nome, email), `dunning.escalation[].assign_to` per le
-  attività, `messaging.forward_replies_to` per la copia delle risposte.
+  attività, `messaging.forward_replies_to` per la copia delle risposte;
+  `messaging.inbound_authserv_id` è l'identificativo del servizio che riceve le risposte
+  (per Amazon SES `amazonses.com`), per verificarne il mittente in produzione.
 
 ### 4. Quali termini di pagamento usate e come calcolate il fine mese?
 

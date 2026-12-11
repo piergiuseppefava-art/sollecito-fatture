@@ -257,6 +257,9 @@ class MessagingConfig:
     # progetto; a chi inoltrare le risposte dei clienti; ritardo massimo d'invio.
     invoice_archive: tuple[str, ...] = ()
     forward_replies_to: str = ""
+    # Identificativo (authserv-id) del nostro servizio di ricezione nell'intestazione
+    # Authentication-Results: solo quella conta per verificare il mittente delle risposte.
+    inbound_authserv_id: str = ""
     # Azione approvata e non inviata entro N giorni lavorativi: torna in approvazione.
     send_max_delay_days: int = 3
     volume_guard: VolumeGuardConfig = field(default_factory=VolumeGuardConfig)

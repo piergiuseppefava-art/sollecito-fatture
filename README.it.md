@@ -138,6 +138,12 @@ uv run uvicorn app.api.main:app --host 127.0.0.1 --port 8000 \
   webhook), per esempio `client_max_body_size 101m` in nginx.
 - In produzione il server da solo: cookie solo su HTTPS, HSTS, niente `/docs` né catalogo dei
   componenti, token dei webhook solo nell'intestazione `X-Webhook-Token`.
+- In produzione una risposta ha effetti automatici (sospensioni, promesse, blocchi) solo se il
+  servizio che riceve la posta ha verificato il mittente (SPF, DKIM o DMARC): il `From` da solo
+  si falsifica. Servono `messaging.inbound_authserv_id` nel file dell'azienda (intestazione
+  Authentication-Results) o i verdetti `spf`, `dkim`, `dmarc` nel webhook JSON
+  (`app/replies/sender_auth.py`). **La demo non applica questo controllo**: Mailpit non
+  verifica nulla, e lì basta che il mittente sia un referente del cliente.
 
 ### Comandi principali
 

@@ -219,6 +219,11 @@ messaging:
   late_interest: false                                 # D7: registrato, non ancora calcolato
   invoice_archive: []                                  # cartelle degli XML per le copie in PDF
   forward_replies_to: "amministrazione@azienda.example"
+  # FACOLTATIVO. Identificativo del servizio che riceve le risposte, come compare all'inizio
+  # della sua intestazione Authentication-Results (per Amazon SES: amazonses.com). Solo quella
+  # conta per verificare il mittente (SPF, DKIM, DMARC); in produzione una risposta da un
+  # mittente non verificato non ha effetti automatici. Col webhook JSON bastano i verdetti.
+  inbound_authserv_id: ""
   send_max_delay_days: 3           # approvata e non inviata entro N giorni lavorativi: torna in approvazione
   # FACOLTATIVO. Limite di sicurezza: se i messaggi del giorno superano `factor` volte la
   # media degli ultimi `window_days` giorni (e sono più di `min_messages`), l'invio si ferma

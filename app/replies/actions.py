@@ -75,6 +75,7 @@ from app.models.enums import (
 )
 from app.receivables.aging import installment_lines
 from app.receivables.calendar import get_calendar
+from app.replies import sender_auth
 from app.replies.classifier import PROMPT_VERSION, ClaudeClassifier, Decision, classify_text
 from app.sending.transport import Sender, SendError, for_tenant
 
@@ -175,11 +176,7 @@ class ReplyHandler:
             if known:
                 self._suspend_once(msg, on, result, "risposta da leggere")
         elif not known and not {decision.category, *decision.categories} <= SAFE_FROM_STRANGERS:
-            result.todo.append(
-                f"mittente {msg.from_address or 'sconosciuto'} non tra i referenti del cliente: "
-                "nessuna azione automatica, verificare e decidere (se è del cliente: aggiungi "
-                "come referente, poi classifica di nuovo)"
-            )
+            result.todo.append(self.stranger_todo(msg))
         else:
             self.apply(msg, decision, on, result)
         if result.todo:
@@ -189,17 +186,35 @@ class ReplyHandler:
         self._save(msg, decision, result, extra)
         return result
 
-    def known_sender(self, msg: Message) -> bool:
-        """Il mittente è un referente attivo del cliente collegato, oppure una persona ha
-        collegato a mano la risposta al cliente (e quindi l'ha verificata)."""
-        contact = self.session.scalar(
+    def stranger_todo(self, msg: Message) -> str:
+        if self.contact_match(msg):  # referente noto, ma il mittente non è verificato
+            return (
+                f"mittente {msg.from_address} non verificato dal servizio di posta (SPF, DKIM, "
+                "DMARC): potrebbe non essere il referente. Nessuna azione automatica, "
+                "verificare e decidere"
+            )
+        return (
+            f"mittente {msg.from_address or 'sconosciuto'} non tra i referenti del cliente: "
+            "nessuna azione automatica, verificare e decidere (se è del cliente: aggiungi "
+            "come referente, poi classifica di nuovo)"
+        )
+
+    def contact_match(self, msg: Message) -> bool:
+        return bool(self.session.scalar(
             select(Contact.id).where(
                 Contact.tenant_id == self.tenant.id,
                 Contact.customer_id == msg.customer_id,
                 Contact.active,
                 Contact.email == (msg.from_address or "").lower(),
             )
-        )
+        ))  # fmt: skip
+
+    def known_sender(self, msg: Message) -> bool:
+        """Il mittente è un referente attivo del cliente collegato (in produzione anche
+        verificato dal servizio di posta: il `From` da solo si falsifica), oppure una persona
+        ha collegato a mano la risposta al cliente (e quindi l'ha verificata)."""
+        verified = msg.sender_authenticated or not sender_auth.required()
+        contact = verified and self.contact_match(msg)
         linked = self.session.scalar(
             select(Event.id).where(
                 Event.tenant_id == self.tenant.id,
@@ -342,13 +357,7 @@ class ReplyHandler:
         if not lines:
             r.todo.append("documenti richiesti per fatture senza residuo: inviarli a mano")
             return
-        known_sender = self.session.scalar(
-            select(Contact.id).where(
-                Contact.tenant_id == self.tenant.id,
-                Contact.customer_id == msg.customer_id,
-                Contact.email == (msg.from_address or "").lower(),
-            )
-        )
+        known_sender = self.known_sender(msg)
         has_email = self.session.scalar(
             select(Contact.id)
             .where(Contact.tenant_id == self.tenant.id, Contact.customer_id == msg.customer_id,

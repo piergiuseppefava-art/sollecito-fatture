@@ -6,7 +6,10 @@ mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit
 - POST /webhooks/inbound/mailpit: Mailpit avvisa che è arrivato un messaggio (riassunto
   JSON con "ID"); l'email completa si scarica dall'API locale di Mailpit.
 - POST /webhooks/inbound: JSON già normalizzato (from, to, cc, subject, text, html,
-  message_id, in_reply_to), per un servizio reale (Postmark, SES) più avanti.
+  message_id, in_reply_to), per un servizio reale (Postmark, SES) più avanti; con i verdetti
+  del servizio sul mittente (spf, dkim, dmarc e, facoltativi, dkim_domain, spf_domain): in
+  produzione senza un mittente verificato la risposta non ha effetti automatici
+  (app/replies/sender_auth.py).
 Dopo la risposta al webhook, in sottofondo, le risposte nuove vengono classificate e le
 azioni applicate (Fase 9), per le aziende con `replies.enabled`.
 Se WEBHOOK_TOKEN è impostato in .env, va passato nell'intestazione X-Webhook-Token o come
@@ -162,7 +165,7 @@ def inbound_generic(
 ) -> dict[str, Any]:
     if not data.get("from") or not data.get("to"):
         raise HTTPException(status_code=422, detail="servono from e to")
-    result = ingest_raw(session, email_from_json(data), sender)
+    result = ingest_raw(session, email_from_json(data), sender, json_auth=data)
     session.commit()
     if classify is not None:
         background.add_task(classify, sender)

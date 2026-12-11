@@ -121,6 +121,11 @@ reply addresses, message retention and anonymisation (GDPR), dependency audit wi
 [`docs/PROGRESSO.md`](docs/PROGRESSO.md). Still to do before real data: HTTPS hosting, DNS
 records for sending, data processing agreements.
 
+In production a customer reply has automatic effects (holds, payment promises) only if the
+receiving mail service verified the sender with SPF, DKIM or DMARC: the `From` header alone can
+be forged. **The demo does not apply this check**, because Mailpit verifies nothing; there the
+sender only has to be a known contact of the customer.
+
 ## How it was built
 
 Built by Piergiuseppe Fava with **Claude Code** as the coding agent (the commits say so). The

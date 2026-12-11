@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ARRAY, CheckConstraint, DateTime, Index, String, Text, text
+from sqlalchemy import ARRAY, Boolean, CheckConstraint, DateTime, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -67,3 +67,6 @@ class Message(TenantScoped, Base):
     generation: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Testi, oggetto e indirizzi cancellati per la conservazione dei dati (app/privacy).
     anonymized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Entrata: mittente verificato dal servizio di ricezione (SPF, DKIM, DMARC); in produzione
+    # senza verifica nessun effetto automatico (app/replies/sender_auth.py).
+    sender_authenticated: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))

@@ -218,6 +218,10 @@ def summary(cfg: TenantConfig) -> str:
         if mc.cc_sales_levels:
             add(f"  commerciale in copia: {', '.join(mc.cc_sales_levels)}")
         add(f"  copia delle risposte a: {mc.forward_replies_to or 'nessuno'}")
+        add("  mittente delle risposte verificato da: "
+            + (f"Authentication-Results di {mc.inbound_authserv_id}" if mc.inbound_authserv_id
+               else "solo i verdetti del webhook (in produzione, senza verdetti, nessun "
+                    "effetto automatico)"))  # fmt: skip
         add("  " + delivery_line(cfg))
 
     add("\nRISPOSTE DEI CLIENTI")

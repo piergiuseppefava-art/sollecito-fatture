@@ -502,6 +502,7 @@ def _messaging(
         late_interest=bool(raw.get("late_interest", False)),
         invoice_archive=tuple(str(x) for x in raw.get("invoice_archive") or ()),
         forward_replies_to=str(raw.get("forward_replies_to", "")),
+        inbound_authserv_id=str(raw.get("inbound_authserv_id", "")).strip().lower(),
         send_max_delay_days=int(raw.get("send_max_delay_days", 3)),
         volume_guard=_volume_guard(raw.get("volume_guard") or {}),
         delivery=delivery or DeliveryConfig(),
