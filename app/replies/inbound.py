@@ -53,7 +53,7 @@ MAX_BODY_CHARS = 100_000
 
 @dataclass(frozen=True)
 class InboundResult:
-    outcome: str  # salvata / ignorata / duplicata
+    outcome: str  # salvata / ignorata / duplicata / da_riprovare (non salvata, va rimandata)
     reason: str = ""
     message_id: int | None = None
     link: str | None = None  # come è stata collegata (indirizzo, risposta, mittente, dominio)
@@ -64,25 +64,37 @@ class InboundResult:
 # --- azienda destinataria ----------------------------------------------------------------
 
 
-def _configs() -> tuple[TenantConfig, ...]:
-    """Le aziende configurate: a ogni email, così una modifica ai file vale subito (i file
-    non cambiati non si rileggono: `load_tenant_config`). Un file non valido si salta e si
-    segnala nel log: non deve fermare le risposte delle altre aziende."""
-    configs = []
+def _load_configs() -> tuple[tuple[TenantConfig, ...], tuple[str, ...]]:
+    """(aziende configurate, file non validi). Si leggono a ogni email, così una modifica
+    vale subito (i file non cambiati non si rileggono: `load_tenant_config`). Un file non
+    valido si salta e si segnala nel log: non deve fermare le risposte delle altre aziende."""
+    configs, broken = [], []
     for path in sorted(CONFIG_DIR.glob("*.yaml")):
         try:
             configs.append(load_tenant_config(path.stem, CONFIG_DIR))
         except ConfigError:
+            broken.append(path.name)
             log.exception("configurazione %s non valida: le sue risposte non si ricevono",
                           path.name)  # fmt: skip
-    return tuple(configs)
+    return tuple(configs), tuple(broken)
+
+
+def _configs() -> tuple[TenantConfig, ...]:
+    return _load_configs()[0]
+
+
+class ConfigUnavailable(Exception):
+    """Nessuna azienda corrisponde, ma un file non è valido: l'email potrebbe essere sua."""
 
 
 def tenant_config_for(addresses: list[str]) -> TenantConfig | None:
     domains = {a.rpartition("@")[2].lower() for a in addresses}
-    for cfg in _configs():
+    configs, broken = _load_configs()
+    for cfg in configs:
         if cfg.messaging.reply_to and cfg.messaging.reply_domain in domains:
             return cfg
+    if broken:
+        raise ConfigUnavailable(", ".join(broken))
     return None
 
 
@@ -186,7 +198,12 @@ def ingest_raw(session: Session, raw: bytes, sender: Sender | None = None,
     email = message_from_bytes(raw, policy=policy.default)
     from_address = parseaddr(str(email.get("From", "")))[1].lower()
     recipients = _addresses(email, "To", "Cc", "Delivered-To", "X-Original-To")
-    cfg = tenant_config_for(recipients)
+    try:
+        cfg = tenant_config_for(recipients)
+    except ConfigUnavailable as exc:
+        # Non si scarta: col webhook il servizio di posta non la rimanderebbe più (503,
+        # riprova); con Mailpit si rilegge al giro dopo. Niente salvato, niente da annullare.
+        return InboundResult("da_riprovare", f"configurazione non valida: {exc}")
     if cfg is None:
         return InboundResult("ignorata", "non indirizzata al dominio delle risposte")
     if from_address == cfg.messaging.from_address.lower():
@@ -370,7 +387,11 @@ def sync_mailpit(session: Session, sender: Sender | None = None, limit: int = 20
     results: Counter = Counter()
     for summary in mailpit_list(limit):
         recipients = [a.get("Address", "") for a in summary.get("To") or []]
-        cfg = tenant_config_for(recipients)
+        try:
+            cfg = tenant_config_for(recipients)
+        except ConfigUnavailable as exc:  # resta in Mailpit: si riprova al giro dopo
+            results[("da_riprovare", f"configurazione non valida: {exc}")] += 1
+            continue
         if cfg is None:
             continue
         known = session.scalar(

@@ -10,8 +10,12 @@ import os
 import shutil
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
+from app.api import main as api
 from app.config import CONFIG_DIR, ConfigError, load_tenant_config
+from app.models import Message
 from app.replies import inbound
 
 
@@ -59,3 +63,39 @@ def test_un_file_non_valido_non_ferma_le_altre_aziende(config_dir, monkeypatch, 
         slugs = [c.slug for c in inbound._configs()]
     assert slugs == ["lorvani"]
     assert "rotta.yaml non valida" in caplog.text and "vuota.yaml non valida" in caplog.text
+
+
+def post(session, to: str):
+    api.app.dependency_overrides[api.db] = lambda: session
+    api.app.dependency_overrides[api.forwarder] = lambda: None
+    api.app.dependency_overrides[api.background_classifier] = lambda: None
+    try:
+        body = {"from": "amm@rossi.example", "to": [to], "subject": "Re: sollecito",
+                "text": "Pagato.", "message_id": f"{to}@rossi.example"}  # fmt: skip
+        return TestClient(api.app).post("/webhooks/inbound", json=body)
+    finally:
+        api.app.dependency_overrides.clear()
+
+
+def test_con_un_file_non_valido_il_webhook_chiede_di_riprovare(config_dir, session):
+    """L'email non è di nessuna azienda valida ma potrebbe essere di quella col file rotto:
+    503, così il servizio di posta la rimanda invece di perderla. Niente salvato."""
+    assert post(session, "x@risposte.altra.example").status_code == 200  # ignorata
+    (config_dir / "rotta.yaml").write_text("company: [non valida\n", encoding="utf-8")
+    r = post(session, "x@risposte.altra.example")
+    assert r.status_code == 503 and r.headers["retry-after"] == "300"
+    assert session.scalar(select(func.count(Message.id))) == 0
+    # le email delle aziende valide continuano a passare (qui: azienda non nel database)
+    r = post(session, "cliente-1-abc@risposte.lorvani.example")
+    assert r.status_code == 200 and r.json()["outcome"] == "ignorata"
+
+
+def test_mailpit_con_un_file_non_valido_continua_e_lascia_da_riprovare(config_dir, session,
+                                                                       monkeypatch):  # fmt: skip
+    """Il recupero da Mailpit non si ferma: l'email resta lì e si rilegge al giro dopo."""
+    (config_dir / "rotta.yaml").write_text("company: [non valida\n", encoding="utf-8")
+    summaries = [{"ID": "A1", "MessageID": "a@x.example",
+                  "To": [{"Address": "x@risposte.altra.example"}]}]  # fmt: skip
+    monkeypatch.setattr(inbound, "mailpit_list", lambda limit=200: summaries)
+    results = inbound.sync_mailpit(session)
+    assert [outcome for outcome, _ in results] == ["da_riprovare"]

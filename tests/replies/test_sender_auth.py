@@ -97,7 +97,7 @@ def test_verdetti_del_webhook_json(data, ok):
 def our_service(monkeypatch, cfg):
     """L'azienda dichiara il suo servizio di ricezione (la configurazione letta da inbound)."""
     mine = replace(cfg, messaging=replace(cfg.messaging, inbound_authserv_id=OURS))
-    monkeypatch.setattr(inbound, "_configs", lambda: (mine,))
+    monkeypatch.setattr(inbound, "_load_configs", lambda: ((mine,), ()))
     return mine
 
 

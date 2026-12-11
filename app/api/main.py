@@ -9,7 +9,8 @@ mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit
   message_id, in_reply_to), per un servizio reale (Postmark, SES) più avanti; con i verdetti
   del servizio sul mittente (spf, dkim, dmarc e, facoltativi, dkim_domain, spf_domain): in
   produzione senza un mittente verificato la risposta non ha effetti automatici
-  (app/replies/sender_auth.py).
+  (app/replies/sender_auth.py). Se un file di configurazione non è valido e nessuna azienda
+  corrisponde, risponde 503: il servizio di posta riprova invece di perdere la risposta.
 Dopo la risposta al webhook, in sottofondo, le risposte nuove vengono classificate e le
 azioni applicate (Fase 9), per le aziende con `replies.enabled`.
 Se WEBHOOK_TOKEN è impostato in .env, va passato nell'intestazione X-Webhook-Token o come
@@ -166,6 +167,11 @@ def inbound_generic(
     if not data.get("from") or not data.get("to"):
         raise HTTPException(status_code=422, detail="servono from e to")
     result = ingest_raw(session, email_from_json(data), sender, json_auth=data)
+    if result.outcome == "da_riprovare":
+        # Un file di configurazione non valido: con 200 il servizio di posta non la
+        # rimanderebbe e la risposta del cliente andrebbe persa. Con 503 riprova più tardi.
+        raise HTTPException(status_code=503, detail="configurazione non valida, riprovare",
+                            headers={"Retry-After": "300"})  # fmt: skip
     session.commit()
     if classify is not None:
         background.add_task(classify, sender)
