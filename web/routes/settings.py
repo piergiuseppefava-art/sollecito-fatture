@@ -31,7 +31,7 @@ async def change_password(request: Request, c: ActionCtx):
                                 data.get("nuova") or "", data.get("ripeti") or "")  # fmt: skip
     except ValueError as exc:
         if isinstance(exc, auth.WrongPassword):
-            attempts.record_failure(c.db, keys, c.tenant.id)
+            attempts.record_failure(c.db, keys)
         c.db.commit()  # resta il tentativo sbagliato tra gli eventi
         return notify(Response(status_code=204), f"Password non cambiata: {exc}", "err", False)
     c.db.commit()

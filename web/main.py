@@ -159,7 +159,7 @@ async def login_submit(request: Request, session: Db):
         # scrypt dura un quarto di secondo: fuori dal ciclo degli eventi, che serve tutti.
         user = await run_in_threadpool(auth.authenticate, session, email, password)
         if user is None:
-            attempts.record_failure(session, keys, auth.tenant_of(session, email))
+            attempts.record_failure(session, keys)
             error = "Email o password non corrette."
     if error:
         session.commit()  # il registro dei tentativi rifiutati

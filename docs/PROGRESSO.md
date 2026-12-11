@@ -2450,11 +2450,16 @@ con data di modifica). Un commit per correzione, ognuno con il suo test:
   (`run_in_threadpool`), impronte vecchie rifatte al primo accesso riuscito. Nei test il
   costo è 2^12 (`fast_passwords` in `tests/conftest.py`), un test prova quello vero.
 - **Tentativi di accesso (Medium).** Tabella `login_attempts` (migrazione `ccdc9160b25f`) al
-  posto del dizionario in memoria: condivisa dai processi, solo impronte SHA-256 delle chiavi,
+  posto del dizionario in memoria: condivisa dai processi, solo impronte SHA-256 delle chiavi
+  (dati ridotti al minimo: un'impronta senza segreto si inverte provando i valori possibili),
   righe oltre un'ora cancellate a ogni errore. Per IP blocco progressivo (30 s, poi il doppio,
   fino a 15 minuti), per email un ritardo (5 s, fino a un minuto) e non più 15 minuti di
-  blocco. Risposta immediata «riprova tra N secondi». Ha `tenant_id` (vuoto se l'email non è
-  di un utente) ed è fuori dall'isolamento per azienda come `users` e `web_sessions`.
+  blocco. Risposta immediata «riprova tra N secondi». **Unica tabella senza `tenant_id`**
+  (decisione dell'utente): è un registro di sicurezza che dura un'ora, non contiene dati di
+  un'azienda, e una colonna vuota metà delle volte avrebbe rispettato la regola solo sulla
+  carta (con RESTRICT avrebbe anche impedito di cancellare un'azienda). Tolta dalla migrazione
+  prima del push; sul database principale e sulla demo la colonna è stata tolta a mano (niente
+  `alembic downgrade` sul principale, regola di `CLAUDE.md`), `alembic check` pulito.
 - **Avvisi di SQLAlchemy.** Tolte le tre chiamate a `Result.tuples()`: i test non danno più
   avvisi.
 - **README:** sezione «Known limitations» (e riassunto in `README.it.md`), con il rimando a

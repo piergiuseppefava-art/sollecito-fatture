@@ -71,12 +71,6 @@ def test_righe_vecchie_cancellate_e_chiavi_solo_come_impronta(session, clock):
     assert session.scalar(select(func.count(LoginAttempt.id))) == 1
 
 
-def test_errore_di_un_utente_con_la_sua_azienda(client, session, user):  # noqa: F811
-    login(client, password="sbagliata-davvero")
-    tenants = set(session.scalars(select(LoginAttempt.tenant_id)))
-    assert tenants == {user.tenant_id}  # IP ed email, con l'azienda dell'utente
-
-
 def test_messaggio():
     assert attempts.message(1) == "Troppi tentativi sbagliati. Riprova tra 1 secondo."
     assert attempts.message(900) == "Troppi tentativi sbagliati. Riprova tra 15 minuti."

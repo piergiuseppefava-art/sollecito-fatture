@@ -134,11 +134,6 @@ def _event(db: Session, user: User, kind: str, reason: str | None = None) -> Non
                  reason=reason))  # fmt: skip
 
 
-def tenant_of(db: Session, email: str) -> int | None:
-    """L'azienda dell'utente con questa email, se esiste."""
-    return db.scalar(select(User.tenant_id).where(User.email == email.strip().lower()))
-
-
 def authenticate(db: Session, email: str, password: str) -> User | None:
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
     if user is None or not user.active:

@@ -12,7 +12,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
-    ForeignKey,
     Identity,
     Index,
     String,
@@ -69,10 +68,13 @@ class WebSession(TenantScoped, Base):
 class LoginAttempt(Base):
     """Accesso sbagliato, per i limiti dei tentativi (`web/attempts.py`).
 
-    Della chiave (IP o email) si salva solo l'impronta SHA-256: nessun dato personale. Le
-    righe più vecchie di un'ora si cancellano. `tenant_id` c'è quando l'email è di un utente;
-    altrimenti è vuoto, perché prima dell'accesso l'azienda non si conosce. Per lo stesso
-    motivo, come `users` e `web_sessions`, è fuori dall'isolamento per azienda.
+    Della chiave (IP o email) si salva solo l'impronta SHA-256, e le righe più vecchie di
+    un'ora si cancellano: dati ridotti al minimo, tenuti un'ora (un'impronta senza segreto si
+    può invertire provando i valori possibili, quindi non è anonima).
+
+    Unica tabella senza `tenant_id` (decisione dell'utente, 2026-12-11): è un registro di
+    sicurezza dell'accesso, non contiene dati di un'azienda, e prima dell'accesso l'azienda
+    non si conosce. Senza azienda resta fuori dall'isolamento per azienda.
     """
 
     __tablename__ = "login_attempts"
@@ -82,8 +84,5 @@ class LoginAttempt(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
-    tenant_id: Mapped[int | None] = mapped_column(
-        ForeignKey("tenants.id", ondelete="RESTRICT"), index=True
-    )
     key_hash: Mapped[str] = mapped_column(String(64))
     failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

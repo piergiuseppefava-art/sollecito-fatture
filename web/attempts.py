@@ -2,7 +2,8 @@
 
 I tentativi stanno nel database (`login_attempts`), non nella memoria di un processo: con
 più worker uvicorn contano insieme. A ogni nuovo errore si cancellano le righe più vecchie
-di `KEEP`, quindi la tabella non cresce. Della chiave si salva solo l'impronta SHA-256.
+di `KEEP`, quindi la tabella non cresce. Della chiave si salva solo l'impronta SHA-256:
+dati ridotti al minimo, tenuti un'ora.
 
 Nessuna attesa dentro la richiesta (terrebbe occupato un thread del server, ed è proprio
 quello che userebbe chi attacca): si risponde subito «riprova tra N secondi».
@@ -53,11 +54,11 @@ def wait_seconds(db: Session, keys: list[str]) -> int:
     return worst
 
 
-def record_failure(db: Session, keys: list[str], tenant_id: int | None = None) -> None:
+def record_failure(db: Session, keys: list[str]) -> None:
     at = now()
     db.execute(delete(LoginAttempt).where(LoginAttempt.failed_at < at - KEEP))
     for key in keys:
-        db.add(LoginAttempt(tenant_id=tenant_id, key_hash=_hash(key), failed_at=at))
+        db.add(LoginAttempt(key_hash=_hash(key), failed_at=at))
     db.flush()
 
 
