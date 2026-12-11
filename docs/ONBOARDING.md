@@ -63,7 +63,11 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 - Dove va: `routing.roles` (ruolo, nome, email), `dunning.escalation[].assign_to` per le
   attività, `messaging.forward_replies_to` per la copia delle risposte;
   `messaging.inbound_authserv_id` è l'identificativo del servizio che riceve le risposte
-  (per Amazon SES `amazonses.com`), per verificarne il mittente in produzione.
+  (per Amazon SES `amazonses.com`), per verificarne il mittente in produzione. **Requisito:**
+  quel server deve aggiungere sempre la sua intestazione Authentication-Results e cancellare
+  quelle con lo stesso identificativo arrivate da fuori; se non lo fa (va verificato con il
+  servizio), un'intestazione falsa in cima all'email passerebbe il controllo: in quel caso
+  lasciare vuoto il campo e passare i verdetti `spf`, `dkim`, `dmarc` nel webhook JSON.
 
 ### 4. Quali termini di pagamento usate e come calcolate il fine mese?
 

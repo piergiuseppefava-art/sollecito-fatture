@@ -11,7 +11,10 @@ Due strade, entrambe dal NOSTRO servizio di ricezione, mai da ciò che scrive il
 - email grezza: conta solo la PRIMA intestazione `Authentication-Results` (l'ultima aggiunta,
   quindi dal nostro server) e solo se il suo identificativo (authserv-id) è quello del nostro
   servizio, `messaging.inbound_authserv_id` nel file dell'azienda. Un'intestazione falsa
-  scritta dal mittente sta più in basso, o ha un altro identificativo: non conta.
+  scritta dal mittente sta più in basso, o ha un altro identificativo: non conta. Vale solo
+  se quel server aggiunge sempre la sua intestazione e cancella quelle con lo stesso
+  identificativo arrivate da fuori (RFC 8601): è un requisito da verificare con il servizio
+  (config/esempi/modello.yaml, docs/ONBOARDING.md); altrimenti si usano i verdetti JSON.
 - webhook JSON: i verdetti già letti dal servizio (`spf`, `dkim`, `dmarc`, per esempio quelli
   di Amazon SES), più facoltativi i domini verificati (`dkim_domain`, `spf_domain`). Il
   webhook è protetto dal token: i campi li scrive il nostro collegamento, non il mittente.

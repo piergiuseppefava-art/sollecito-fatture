@@ -223,6 +223,10 @@ messaging:
   # della sua intestazione Authentication-Results (per Amazon SES: amazonses.com). Solo quella
   # conta per verificare il mittente (SPF, DKIM, DMARC); in produzione una risposta da un
   # mittente non verificato non ha effetti automatici. Col webhook JSON bastano i verdetti.
+  # REQUISITO: il server di ricezione deve aggiungere SEMPRE la sua intestazione in cima e
+  # cancellare quelle con lo stesso identificativo arrivate da fuori. Se non lo fa, chi scrive
+  # un'intestazione falsa con questo identificativo in cima all'email passa il controllo:
+  # verificarlo con il servizio prima di indicarlo qui, altrimenti usare i verdetti del webhook.
   inbound_authserv_id: ""
   send_max_delay_days: 3           # approvata e non inviata entro N giorni lavorativi: torna in approvazione
   # FACOLTATIVO. Limite di sicurezza: se i messaggi del giorno superano `factor` volte la
