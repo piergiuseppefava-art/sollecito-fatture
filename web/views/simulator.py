@@ -66,12 +66,12 @@ def example_text(template: str, numbers: list[str], today: date) -> str:
 
 
 def sent_messages(c: Ctx, limit: int = 200) -> list[tuple[Message, str]]:
-    return list(c.db.execute(
+    return [(m, name) for m, name in c.db.execute(
         select(Message, Customer.legal_name)
         .join(Customer, Customer.id == Message.customer_id)
         .where(Message.tenant_id == c.tenant.id, Message.direction == MessageDirection.OUTBOUND,
                Message.status == MessageStatus.SENT)
-        .order_by(Message.id.desc()).limit(limit)).tuples())  # fmt: skip
+        .order_by(Message.id.desc()).limit(limit))]  # fmt: skip
 
 
 def panel_context(c: Ctx, params) -> dict:

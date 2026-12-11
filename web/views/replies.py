@@ -86,6 +86,7 @@ def queue(c: Ctx) -> list[ReplyCard]:
 
 
 def customers(c: Ctx) -> list[tuple[int, str]]:
-    return list(c.db.execute(select(Customer.id, Customer.legal_name)
-                             .where(Customer.tenant_id == c.tenant.id)
-                             .order_by(Customer.legal_name)).tuples())  # fmt: skip
+    return [(i, name) for i, name in c.db.execute(
+        select(Customer.id, Customer.legal_name)
+        .where(Customer.tenant_id == c.tenant.id)
+        .order_by(Customer.legal_name))]  # fmt: skip

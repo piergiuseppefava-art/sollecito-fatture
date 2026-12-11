@@ -119,8 +119,9 @@ class Outbox:
 
     def candidates(self, only: set[int] | None = None) -> list[tuple[DunningAction, Message]]:
         """Azioni approvate con l'email in bozza; `only`: solo queste azioni."""
-        rows = list(
-            self.session.execute(
+        rows = [
+            (a, m)
+            for a, m in self.session.execute(
                 select(DunningAction, Message)
                 .join(
                     Message,
@@ -135,8 +136,8 @@ class Outbox:
                     Message.channel == MessageChannel.EMAIL,
                 )
                 .order_by(DunningAction.planned_on, DunningAction.id)
-            ).tuples()
-        )
+            )
+        ]
         return rows if only is None else [(a, m) for a, m in rows if a.id in only]
 
     def dispatch(self, today: date, confirmed_by: str | None = None,
