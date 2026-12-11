@@ -2,7 +2,7 @@
 
 | Se vuoi… | Leggi |
 | --- | --- |
-| capire cosa fa il servizio e come è fatto | [`../README.md`](../README.md) |
+| capire cosa fa il servizio e come è fatto | [`../README.it.md`](../README.it.md) (in inglese, per chi valuta il progetto: [`../README.md`](../README.md)) |
 | vedere cosa è fatto, le decisioni prese e cosa resta aperto | [`PROGRESSO.md`](PROGRESSO.md) (diario per fasi) |
 | configurare una nuova azienda (questionario e procedura) | [`ONBOARDING.md`](ONBOARDING.md) |
 | sapere quali dati personali tratta e cosa fare prima del pilota | [`GDPR.md`](GDPR.md) |

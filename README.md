@@ -1,206 +1,160 @@
-# Sollecito fatture
+# Sollecito: accounts-receivable automation for Italian manufacturers
 
-## Che cosa fa
+[![Tests](https://github.com/piergiuseppefava-art/sollecito-fatture/actions/workflows/test.yml/badge.svg)](https://github.com/piergiuseppefava-art/sollecito-fatture/actions/workflows/test.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
 
-Il servizio segue al posto vostro i pagamenti dei clienti. Ogni mattina legge le fatture emesse e
-i movimenti della banca, capisce da solo chi ha pagato e chi no, e prepara il sollecito giusto per
-ciascuno: prima un promemoria cortese, poi uno più fermo, poi una telefonata. Non scrive mai a chi
-ha già pagato, e niente di importante parte senza il vostro via libera. Legge anche le risposte dei
-clienti («ho già pagato», «pago venerdì», «la fattura è sbagliata») e si comporta di conseguenza.
-Meno ore spese tra fogli di calcolo ed email, meno clienti dimenticati, incassi che arrivano prima.
+*Versione italiana: [README.it.md](README.it.md)*
 
----
+A working prototype of a service that chases unpaid invoices for small and mid-sized Italian
+manufacturers. Every morning it reads the invoices the company has issued and the bank
+statements, works out who has paid and who has not, and prepares the right reminder for each
+customer: a polite note first, then a firmer one, then a phone call, then a formal notice. It
+also reads the customers' replies ("we already paid", "we'll pay on Friday", "the goods
+arrived damaged") with Claude and acts on them. A person approves everything that leaves the
+building.
 
-## Parte tecnica
+> **Status:** end-to-end prototype, tested on **synthetic data only** (two fictional companies,
+> one year of invoices, payments and replies). The interface and the emails are in Italian
+> because the target users are Italian back offices.
 
-Prototipo per aziende manifatturiere italiane, oggi provato **solo su dati sintetici** (due aziende
-finte, un anno di fatture e movimenti). La parte di codice della sicurezza è fatta (accesso e
-ruoli, isolamento tra aziende nel database, limiti, conservazione dei dati personali); prima di
-caricare dati reali restano HTTPS, record DNS dell'invio e gli accordi sulla privacy con
-l'azienda (`docs/GDPR.md`).
+![Dashboard](docs/img/dashboard.png)
 
-**Da dove partire:** questa pagina per l'insieme, poi `docs/README.md` (cosa leggere e quando).
-Per vederlo funzionare: «Installazione» e la demo in «Avvio», qui sotto.
+## Why it is interesting
 
-### Architettura
+Payment reminders sound simple until money is involved. A reminder sent to a customer who paid
+last week damages a relationship that took years to build. The whole design follows from one
+rule: **when the system is not sure, it asks a person.**
 
-Una catena di passi separati che leggono e scrivono solo sul database: se un passo si ferma,
-quelli dopo non producono solleciti sbagliati.
+- **Deterministic code for every number, LLM only for language.** Claude classifies customer
+  replies and can optionally write a reminder's opening sentence or read a messy payment
+  description. It never produces an amount, a date or an IBAN:
+  those come from the database and are re-checked after generation. The text of customer
+  emails is treated as untrusted data (prompt-injection safe by design).
+- **No uncertain automatic match.** Bank payments are matched to invoice instalments by a tiered
+  engine (exact references, amounts, combinations of instalments, fuzzy names with
+  `rapidfuzz`, IBAN history). Anything ambiguous becomes a proposal or goes to a manual queue.
+- **Paid status is derived, never stored.** What is left to pay on an instalment is always
+  computed from the payment allocations, in `Decimal`, never `float`.
+- **Re-checked right before sending.** The balance is verified again at send time, so a
+  payment that arrived after approval stops the email.
+- **Multi-tenant from day one.** Every table carries `tenant_id`; PostgreSQL row-level
+  security isolates companies even if the application code has a bug. Everything
+  company-specific (payment terms, escalation rules, templates, sending days, bank accounts)
+  lives in YAML configuration, not in code.
+- **Auditable.** Every action is written to an append-only `events` table that the database
+  itself refuses to update or delete.
+
+## Measured results (synthetic ground truth)
+
+The synthetic data generator writes the "truth" next to the data (who really paid what, which
+customers are chronic late payers, what each reply means), so every part is measured against
+it, not eyeballed.
+
+| Part | Result |
+| --- | --- |
+| Payment reconciliation | **0 wrong automatic matches** on 25 generated datasets; 98.5% of customer payments matched with no human input on the main dataset (1,700 of 1,726) |
+| Dunning engine, 12 months simulated day by day | **0 unjustified reminders**, 0 reminders on holidays or non-sending days, 0 skipped escalation levels |
+| Reply classification (Claude) | 100% on a held-out set of 60 replies, stable over 3 runs; 0 critical errors (a dispute is never read as a payment promise) |
+| Test suite | 738 tests (pytest, real PostgreSQL), plus a slow test that replays a full year |
+
+## Screenshots
+
+| Reconciliation: asks a person when unsure | Reminder: amounts locked, computed by code |
+| --- | --- |
+| ![Reconciliation](docs/img/riconciliazione.png) | ![Reminder](docs/img/sollecito.png) |
+
+| Customer reply classified by Claude, with the original shown as untrusted text |
+| --- |
+| ![Replies](docs/img/risposte.png) |
+
+## Architecture
+
+A chain of independent steps that only communicate through the database: if one step stops,
+the next ones cannot produce a wrong reminder.
 
 ```
- Gestionale (FatturaPA XML o CSV)        Banca (estratto conto CSV)
+ ERP (FatturaPA XML or CSV)            Bank (CSV or ISO 20022 camt.053)
                 │                                    │
-                └──────────► app/importers ◄─────────┘   importazione idempotente
+                └──────────► app/importers ◄─────────┘   idempotent import
                                    │
                                    ▼
-                     PostgreSQL  (app/models, migrazioni in alembic/)
+                     PostgreSQL  (app/models, migrations in alembic/)
                                    │
-        app/receivables    scadenzario: scadenze dai termini, residui, anzianità
+        app/receivables    due dates from payment terms, balances, ageing
                                    │
-        app/reconciliation quale incasso paga quale rata (nel dubbio: coda manuale)
+        app/reconciliation which payment settles which instalment (unsure: manual queue)
                                    │
-        app/dunning        motore di escalation: quale azione proporre oggi
+        app/dunning        escalation engine: which action to propose today
                                    │
-              approvazione di una persona (web/, l'interfaccia)
+              human approval (web/, the interface)
                                    │
-        app/messaging      testo dal modello, ogni importo e data ricontrollati
+        app/messaging      text from templates, every amount and date re-checked
                                    │
-        app/sending        ricontrollo del residuo subito prima dell'invio, poi email
+        app/sending        balance re-checked just before sending, then email
                                    │
-                                clienti
-                                   │ risposte
+                               customers
+                                   │ replies
                                    ▼
-        app/replies        ricezione (webhook in app/api o lettura della casella),
-                           classificazione con Claude, blocchi, promesse, coda manuale
+        app/replies        webhook or mailbox, classification with Claude,
+                           holds, payment promises, manual queue
 ```
 
-`app/pipeline.py` mette in fila i passi di una giornata (li lancia l'interfaccia web). Tutto ciò che
-cambia da un'azienda all'altra sta in `config/`, mai nel codice.
+## Stack
 
-Regole che valgono ovunque:
-- importi in `Decimal`, mai in virgola mobile; il pagato di una rata si calcola dalle allocazioni;
-- nessun abbinamento automatico incerto: nel dubbio una proposta o la coda manuale;
-- l'AI non scrive mai importi, date o IBAN: li produce il codice; il testo delle email dei
-  clienti è un dato, non un'istruzione;
-- ogni azione resta nel registro `events`, che il database non lascia modificare né cancellare;
-- in sviluppo nessuna email reale: l'invio è permesso solo verso Mailpit locale.
+Python 3.12 · FastAPI · Jinja2 + htmx (server-rendered UI, no SPA) · PostgreSQL 17 with
+row-level security · SQLAlchemy 2 + Alembic · Claude API (structured JSON output) · lxml with
+the official FatturaPA XSD schemas · rapidfuzz · reportlab · Amazon SES / Brevo for real
+sending, Mailpit in development · pytest · uv · ruff · GitHub Actions.
 
-Stack: Python 3.12, FastAPI (+ Jinja2 e htmx per l'interfaccia web), PostgreSQL 17 + SQLAlchemy 2 +
-Alembic, API di Claude, Mailpit, pytest. Gestione delle dipendenze con `uv`.
+Italian specifics handled: FatturaPA electronic invoices (including signed `.p7m` files),
+Ri.Ba. bank receipts, ISO 20022 camt.053 statements, Italian bank holidays, end-of-month
+payment terms ("60 gg fine mese"), certified email (PEC) export for formal notices.
 
-### Installazione (macOS)
+## Security and privacy
+
+Done in code: login with roles (admin, operator, read-only) enforced centrally, CSRF and
+origin checks, rate-limited login, request size limits, a separate database user for the app
+without schema rights, row-level security per company, authenticated webhooks, unguessable
+reply addresses, message retention and anonymisation (GDPR), dependency audit with
+`pip-audit`. A security review with live attacks against the demo is documented in
+[`docs/PROGRESSO.md`](docs/PROGRESSO.md). Still to do before real data: HTTPS hosting, DNS
+records for sending, data processing agreements.
+
+## How it was built
+
+Built by Piergiuseppe Fava with **Claude Code** as the coding agent (the commits say so). The
+work followed a 12-phase plan ([`docs/GUIDA.md`](docs/GUIDA.md)) in which every phase has a
+measurable "done when" criterion; I made the product and design decisions and checked each
+phase against its criterion before moving on. The decision log, phase by phase, is in
+[`docs/PROGRESSO.md`](docs/PROGRESSO.md) (Italian).
+
+## Run it locally (macOS)
 
 ```bash
 brew install uv postgresql@17 mailpit
 brew services start postgresql@17
-export PATH="/opt/homebrew/opt/postgresql@17/bin:$PATH"
-
-createuser -P sollecito                       # la password va in .env
+createuser -P sollecito
 for db in sollecito sollecito_test sollecito_demo; do createdb -O sollecito $db; done
 
-cp .env.example .env                          # URL dei database, chiave di Claude
+cp .env.example .env          # database URLs; ANTHROPIC_API_KEY only for the AI features
 uv sync
 uv run alembic upgrade head
+uv run pytest                 # 738 tests, about 2 minutes
 ```
 
-Dati di prova (un anno dell'azienda finta Lorvani) e importazione:
+Demo day (7 September of the synthetic year, about one minute to prepare, no API calls):
 
 ```bash
-uv run python -m synthetic.generate
-uv run python -m app.importers.cli dataset --tenant lorvani data/synthetic/seed-42
-```
-
-### Avvio
-
-**Demo** (database separato `sollecito_demo`, copione in `docs/DEMO.md`):
-
-```bash
-mailpit                                                   # casella dei clienti: http://127.0.0.1:8025
-uv run python -m scripts.demo.giornata_7_settembre        # prepara la giornata (1 minuto)
+mailpit                                                  # customers' inbox: http://127.0.0.1:8025
+uv run python -m scripts.demo.giornata_7_settembre       # login written to data/demo/accesso-demo.txt
 SOLLECITO_DB=demo SOLLECITO_OGGI=2026-09-07 uv run uvicorn app.api.main:app --port 8000
 ```
 
-L'interfaccia si apre su http://127.0.0.1:8000 e ascolta solo su questo computer; si entra con
-l'utente della demo (email e password in `data/demo/accesso-demo.txt`, scritto dalla
-preparazione).
+Then open http://127.0.0.1:8000. Full commands, folder structure and production notes are in
+the [Italian README](README.it.md); the documentation index is [`docs/README.md`](docs/README.md).
 
-**Uso normale** (interfaccia web FastAPI + htmx, con accesso):
+## License
 
-```bash
-uv run python -m web.cli aggiungi --tenant lorvani --email nome@esempio.it --nome "Nome Cognome"
-uv run uvicorn app.api.main:app --port 8000               # http://127.0.0.1:8000
-```
-
-Per ricevere le risposte dai webhook di Mailpit:
-`mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit`.
-
-**Test:** `uv run pytest` (database di test ricreato ogni volta); l'anno intero simulato:
-`uv run pytest -m lento`. Formattazione: `uv run ruff check . && uv run ruff format .`
-
-### In produzione
-
-Il server non va mai esposto direttamente su internet: davanti ci va un proxy HTTPS (per esempio
-Caddy o nginx) sullo stesso computer.
-
-```bash
-# .env: SOLLECITO_AMBIENTE=produzione, WEBHOOK_TOKEN (32+ caratteri), URL dei database ..._APP
-uv run uvicorn app.api.main:app --host 127.0.0.1 --port 8000 \
-    --proxy-headers --forwarded-allow-ips 127.0.0.1
-```
-
-- `--proxy-headers` fa vedere al server l'IP vero di chi si collega: i tentativi di accesso
-  sbagliati si contano per IP, e senza questa opzione un proxy li sommerebbe tutti insieme
-  (5 errori di chiunque bloccherebbero tutti per 15 minuti).
-- Nel proxy: solo HTTPS, e lo stesso limite alla dimensione delle richieste del server
-  (`app/api/limits.py`: 1 MB, 101 MB per i caricamenti di fatture ed estratti, 40 MB per i
-  webhook), per esempio `client_max_body_size 101m` in nginx.
-- In produzione il server da solo: cookie solo su HTTPS, HSTS, niente `/docs` né catalogo dei
-  componenti, token dei webhook solo nell'intestazione `X-Webhook-Token`.
-
-### Comandi principali
-
-Ogni parte ha i suoi comandi da terminale (`--help` per l'elenco completo; tutti con `--tenant`):
-
-| Parte | Comando | Esempi |
-| --- | --- | --- |
-| Configurazione | `uv run python -m app.config valida [slug]` | controlla il file e riassume cosa farà il sistema |
-| Importazione | `uv run python -m app.importers.cli` | `dataset`, `fatture`, `anagrafica`, `estratto-conto`, `report` |
-| Scadenzario | `uv run python -m app.receivables.cli` | `aggiorna`, `scadenzario --al AAAA-MM-GG` |
-| Riconciliazione | `uv run python -m app.reconciliation.cli` | `esegui`, `coda`, `conferma`, `abbina`, `ignora` |
-| Solleciti | `uv run python -m app.dunning.cli` | `esegui`, `azioni`, `approva`, `blocca`, `promessa`, `simula` |
-| Testi e invio | `uv run python -m app.messaging.cli` | `genera`, `mostra`, `invia`, `ricevi`, `esporta-pec` |
-| Risposte | `uv run python -m app.replies.cli` | `classifica`, `coda`, `collega`, `chiudi` |
-
-Le misure sulla verità del dataset sintetico sono in `synthetic/evaluate_*.py`. L'elenco completo
-dei comandi, con le opzioni, è in `CLAUDE.md`.
-
-### Struttura delle cartelle
-
-```
-app/                 il servizio: una cartella per passo della catena (sopra)
-  config/            configurazione per azienda: strutture, lettura del YAML, schema, `valida`
-  models/            tabelle del database (ogni tabella ha tenant_id)
-  importers/         importazione: FatturaPA XML e .p7m, CSV del gestionale, anagrafica, banca
-                     (schemi XSD ufficiali in importers/schemas/)
-  receivables/       scadenzario: termini, giorni lavorativi, residui, anzianità
-  reconciliation/    riconciliazione degli incassi (motore a livelli, combinazioni, causali)
-  dunning/           regole ed escalation dei solleciti, decisioni di una persona
-  messaging/         testi: modelli, composizione, controlli, apertura con Claude, PDF
-  sending/           invio: dispatcher (ricontrollo prima dell'invio) e trasporto email
-  replies/           risposte: ricezione, classificazione con Claude, azioni, coda manuale
-  reporting/         numeri per le pagine: panoramica, report, stima del valore del servizio
-  privacy/           conservazione e anonimizzazione dei messaggi
-  api/               server FastAPI: webhook, limiti delle richieste, interfaccia web montata
-  pipeline.py        i passi della giornata
-  db.py, identifiers.py, customer_admin.py   connessione, P.IVA e IBAN, scheda cliente
-web/                 interfaccia web (Jinja2 + htmx): routes/ (indirizzi), views/ (dati delle
-                     pagine), templates/, static/; utenti con `web.cli`
-config/
-  tenants/           un file YAML per azienda (+ testi personalizzati in <slug>/templates/)
-  templates/         testi dei messaggi in italiano e inglese
-  esempi/            modello commentato per una nuova azienda
-  stima.yaml         ipotesi della pagina Stima, con le fonti
-alembic/             migrazioni del database (viste e trigger scritti a mano)
-synthetic/           generatore deterministico del dataset finto e misure sulla verità
-scripts/
-  demo/              la demo del 7 settembre (preparazione e prova a vuoto)
-  video/             registrazione e montaggio del video LinkedIn, catture per quello di lancio
-  db/                utente del database dell'app (ruolo_app)
-  esempio_residui.py, prova_invio.py   verifica della Fase 1, prova dell'invio reale
-tests/               test automatici, nelle stesse cartelle di app/ (+ web/, database/,
-                     end_to_end/ e fixtures/)
-docs/                documentazione: indice in docs/README.md
-video/hyperframes/   video di lancio di 45 secondi (HyperFrames)
-```
-
-### Documentazione
-
-Indice completo in [`docs/README.md`](docs/README.md). I principali:
-
-| File | Contenuto |
-| --- | --- |
-| `docs/PROGRESSO.md` | Cosa è fatto, decisioni prese, cosa resta aperto, fase per fase |
-| `docs/ONBOARDING.md` | Questionario e procedura per configurare una nuova azienda |
-| `docs/GDPR.md` | Dati personali: cosa c'è, cosa è già fatto, cosa fare prima del pilota |
-| `docs/DEMO.md` | Copione della demo dal vivo |
-| `docs/GUIDA.md` | Guida in 12 fasi con cui è stato costruito il prototipo |
+Copyright © 2026 Piergiuseppe Fava. All rights reserved: the code is published so that it can
+be read and evaluated, not reused. See [LICENSE](LICENSE).
