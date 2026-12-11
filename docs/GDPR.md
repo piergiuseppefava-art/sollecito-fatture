@@ -33,6 +33,7 @@ dati reali va rivista con l'azienda del pilota e, se serve, con un consulente pr
 | Messaggi (`messages`) | testi, oggetti e indirizzi delle email inviate e ricevute, riassunto della classificazione | si anonimizzano dopo il periodo scelto (sotto) |
 | Registro (`events`) | chi ha fatto cosa; alcune descrizioni contengono indirizzi email | in sola aggiunta per sicurezza: vedi «Decisioni aperte» |
 | Utenti dell'interfaccia | nome, email e accessi delle persone dell'azienda | |
+| Accessi sbagliati (`login_attempts`) | impronta SHA-256 di IP ed email di chi sbaglia l'accesso | dati ridotti al minimo, tenuti un'ora: l'impronta senza segreto si inverte provando i valori possibili, quindi resta un dato personale |
 
 ## Già fatto nel prototipo
 
