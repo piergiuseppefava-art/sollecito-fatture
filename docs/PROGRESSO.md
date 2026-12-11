@@ -2500,6 +2500,19 @@ Poi, un commit per punto:
   normale con i campi `Form` (FastAPI la esegue in un thread).
 - Test: 783 passati, `ruff` e `alembic check` puliti.
 
-**Aperto:** il cambio password (`/impostazioni/password`) e le altre azioni restano `async`
-con query sincrone (si leggono il modulo con `await`): da rivedere insieme; esercizio 9
-lasciato all'utente.
+**Poi (stesso giorno), su richiesta dell'utente, insieme:**
+- **Webhook con un file non valido:** prima l'email di quell'azienda veniva scartata con 200
+  e il servizio di posta non la rimandava più (risposta del cliente persa). Ora, se nessuna
+  azienda corrisponde e un file non è valido, l'esito è `da_riprovare`: il webhook generico
+  risponde **503 con Retry-After** e niente si salva; il recupero da Mailpit non si ferma e
+  lascia l'email lì per il giro dopo. Scelto il 503 invece di una cartella «da smistare»:
+  non perde nulla e non crea un deposito di email grezze (dati personali) da smaltire a mano.
+- **Interfaccia senza route async:** tutte le 36 azioni sono funzioni normali (FastAPI le
+  esegue in un thread). Il modulo lo legge una volta `action_ctx` (`form_data`); i file
+  caricati li legge la dipendenza `uploads`, dopo CSRF e ruolo (verificato da un test: chi
+  non può agire non fa leggere nessun file). Il cambio password usa la stessa prenotazione
+  dei tentativi dell'accesso. Un test fallisce se torna una route async.
+- Test: 787 passati; prova col server vero sulla demo (accesso, azione, CSRF, tentativo
+  sbagliato registrato, poi righe cancellate).
+
+**Aperto:** esercizio 9 lasciato all'utente.

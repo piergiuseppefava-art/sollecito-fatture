@@ -5,10 +5,13 @@
 `install(app)` aggiunge pagine, file statici, intestazioni di sicurezza e il ritorno alla
 pagina di accesso a chi non è entrato. Ogni pagina riceve un `Ctx` (`page_ctx`); ogni POST
 passa anche dal controllo CSRF (`action_ctx`). I moduli sono `application/x-www-form-
-urlencoded` e si leggono con `form()`: niente dipendenze in più per ora.
+urlencoded`: `action_ctx` li legge una volta (`form_data`), i file caricati li legge
+`uploads`. Le route sono funzioni normali, non async: FastAPI le esegue in un thread, così
+le query al database (sincrone) non fermano il ciclo degli eventi che serve tutti.
 """
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs, quote, unquote
@@ -19,6 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.datastructures import MultiDict
 
 from app.sending.transport import SendError
 from web import attempts, auth
@@ -56,9 +60,20 @@ def page_ctx(request: Request, session: Db) -> Ctx:
     return make_ctx(session, login)
 
 
-async def form(request: Request) -> dict[str, str]:
+def form_data(request: Request) -> MultiDict:
+    """Il modulo della richiesta, letto da `action_ctx` (ogni POST passa da lì)."""
+    data = getattr(request.state, "form", None)
+    if data is None:
+        raise RuntimeError("modulo non letto: la route deve usare ActionCtx")
+    return data
+
+
+async def _read_form(request: Request) -> MultiDict:
+    if request.headers.get("content-type", "").startswith("multipart/"):
+        return MultiDict()  # file caricati: li legge `uploads`, dopo questo controllo
     body = (await request.body()).decode("utf-8", errors="replace")
-    return {k: v[-1] for k, v in parse_qs(body, keep_blank_values=True).items()}
+    return MultiDict([(k, v) for k, vs in parse_qs(body, keep_blank_values=True).items()
+                      for v in vs])  # fmt: skip
 
 
 def same_origin(request: Request) -> bool:
@@ -73,8 +88,11 @@ OPEN_TO_ALL = {"/esci", "/impostazioni/password", "/componenti/prova"}
 
 
 async def action_ctx(request: Request, c: Annotated[Ctx, Depends(page_ctx)]) -> Ctx:
-    """Ogni POST passa da qui: stessa origine, codice CSRF e, in un posto solo, il ruolo."""
-    sent = request.headers.get("x-csrf-token") or (await form(request)).get("csrf")
+    """Ogni POST passa da qui: stessa origine, codice CSRF e, in un posto solo, il ruolo.
+    È l'unica parte async (legge il corpo della richiesta); niente database qui: `page_ctx`
+    gira in un thread, il confronto del codice no."""
+    request.state.form = await _read_form(request)
+    sent = request.headers.get("x-csrf-token") or request.state.form.get("csrf")
     if not same_origin(request) or not auth.csrf_ok(c.login, sent):
         raise HTTPException(status_code=403, detail="Richiesta non valida: ricarica la pagina.")
     if not c.login.can_act and request.url.path not in OPEN_TO_ALL:
@@ -84,6 +102,26 @@ async def action_ctx(request: Request, c: Annotated[Ctx, Depends(page_ctx)]) -> 
 
 PageCtx = Annotated[Ctx, Depends(page_ctx)]
 ActionCtx = Annotated[Ctx, Depends(action_ctx)]
+
+
+@dataclass
+class Uploaded:
+    files: list[tuple[str, bytes]]
+    fields: dict[str, str]
+
+
+def uploads(max_files: int, max_part_size: int, default_name: str):
+    """Dipendenza async che legge i file caricati: dopo `action_ctx` (CSRF e ruolo), così
+    nessun file si legge per chi non può agire; la route resta una funzione normale."""
+
+    async def read(request: Request, _c: ActionCtx) -> Uploaded:
+        form = await request.form(max_files=max_files, max_part_size=max_part_size)
+        files = [(u.filename or default_name, await u.read())
+                 for u in form.getlist("file") if hasattr(u, "read")]  # fmt: skip
+        fields = {k: v for k, v in form.multi_items() if isinstance(v, str)}
+        return Uploaded(files, fields)
+
+    return read
 
 
 def safe_next(target: str | None) -> str:

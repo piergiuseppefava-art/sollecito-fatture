@@ -24,9 +24,9 @@ def anomalies_page(request: Request, c: PageCtx):
 
 
 @router.post("/fatture/anomalie/{issue_id}/risolta", response_class=HTMLResponse)
-async def resolve(request: Request, c: ActionCtx, issue_id: int):
+def resolve(request: Request, c: ActionCtx, issue_id: int):
     can_act(c)
-    note = ((await form_lists(request)).get("nota") or "").strip()[:500]
+    note = ((form_lists(request)).get("nota") or "").strip()[:500]
     try:
         resolve_issue(c.db, c.tenant, issue_id, who(c), note)
         c.db.commit()

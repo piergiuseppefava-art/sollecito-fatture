@@ -7,12 +7,11 @@ pagina intera (`/fatture/N`): stesso contenuto, `partials/invoice_detail.html`. 
 """
 
 import json
-from urllib.parse import parse_qs
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.datastructures import MultiDict
 
 from app.customer_admin import AdminError, add_invoice_note
 from app.dunning.engine import DunningError
@@ -23,10 +22,11 @@ from app.reporting.invoice_detail import get_invoice, invoice_detail
 from app.reporting.invoices import invoice_rows
 from web.context import Ctx
 from web.errors import error_text
-from web.main import ActionCtx, PageCtx, render
+from web.main import ActionCtx, PageCtx, Uploaded, form_data, render, uploads
 from web.views import invoices as view
 
 router = APIRouter()
+form_lists = form_data  # il modulo già letto dal controllo CSRF (web/main.py)
 
 
 def notify(response: Response, text: str, kind: str = "ok", changed: bool = True) -> Response:
@@ -35,12 +35,6 @@ def notify(response: Response, text: str, kind: str = "ok", changed: bool = True
         events["invoices-changed"] = True
     response.headers["HX-Trigger"] = json.dumps(events)
     return response
-
-
-async def form_lists(request: Request) -> MultiDict:
-    body = (await request.body()).decode("utf-8", errors="replace")
-    return MultiDict([(k, v) for k, vs in parse_qs(body, keep_blank_values=True).items()
-                      for v in vs])  # fmt: skip
 
 
 def can_act(c: Ctx) -> None:
@@ -74,9 +68,9 @@ def invoice_export(request: Request, c: PageCtx):
 
 
 @router.post("/fatture/contestazione", response_class=HTMLResponse)
-async def invoice_bulk_dispute(request: Request, c: ActionCtx):
+def invoice_bulk_dispute(request: Request, c: ActionCtx):
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     note = (data.get("nota") or "").strip()
     ids = {int(x) for x in data.getlist("id") if x.isdigit()}
     if not ids:
@@ -114,12 +108,14 @@ def invoice_import_form(request: Request, c: PageCtx):
     return render(request, "partials/invoice_import.html", c, summary=None)
 
 
+INVOICE_FILES = uploads(view.MAX_FILES, view.MAX_FILE + 1, "file")
+
+
 @router.post("/fatture/importa", response_class=HTMLResponse)
-async def invoice_import(request: Request, c: ActionCtx):
+def invoice_import(request: Request, c: ActionCtx,
+                   sent: Annotated[Uploaded, Depends(INVOICE_FILES)]):  # fmt: skip
     can_act(c)
-    form = await request.form(max_files=view.MAX_FILES, max_part_size=view.MAX_FILE + 1)
-    uploads = [u for u in form.getlist("file") if hasattr(u, "read")]
-    files = [(u.filename or "file", await u.read()) for u in uploads]
+    files = sent.files
     if not files:
         return notify(Response(status_code=204), "Scegli almeno un file", "err", False)
     try:
@@ -165,9 +161,9 @@ def invoice_document(c: PageCtx, invoice_id: int):
                         filename=view.safe_name(source.filename))  # fmt: skip
 
 
-async def detail_action(request: Request, c: Ctx, invoice_id: int, fn) -> Response:
+def detail_action(request: Request, c: Ctx, invoice_id: int, fn) -> Response:
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     invoice = get_invoice(c.db, c.tenant.id, invoice_id)
     if invoice is None:
         raise HTTPException(status_code=404, detail="Fattura non trovata.")
@@ -189,28 +185,28 @@ async def detail_action(request: Request, c: Ctx, invoice_id: int, fn) -> Respon
 
 
 @router.post("/fatture/{invoice_id}/nota", response_class=HTMLResponse)
-async def invoice_note(request: Request, c: ActionCtx, invoice_id: int):
+def invoice_note(request: Request, c: ActionCtx, invoice_id: int):
     def run(invoice, text):
         add_invoice_note(c.db, c.tenant, invoice, who(c), text)
         return "Nota aggiunta"
 
-    return await detail_action(request, c, invoice_id, run)
+    return detail_action(request, c, invoice_id, run)
 
 
 @router.post("/fatture/{invoice_id}/contesta", response_class=HTMLResponse)
-async def invoice_dispute(request: Request, c: ActionCtx, invoice_id: int):
+def invoice_dispute(request: Request, c: ActionCtx, invoice_id: int):
     def run(invoice, text):
         if dispute_invoice(c.db, c.tenant, invoice, who(c), text, on=c.day) is None:
             return "La fattura era già contestata"
         return "Fattura contestata: niente solleciti finché la contestazione resta"
 
-    return await detail_action(request, c, invoice_id, run)
+    return detail_action(request, c, invoice_id, run)
 
 
 @router.post("/fatture/{invoice_id}/togli-contestazione", response_class=HTMLResponse)
-async def invoice_undo_dispute(request: Request, c: ActionCtx, invoice_id: int):
+def invoice_undo_dispute(request: Request, c: ActionCtx, invoice_id: int):
     def run(invoice, _text):
         n = undo_dispute(c.db, c.tenant, invoice, who(c), on=c.day)
         return "Contestazione tolta: i solleciti riprendono" if n else "Non era contestata"
 
-    return await detail_action(request, c, invoice_id, run)
+    return detail_action(request, c, invoice_id, run)

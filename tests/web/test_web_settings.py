@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 
 from app.api import main as api
 from app.config import load_tenant_config, sync_tenant
-from app.models import Event, User, WebSession
+from app.models import Event, LoginAttempt, User, WebSession
 from web import auth
 from web import context as web_context
 
@@ -85,6 +85,8 @@ def test_cambio_password(client, session, tenant):
     assert session.scalar(select(func.count()).select_from(WebSession)) == 1  # l'altra è chiusa
     assert client.get("/impostazioni").status_code == 200  # questa resta aperta
     assert session.scalar(select(Event).where(Event.event_type == "password_cambiata"))
+    # né le password nuove sbagliate né il cambio riuscito restano come tentativi sbagliati
+    assert session.scalar(select(func.count(LoginAttempt.id))) == 0
 
 
 def test_password_attuale_sbagliata(client, session, tenant):
@@ -100,6 +102,8 @@ def test_password_attuale_sbagliata(client, session, tenant):
     assert auth.authenticate(session, WHO, PASSWORD) is not None  # non cambiata
     assert session.scalar(select(func.count()).select_from(Event).where(
         Event.event_type == "password_rifiutata")) == 5  # fmt: skip
+    # cinque errori; il tentativo respinto per i troppi errori non allunga l'attesa
+    assert session.scalar(select(func.count(LoginAttempt.id))) == 5
 
 
 def test_senza_codice_csrf(client, session, tenant):

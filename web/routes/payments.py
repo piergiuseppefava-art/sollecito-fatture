@@ -5,8 +5,9 @@ la pagina si ridisegna con gli stessi filtri (dall'indirizzo in cui si trova chi
 """
 
 from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.datastructures import QueryParams
@@ -15,7 +16,7 @@ from app.reconciliation import manual
 from app.reconciliation.bank_data import BankDataError, release_block
 from web.context import Ctx
 from web.errors import error_text
-from web.main import ActionCtx, PageCtx, render
+from web.main import ActionCtx, PageCtx, Uploaded, render, uploads
 from web.routes.invoices import can_act, form_lists, notify, who
 from web.views import payments as view
 
@@ -42,9 +43,9 @@ def payment_lines(request: Request, c: PageCtx, tx_id: int):
     return render(request, "partials/payment_lines.html", c, tx_id=tx_id, lines=lines)
 
 
-async def act(request: Request, c: Ctx, fn) -> Response:
+def act(request: Request, c: Ctx, fn) -> Response:
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     try:
         text = fn(data)
         c.db.commit()
@@ -63,7 +64,7 @@ def ctx(c: Ctx) -> manual.Context:
 
 
 @router.post("/incassi/iban/{row_id}/{what}", response_class=HTMLResponse)
-async def payment_iban(request: Request, c: ActionCtx, row_id: int, what: str):
+def payment_iban(request: Request, c: ActionCtx, row_id: int, what: str):
     if what not in ("conferma", "rifiuta"):
         raise HTTPException(status_code=404)
 
@@ -71,31 +72,33 @@ async def payment_iban(request: Request, c: ActionCtx, row_id: int, what: str):
         row = manual.decide_iban(ctx(c), row_id, what == "conferma")
         return f"IBAN {row.iban} {'confermato' if what == 'conferma' else 'rifiutato'}"
 
-    return await act(request, c, run)
+    return act(request, c, run)
 
 
 @router.post("/incassi/riconcilia", response_class=HTMLResponse)
-async def payment_reconcile(request: Request, c: ActionCtx):
-    return await act(request, c, lambda _data: "Riconciliazione: "
+def payment_reconcile(request: Request, c: ActionCtx):
+    return act(request, c, lambda _data: "Riconciliazione: "
                      + view.run_text(view.reconcile_now(c)))  # fmt: skip
 
 
 @router.post("/incassi/blocchi/{block_id}/sblocca", response_class=HTMLResponse)
-async def payment_release(request: Request, c: ActionCtx, block_id: int):
+def payment_release(request: Request, c: ActionCtx, block_id: int):
     def run(data):
         release_block(c.db, c.tenant, block_id, who(c), data.get("motivo") or "",
                       data.get("nota") or "", c.day)  # fmt: skip
         return "Estratto sbloccato: il motore e l'invio possono ripartire"
 
-    return await act(request, c, run)
+    return act(request, c, run)
+
+
+STATEMENT_FILES = uploads(20, view.MAX_STATEMENT + 1, "estratto.csv")
 
 
 @router.post("/incassi/estratti", response_class=HTMLResponse)
-async def payment_statements(request: Request, c: ActionCtx):
+def payment_statements(request: Request, c: ActionCtx,
+                       sent: Annotated[Uploaded, Depends(STATEMENT_FILES)]):  # fmt: skip
     can_act(c)
-    form = await request.form(max_files=20, max_part_size=view.MAX_STATEMENT + 1)
-    uploads = [u for u in form.getlist("file") if hasattr(u, "read")]
-    files = [(u.filename or "estratto.csv", await u.read()) for u in uploads]
+    files, form = sent.files, sent.fields
     if not files:
         return notify(Response(status_code=204), "Scegli almeno un file", "err", False)
     try:
@@ -116,7 +119,7 @@ async def payment_statements(request: Request, c: ActionCtx):
 
 # per ultima: le rotte qui sopra hanno la precedenza (iban, blocchi)
 @router.post("/incassi/{tx_id}/{what}", response_class=HTMLResponse)
-async def payment_decision(request: Request, c: ActionCtx, tx_id: int, what: str):
+def payment_decision(request: Request, c: ActionCtx, tx_id: int, what: str):
     if what not in ("conferma", "rifiuta", "abbina", "ignora", "annulla"):
         raise HTTPException(status_code=404)
 
@@ -139,4 +142,4 @@ async def payment_decision(request: Request, c: ActionCtx, tx_id: int, what: str
         manual.cancel(ctx(c), tx_id, reason)
         return "Abbinamento annullato: il movimento torna da verificare"
 
-    return await act(request, c, run)
+    return act(request, c, run)

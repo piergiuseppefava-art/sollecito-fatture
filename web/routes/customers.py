@@ -62,11 +62,11 @@ def get_customer(c: Ctx, customer_id: int) -> Customer:
     return customer
 
 
-async def act(request: Request, c: Ctx, customer_id: int, fn) -> Response:
+def act(request: Request, c: Ctx, customer_id: int, fn) -> Response:
     """Azione sulla scheda: commit e scheda aggiornata sulla stessa scheda interna."""
     can_act(c)
     customer = get_customer(c, customer_id)
-    data = await form_lists(request)
+    data = form_lists(request)
     try:
         text = fn(customer, data)
         c.db.commit()
@@ -82,27 +82,27 @@ async def act(request: Request, c: Ctx, customer_id: int, fn) -> Response:
 
 
 @router.post("/clienti/{customer_id}/nota", response_class=HTMLResponse)
-async def customer_note(request: Request, c: ActionCtx, customer_id: int):
+def customer_note(request: Request, c: ActionCtx, customer_id: int):
     def run(customer, data):
         add_note(c.db, c.tenant, customer, who(c), data.get("testo") or "")
         return "Nota aggiunta"
 
-    return await act(request, c, customer_id, run)
+    return act(request, c, customer_id, run)
 
 
 @router.post("/clienti/{customer_id}/referente", response_class=HTMLResponse)
-async def customer_contact(request: Request, c: ActionCtx, customer_id: int):
+def customer_contact(request: Request, c: ActionCtx, customer_id: int):
     def run(customer, data):
         role = data.get("ruolo") or ContactRole.ADMINISTRATION
         add_contact(c.db, c.tenant, customer, who(c), data.get("email") or "", role=role,
                     name=data.get("nome"), primary=data.get("principale") == "1")  # fmt: skip
         return "Referente aggiunto"
 
-    return await act(request, c, customer_id, run)
+    return act(request, c, customer_id, run)
 
 
 @router.post("/clienti/{customer_id}/referente/{contact_id}/{what}", response_class=HTMLResponse)
-async def customer_contact_change(request: Request, c: ActionCtx, customer_id: int,
+def customer_contact_change(request: Request, c: ActionCtx, customer_id: int,
                                   contact_id: int, what: str):  # fmt: skip
     if what not in ("principale", "attiva", "disattiva"):
         raise HTTPException(status_code=404)
@@ -120,11 +120,11 @@ async def customer_contact_change(request: Request, c: ActionCtx, customer_id: i
         set_active(c.db, c.tenant, contact, who(c), what == "attiva")
         return f"{contact.email}: {'riattivato' if what == 'attiva' else 'disattivato'}"
 
-    return await act(request, c, customer_id, run)
+    return act(request, c, customer_id, run)
 
 
 @router.post("/clienti/{customer_id}/promessa", response_class=HTMLResponse)
-async def customer_promise(request: Request, c: ActionCtx, customer_id: int):
+def customer_promise(request: Request, c: ActionCtx, customer_id: int):
     def run(customer, data):
         when = view.parse_date(data.get("data"))
         if when is None:
@@ -139,11 +139,11 @@ async def customer_promise(request: Request, c: ActionCtx, customer_id: int):
             text += "; l'avviso di conferma al cliente è tra i solleciti da approvare"
         return text
 
-    return await act(request, c, customer_id, run)
+    return act(request, c, customer_id, run)
 
 
 @router.post("/clienti/{customer_id}/blocca", response_class=HTMLResponse)
-async def customer_block(request: Request, c: ActionCtx, customer_id: int):
+def customer_block(request: Request, c: ActionCtx, customer_id: int):
     def run(customer, data):
         reason = data.get("ragione") or HoldReason.OTHER
         until = view.parse_date(data.get("fino"))
@@ -151,15 +151,15 @@ async def customer_block(request: Request, c: ActionCtx, customer_id: int):
               reason=reason, until=until)  # fmt: skip
         return "Solleciti bloccati" + (f" fino al {until:%d/%m/%Y}" if until else " fino a revoca")
 
-    return await act(request, c, customer_id, run)
+    return act(request, c, customer_id, run)
 
 
 @router.post("/clienti/{customer_id}/sblocca/{hold_id}", response_class=HTMLResponse)
-async def customer_release(request: Request, c: ActionCtx, customer_id: int, hold_id: int):
+def customer_release(request: Request, c: ActionCtx, customer_id: int, hold_id: int):
     def run(customer, _data):
         hold = release(c.db, c.tenant, hold_id, who(c), on=c.day)
         if hold.customer_id != customer.id:
             raise DunningError("blocco di un altro cliente")
         return "Blocco tolto: i solleciti riprendono dal prossimo giro"
 
-    return await act(request, c, customer_id, run)
+    return act(request, c, customer_id, run)

@@ -31,10 +31,10 @@ def simulator_panel(request: Request, c: PageCtx):
 
 
 @router.post("/demo/simulatore")
-async def simulator_send(request: Request, c: ActionCtx):
+def simulator_send(request: Request, c: ActionCtx):
     _demo_only(c)
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     raw = data.get("messaggio") or ""
     msg = c.db.get(Message, int(raw)) if raw.isdigit() else None
     if (msg is None or msg.tenant_id != c.tenant.id or msg.direction != MessageDirection.OUTBOUND

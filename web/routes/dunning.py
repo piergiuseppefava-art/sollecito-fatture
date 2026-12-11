@@ -86,9 +86,9 @@ def dunning_list(request: Request, c: PageCtx):
 
 
 @router.post("/solleciti/approva", response_class=HTMLResponse)
-async def approve_many(request: Request, c: ActionCtx):
+def approve_many(request: Request, c: ActionCtx):
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     ids = {int(x) for x in data.getlist("id") if x.isdigit()}
     if not ids:
         return failed("nessun sollecito selezionato")
@@ -108,9 +108,9 @@ async def approve_many(request: Request, c: ActionCtx):
 
 
 @router.post("/solleciti/invia", response_class=HTMLResponse)
-async def send_ready(request: Request, c: ActionCtx):
+def send_ready(request: Request, c: ActionCtx):
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     try:
         result = view.send(c, confirmed=data.get("conferma_volume") == "1")
         c.db.commit()
@@ -147,9 +147,9 @@ def new_page(request: Request, c: PageCtx):
 
 
 @router.post("/solleciti/nuovo/anteprima", response_class=HTMLResponse)
-async def new_preview(request: Request, c: ActionCtx):
+def new_preview(request: Request, c: ActionCtx):
     can_act(c)
-    choice = view.NewChoice.parse(await form_lists(request))
+    choice = view.NewChoice.parse(form_lists(request))
     p = view.new_preview(c, choice)
     return render(request, "partials/dunning_new_compose.html", c, p=p, v=p.view, draft=p.draft,
                   preview_doc=p.view.preview if p.view else None,
@@ -157,9 +157,9 @@ async def new_preview(request: Request, c: ActionCtx):
 
 
 @router.post("/solleciti/nuovo", response_class=HTMLResponse)
-async def new_create(request: Request, c: ActionCtx):
+def new_create(request: Request, c: ActionCtx):
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     choice = view.NewChoice.parse(data)
     try:
         action = view.create_new(c, choice)
@@ -200,10 +200,10 @@ def dunning_action(request: Request, c: PageCtx, action_id: int):
 
 
 @router.post("/solleciti/{action_id}/anteprima", response_class=HTMLResponse)
-async def dunning_preview(request: Request, c: ActionCtx, action_id: int):
+def dunning_preview(request: Request, c: ActionCtx, action_id: int):
     """Anteprima del testo scritto, senza salvare: variabili sostituite e controllo dei dati."""
     action = get_action(c, action_id)
-    data = await form_lists(request)
+    data = form_lists(request)
     try:
         draft = view.preview(c, action, data.get("oggetto") or "", data.get("testo") or "")
     except DECISION_ERRORS as exc:
@@ -213,10 +213,10 @@ async def dunning_preview(request: Request, c: ActionCtx, action_id: int):
     return render(request, "partials/email_preview.html", c, v=v, draft=draft, preview_doc=doc)
 
 
-async def decide(request: Request, c: Ctx, action_id: int, fn) -> Response:
+def decide(request: Request, c: Ctx, action_id: int, fn) -> Response:
     can_act(c)
     action = get_action(c, action_id)
-    data = await form_lists(request)
+    data = form_lists(request)
     try:
         text = fn(action, data)
         c.db.commit()
@@ -231,29 +231,29 @@ async def decide(request: Request, c: Ctx, action_id: int, fn) -> Response:
 
 
 @router.post("/solleciti/{action_id}/testo", response_class=HTMLResponse)
-async def dunning_save_text(request: Request, c: ActionCtx, action_id: int):
+def dunning_save_text(request: Request, c: ActionCtx, action_id: int):
     def run(action, data):
         edit_message(c.db, c.cfg, c.tenant, action, data.get("oggetto") or "",
                      data.get("testo") or "", who(c))  # fmt: skip
         return "Testo salvato"
 
-    return await decide(request, c, action_id, run)
+    return decide(request, c, action_id, run)
 
 
 @router.post("/solleciti/{action_id}/genera", response_class=HTMLResponse)
-async def dunning_compose(request: Request, c: ActionCtx, action_id: int):
+def dunning_compose(request: Request, c: ActionCtx, action_id: int):
     def run(action, _data):
         view.compose(c, action)
         return "Testo generato"
 
-    return await decide(request, c, action_id, run)
+    return decide(request, c, action_id, run)
 
 
 @router.post("/solleciti/{action_id}/approva", response_class=HTMLResponse)
-async def dunning_approve(request: Request, c: ActionCtx, action_id: int):
+def dunning_approve(request: Request, c: ActionCtx, action_id: int):
     can_act(c)
     action = get_action(c, action_id)
-    data = await form_lists(request)
+    data = form_lists(request)
     try:
         if "testo" in data:  # il testo com'è sullo schermo, salvato e controllato prima
             edit_message(c.db, c.cfg, c.tenant, action, data.get("oggetto") or "",
@@ -278,15 +278,15 @@ async def dunning_approve(request: Request, c: ActionCtx, action_id: int):
 
 
 @router.post("/solleciti/{action_id}/invia", response_class=HTMLResponse)
-async def dunning_send_one(request: Request, c: ActionCtx, action_id: int):
+def dunning_send_one(request: Request, c: ActionCtx, action_id: int):
     def run(action, _data):
         return view.sent_text(view.send(c, only={action.id}))
 
-    return await decide(request, c, action_id, run)
+    return decide(request, c, action_id, run)
 
 
 @router.post("/solleciti/{action_id}/scarta", response_class=HTMLResponse)
-async def dunning_discard(request: Request, c: ActionCtx, action_id: int):
+def dunning_discard(request: Request, c: ActionCtx, action_id: int):
     def run(action, data):
         days = data.get("giorni") or ""
         retry = int(days) if days.isdigit() else None
@@ -296,25 +296,25 @@ async def dunning_discard(request: Request, c: ActionCtx, action_id: int):
             return f"Rimandato: il sistema lo ripropone dal {c.day + timedelta(days=retry):%d/%m}"
         return "Scartato"
 
-    return await decide(request, c, action_id, run)
+    return decide(request, c, action_id, run)
 
 
 @router.post("/solleciti/{action_id}/fatta", response_class=HTMLResponse)
-async def dunning_task_done(request: Request, c: ActionCtx, action_id: int):
+def dunning_task_done(request: Request, c: ActionCtx, action_id: int):
     def run(action, data):
         complete_task(c.db, c.tenant, action, who(c), data.get("esito") or "", on=c.day)
         return "Attività segnata come fatta"
 
-    return await decide(request, c, action_id, run)
+    return decide(request, c, action_id, run)
 
 
 @router.post("/solleciti/{action_id}/pec-inviata", response_class=HTMLResponse)
-async def dunning_pec_sent(request: Request, c: ActionCtx, action_id: int):
+def dunning_pec_sent(request: Request, c: ActionCtx, action_id: int):
     def run(action, _data):
         mark_sent_manually(c.db, c.tenant, action, who(c), c.day)
         return "PEC registrata come inviata"
 
-    return await decide(request, c, action_id, run)
+    return decide(request, c, action_id, run)
 
 
 @router.get("/solleciti/{action_id}/lettera.pdf")

@@ -28,11 +28,11 @@ ACTIONS = {"gestita", "riclassifica", "collega", "contatto-conferma", "contatto-
 
 
 @router.post("/solleciti/risposte/{message_id}/{what}", response_class=HTMLResponse)
-async def reply_action(request: Request, c: ActionCtx, message_id: int, what: str):
+def reply_action(request: Request, c: ActionCtx, message_id: int, what: str):
     if what not in ACTIONS:
         raise HTTPException(status_code=404)
     can_act(c)
-    data = await form_lists(request)
+    data = form_lists(request)
     me = who(c)
     try:
         if what == "gestita":

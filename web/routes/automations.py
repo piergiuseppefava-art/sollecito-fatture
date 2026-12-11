@@ -45,9 +45,9 @@ def _done(request: Request, c: Ctx, text: str) -> Response:
 
 
 @router.post("/automazioni/sospendi", response_class=HTMLResponse)
-async def pause(request: Request, c: ActionCtx):
+def pause(request: Request, c: ActionCtx):
     _admin(c)
-    reason = ((await form_lists(request)).get("motivo") or "").strip()
+    reason = ((form_lists(request)).get("motivo") or "").strip()
     if not reason:
         return notify(Response(status_code=204), "Scrivi il motivo della sospensione.", "err",
                       False)  # fmt: skip

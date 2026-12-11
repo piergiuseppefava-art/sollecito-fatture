@@ -16,8 +16,8 @@ from app import pipeline
 from app.api import main as api
 from app.config import load_tenant_config, sync_tenant
 from app.importers import archive
-from app.models import Event, Hold, Invoice
-from app.models.enums import HoldReason
+from app.models import Event, Hold, Invoice, User
+from app.models.enums import HoldReason, UserRole
 from app.reporting.invoice_detail import invoice_detail
 from app.reporting.invoices import invoice_rows
 from web import auth
@@ -237,6 +237,26 @@ def test_sola_lettura_e_csrf(client, session, tenant, invoices):
 
 
 # --- importazione --------------------------------------------------------------------------------
+
+
+def test_file_letti_solo_dopo_il_controllo(client, session, tenant, monkeypatch):
+    """La dipendenza che legge i file caricati viene dopo CSRF e ruolo: chi non può agire
+    non fa leggere al server nemmeno un byte dei file."""
+    from starlette.requests import Request
+
+    read, original = [], Request.form
+    monkeypatch.setattr(Request, "form", lambda self, **kw: read.append(1) or original(self, **kw))
+    files = [("file", ("fattura.xml", b"<x/>", "application/xml"))]
+    h = log_in(client, session, tenant, "viewer")
+    read.clear()  # l'accesso stesso legge il suo modulo
+    assert client.post("/fatture/importa", files=files, headers=h).status_code == 403
+    assert client.post("/fatture/importa", files=files).status_code == 403  # senza CSRF
+    assert read == []
+    user = session.scalar(select(User).where(User.email == "giulia@lorvani.example"))
+    user.role = UserRole.OPERATOR
+    session.flush()
+    assert client.post("/fatture/importa", files=files, headers=h).status_code == 200
+    assert read == [1]
 
 
 def test_zip_aperto_con_prudenza():

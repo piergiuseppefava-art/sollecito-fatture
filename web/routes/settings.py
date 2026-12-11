@@ -2,7 +2,6 @@
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
-from starlette.concurrency import run_in_threadpool
 
 from web import attempts, auth
 from web.main import ActionCtx, PageCtx, render
@@ -19,21 +18,26 @@ def settings_page(request: Request, c: PageCtx):
 
 
 @router.post("/impostazioni/password")
-async def change_password(request: Request, c: ActionCtx):
+def change_password(request: Request, c: ActionCtx):
     """Ogni ruolo cambia la propria password (anche chi è in sola lettura)."""
-    data = await form_lists(request)
+    data = form_lists(request)
     keys = [f"email:{c.login.user.email}"]  # stesso limite dell'accesso (web/attempts.py)
-    wait = attempts.wait_seconds(c.db, keys)
+    mine = attempts.reserve(c.db, keys)  # prenotato prima di contare: vale anche in parallelo
+    c.db.commit()
+    wait = attempts.wait_seconds(c.db, keys, exclude=mine)
     if wait:
+        attempts.release(c.db, mine)
+        c.db.commit()
         return notify(Response(status_code=204), attempts.message(wait), "err", False)
     try:
-        await run_in_threadpool(auth.change_password, c.db, c.login, data.get("attuale") or "",
-                                data.get("nuova") or "", data.get("ripeti") or "")  # fmt: skip
-    except ValueError as exc:
-        if isinstance(exc, auth.WrongPassword):
-            attempts.record_failure(c.db, keys)
+        auth.change_password(c.db, c.login, data.get("attuale") or "",
+                             data.get("nuova") or "", data.get("ripeti") or "")  # fmt: skip
+    except ValueError as exc:  # nessuna modifica in sospeso, solo l'evento del rifiuto
+        if not isinstance(exc, auth.WrongPassword):  # solo la password sbagliata conta
+            attempts.release(c.db, mine)
         c.db.commit()  # resta il tentativo sbagliato tra gli eventi
         return notify(Response(status_code=204), f"Password non cambiata: {exc}", "err", False)
+    attempts.release(c.db, mine)
     c.db.commit()
     response = settings_page(request, c)  # modulo di nuovo vuoto
     response.headers.update({"HX-Retarget": "#shell", "HX-Reselect": "#shell",
