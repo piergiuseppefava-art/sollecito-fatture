@@ -71,6 +71,31 @@ def test_righe_vecchie_cancellate_e_chiavi_solo_come_impronta(session, clock):
     assert session.scalar(select(func.count(LoginAttempt.id))) == 1
 
 
+def test_richieste_in_parallelo_si_vedono_a_vicenda(session, clock):
+    """Ogni richiesta prenota il suo tentativo prima di contare quelli degli altri: sei
+    richieste partite insieme, senza errori precedenti, non passano tutte il controllo
+    (prima tutte e sei avrebbero provato la password)."""
+    keys = ["ip:198.51.100.7", f"email:{EMAIL}"]
+    together = [attempts.reserve(session, keys) for _ in range(attempts.FREE + 1)]
+    assert all(attempts.wait_seconds(session, keys, exclude=mine) > 0 for mine in together)
+    few = ["ip:198.51.100.8"]
+    three = [attempts.reserve(session, few) for _ in range(3)]
+    assert all(attempts.wait_seconds(session, few, exclude=mine) == 0 for mine in three)
+
+
+def test_accesso_riuscito_non_lascia_errori(client, session, user):  # noqa: F811
+    assert login(client).status_code == 303
+    assert session.scalar(select(func.count(LoginAttempt.id))) == 0
+
+
+def test_respinto_per_troppi_errori_non_allunga_l_attesa(client, session, user, clock):  # noqa: F811
+    for _ in range(attempts.FREE):
+        login(client, password="sbagliata-davvero")
+    before = session.scalar(select(func.count(LoginAttempt.id)))
+    assert "Riprova tra" in login(client).text
+    assert session.scalar(select(func.count(LoginAttempt.id))) == before
+
+
 def test_messaggio():
     assert attempts.message(1) == "Troppi tentativi sbagliati. Riprova tra 1 secondo."
     assert attempts.message(900) == "Troppi tentativi sbagliati. Riprova tra 15 minuti."

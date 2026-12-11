@@ -13,13 +13,12 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs, quote, unquote
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.sending.transport import SendError
 from web import attempts, auth
@@ -144,27 +143,37 @@ def login_page(request: Request, session: Db, dopo: str = "/"):
 
 
 @router.post("/accedi", response_class=HTMLResponse)
-async def login_submit(request: Request, session: Db):
-    data = await form(request)
-    email, password = data.get("email", "").strip().lower(), data.get("password", "")
-    target = safe_next(data.get("dopo"))
+def login_submit(
+    request: Request,
+    session: Db,
+    email: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+    dopo: Annotated[str | None, Form()] = None,
+):
+    """Funzione normale, non async: FastAPI la esegue in un thread, così le query e scrypt
+    (un quarto di secondo) non fermano il ciclo degli eventi che serve tutti."""
+    email, target = email.strip().lower(), safe_next(dopo)
     keys = [f"ip:{request.client.host if request.client else '?'}", f"email:{email}"]
     if not same_origin(request):
         raise HTTPException(status_code=403, detail="Richiesta non valida.")
+    # Prima si prenota il tentativo (salvato), poi si contano quelli degli altri:
+    # le richieste in parallelo si vedono a vicenda (web/attempts.py).
+    mine = attempts.reserve(session, keys)
+    session.commit()
     error = None
-    wait = attempts.wait_seconds(session, keys)
+    wait = attempts.wait_seconds(session, keys, exclude=mine)
     if wait:
+        attempts.release(session, mine)  # respinto senza provare: non conta come errore
         error = attempts.message(wait)
     else:
-        # scrypt dura un quarto di secondo: fuori dal ciclo degli eventi, che serve tutti.
-        user = await run_in_threadpool(auth.authenticate, session, email, password)
+        user = auth.authenticate(session, email, password)
         if user is None:
-            attempts.record_failure(session, keys)
-            error = "Email o password non corrette."
+            error = "Email o password non corrette."  # la prenotazione resta come errore
     if error:
         session.commit()  # il registro dei tentativi rifiutati
         return render(request, "login.html", dopo=target, error=error, email=email)
     token = auth.open_session(session, user)
+    attempts.release(session, mine)
     attempts.clear(session, keys[1])
     session.commit()
     response = RedirectResponse(target, status_code=303)
