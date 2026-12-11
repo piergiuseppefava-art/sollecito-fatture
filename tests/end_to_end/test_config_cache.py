@@ -5,6 +5,7 @@ prima l'interfaccia lo rileggeva a ogni richiesta e il webhook lo teneva per sem
 dopo una modifica i due vedevano configurazioni diverse fino al riavvio.
 """
 
+import logging
 import os
 import shutil
 
@@ -47,3 +48,14 @@ def test_modifica_non_valida_non_resta_la_vecchia(config_dir):
     change(path, "messaging:", "messaggi_sbagliati:")
     with pytest.raises(ConfigError, match="lorvani.yaml"):
         load_tenant_config("lorvani", config_dir)
+
+
+def test_un_file_non_valido_non_ferma_le_altre_aziende(config_dir, monkeypatch, caplog):
+    (config_dir / "rotta.yaml").write_text("company: [non valida\n", encoding="utf-8")
+    (config_dir / "vuota.yaml").write_text("company: {}\n", encoding="utf-8")
+    # Le migrazioni all'avvio dei test (fileConfig di alembic) spengono i logger già creati.
+    monkeypatch.setattr(inbound.log, "disabled", False)
+    with caplog.at_level(logging.ERROR, logger=inbound.log.name):
+        slugs = [c.slug for c in inbound._configs()]
+    assert slugs == ["lorvani"]
+    assert "rotta.yaml non valida" in caplog.text and "vuota.yaml non valida" in caplog.text

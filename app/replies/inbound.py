@@ -32,7 +32,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.config import CONFIG_DIR, TenantConfig, load_tenant_config
+from app.config import CONFIG_DIR, ConfigError, TenantConfig, load_tenant_config
 from app.db import bind_tenant
 from app.models import Contact, DunningCase, Event, Message, Tenant
 from app.models.enums import (
@@ -66,9 +66,16 @@ class InboundResult:
 
 def _configs() -> tuple[TenantConfig, ...]:
     """Le aziende configurate: a ogni email, così una modifica ai file vale subito (i file
-    non cambiati non si rileggono: `load_tenant_config`)."""
-    return tuple(load_tenant_config(p.stem, CONFIG_DIR)
-                 for p in sorted(CONFIG_DIR.glob("*.yaml")))  # fmt: skip
+    non cambiati non si rileggono: `load_tenant_config`). Un file non valido si salta e si
+    segnala nel log: non deve fermare le risposte delle altre aziende."""
+    configs = []
+    for path in sorted(CONFIG_DIR.glob("*.yaml")):
+        try:
+            configs.append(load_tenant_config(path.stem, CONFIG_DIR))
+        except ConfigError:
+            log.exception("configurazione %s non valida: le sue risposte non si ricevono",
+                          path.name)  # fmt: skip
+    return tuple(configs)
 
 
 def tenant_config_for(addresses: list[str]) -> TenantConfig | None:

@@ -101,8 +101,11 @@ def load_tenant_config(slug: str, config_dir: Path = CONFIG_DIR) -> TenantConfig
     cached = _LOADED.get(path)
     if cached and cached[:2] == (stat.st_mtime_ns, stat.st_size):
         return cached[2]
-    with path.open(encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
+    try:
+        with path.open(encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path.name}: YAML non valido: {exc}") from exc
     try:
         cfg = _parse(slug, data)
     except ConfigError as exc:
