@@ -375,7 +375,7 @@ class DeliveryApplier:
             found = self.session.scalar(base.where(Message.internet_message_id == ref))
             if found is None and len(ref) >= 8:
                 found = self.session.scalar(
-                    base.where(Message.provider_message_id.contains(ref)).limit(1)
+                    base.where(Message.provider_message_id.contains(ref, autoescape=True)).limit(1)
                 )
         if found is None:
             return None

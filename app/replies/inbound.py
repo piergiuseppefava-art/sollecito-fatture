@@ -182,7 +182,9 @@ def _link(session: Session, cfg: TenantConfig, tenant: Tenant, recipients: list[
         customers = set(
             session.scalars(
                 select(Contact.customer_id).where(
-                    Contact.tenant_id == tenant.id, Contact.email.like(f"%@{host}")
+                    Contact.tenant_id == tenant.id,
+                    # il dominio viene dal mittente (non fidato): % e _ sono lettere
+                    Contact.email.endswith(f"@{host}", autoescape=True),
                 )
             )
         )

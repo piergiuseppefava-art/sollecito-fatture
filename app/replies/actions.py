@@ -410,7 +410,9 @@ class ReplyHandler:
         """Numeri citati -> fatture del cliente ("2349" senza anno: se è una sola)."""
         found: list[Invoice] = []
         for ref in refs:
-            cond = Invoice.number == ref if "/" in ref else Invoice.number.like(f"{ref}/%")
+            # i numeri vengono dal testo del cliente: % e _ sono lettere, non caratteri jolly
+            cond = (Invoice.number == ref if "/" in ref
+                    else Invoice.number.startswith(f"{ref}/", autoescape=True))  # fmt: skip
             rows = self.session.scalars(
                 select(Invoice).where(
                     Invoice.tenant_id == self.tenant.id,

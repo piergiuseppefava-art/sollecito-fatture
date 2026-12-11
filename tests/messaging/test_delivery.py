@@ -162,6 +162,15 @@ def test_nel_dubbio_nessun_effetto(session, sent):
     assert session.scalar(select(Contact.active)) is True
 
 
+def test_riferimento_con_caratteri_jolly_non_si_collega(session, sent):
+    """«%» e «_» nel riferimento dell'evento sono lettere, non caratteri jolly di LIKE."""
+    _, tenant, _, msg = sent
+    assert msg.provider_message_id
+    r = apply(session, tenant, brevo("hardBounces", "amm@rossi-impianti.it", ref="<%%%%%%%%>"),
+              brevo("hardBounces", "amm@rossi-impianti.it", ref="<________>"))  # fmt: skip
+    assert r.unmatched == 2 and msg.status == MessageStatus.SENT
+
+
 def test_t14_rimbalzo_dell_unico_referente(session, sent):
     cfg, tenant, action, msg = sent
     r = apply(session, tenant, brevo("hardBounces", "amm@rossi-impianti.it", msg,

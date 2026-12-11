@@ -2468,8 +2468,7 @@ con data di modifica). Un commit per correzione, ognuno con il suo test:
   principale e alla demo.
 
 **Lasciato all'utente:** l'esercizio 9 della valutazione (filtro LIKE sul dominio del
-mittente in `app/replies/inbound.py`: scrivere il test con un mittente `x@%`, vederlo fallire,
-correggere).
+mittente); poi l'utente ha chiesto di farlo (sotto, «Caratteri jolly di LIKE»).
 **Aperto:** paginazione in SQL e scadenzario senza caricare tutte le rate; container, deploy,
 scheduler, log strutturati, monitoraggio, backup; controllo statico dei tipi; scadenza della
 sessione per inattività (`web_sessions.last_seen_at` esiste ma non si aggiorna).
@@ -2515,4 +2514,15 @@ Poi, un commit per punto:
 - Test: 787 passati; prova col server vero sulla demo (accesso, azione, CSRF, tentativo
   sbagliato registrato, poi righe cancellate).
 
-**Aperto:** esercizio 9 lasciato all'utente.
+### Caratteri jolly di LIKE (esercizio 9 della valutazione, 2026-12-11)
+
+L'utente ha rinunciato all'esercizio e ha chiesto di correggerlo. `%` e `_` nei valori non
+fidati ora sono lettere (`startswith`/`endswith`/`contains` con `autoescape=True`):
+- **dominio del mittente** (`app/replies/inbound.py`): con un mittente `x@%` la risposta si
+  collegava al cliente se tutti i referenti erano di uno solo («stesso dominio»);
+- **numeri di fattura citati** (`app/replies/actions.py`, dal testo del cliente letto dal
+  modello): `%` trovava una fattura qualsiasi del cliente;
+- **riferimento degli esiti di consegna** (`app/sending/delivery.py`, dal servizio di posta:
+  rischio basso, l'indirizzo si ricontrolla dopo).
+Prima i test (falliti tutti sul codice vecchio), poi la correzione. La ricerca dell'interfaccia
+(`web/search.py`) faceva già l'escape. Test: 793 passati.

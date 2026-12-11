@@ -8,6 +8,7 @@ senza effetti; decide una persona.
 
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import select
 
 from app.models import Contact, Promise
@@ -92,6 +93,14 @@ def test_dominio_di_due_clienti_non_collega(session, make, cfg, tenant, customer
     session.flush()
     msg = receive(session, cfg, sent, "Abbiamo pagato.", da="collega@rossi.example",
                   no_refs=True)  # fmt: skip
+    assert msg.customer_id is None
+
+
+@pytest.mark.parametrize("da", ["x@%", "x@%.example", "x@rossi.exampl_", "x@_ossi.example"])
+def test_dominio_con_caratteri_jolly_non_collega(session, cfg, tenant, customer, sent, da):
+    """`%` e `_` nel dominio del mittente (testo non fidato) sono lettere, non caratteri
+    jolly di LIKE: «x@%» non deve combaciare con tutti i referenti."""
+    msg = receive(session, cfg, sent, "Abbiamo pagato.", da=da, no_refs=True)
     assert msg.customer_id is None
 
 

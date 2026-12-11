@@ -462,3 +462,16 @@ def test_classificazione_dopo_il_webhook_nel_giorno_di_lavoro(monkeypatch):
     monkeypatch.setattr(api_main, "classify_all", lambda s, day, sender: seen.append(day))
     api_main.classify_new_replies(None)
     assert seen == [date(2026, 9, 7)]
+
+
+def test_numero_citato_con_caratteri_jolly_non_trova_fatture(session, make, cfg, tenant,
+                                                             customer):  # fmt: skip
+    """I numeri citati vengono dal testo del cliente (letto dal modello): «%» o «_» non sono
+    caratteri jolly. «2349» senza anno resta un prefisso fino alla barra."""
+    from app.replies.actions import ReplyHandler
+
+    make.invoice(customer, "100.00", number="2349/2026")
+    handler = ReplyHandler(session, cfg, tenant)
+    assert [i.number for i in handler.find_invoices(customer.id, ["2349"])] == ["2349/2026"]
+    for ref in ("%", "_349", "23%"):
+        assert handler.find_invoices(customer.id, [ref]) == []
