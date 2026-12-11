@@ -2473,3 +2473,33 @@ correggere).
 **Aperto:** paginazione in SQL e scadenzario senza caricare tutte le rate; container, deploy,
 scheduler, log strutturati, monitoraggio, backup; controllo statico dei tipi; scadenza della
 sessione per inattività (`web_sessions.last_seen_at` esiste ma non si aggiorna).
+
+### Seconda revisione delle correzioni (2026-12-11)
+
+L'utente ha rifatto girare tutto da zero (777 test, doppio invio corretto) e ha deciso:
+- `login_attempts` **senza `tenant_id`** (sopra), prima del push; riga sulla valutazione in
+  «Known limitations» tenuta. Eccezione scritta in `CLAUDE.md`. Push fatto, CI verde.
+
+Poi, un commit per punto:
+- **Test isolati dai dati veri:** `tests/conftest.py` svuota `DATABASE_URL`,
+  `DEMO_DATABASE_URL` e i loro `_APP` (load_dotenv non li rimette): un test che dimentica di
+  sostituire una dipendenza fallisce invece di aprire il database principale
+  (`tests/database/test_no_main_database.py`). Anche il test lento sull'anno passa.
+- **Un file YAML non valido non ferma le altre aziende:** webhook e classificazione lo
+  saltano e scrivono l'errore nel log; un errore di sintassi YAML ora è `ConfigError`.
+- **Requisito di Authentication-Results** scritto in `config/esempi/modello.yaml`,
+  `docs/ONBOARDING.md` e `app/replies/sender_auth.py`: il server di ricezione deve aggiungere
+  sempre la sua intestazione e cancellare quelle con lo stesso identificativo arrivate da
+  fuori; altrimenti campo vuoto e verdetti nel webhook JSON.
+- **Dati personali:** non «nessun dato personale» ma «dati ridotti al minimo, tenuti
+  un'ora» (un'impronta SHA-256 senza segreto si inverte); `login_attempts` aggiunta alla
+  tabella di `docs/GDPR.md`. Scelta la formulazione, non un HMAC con un segreto in più.
+- **Accesso:** ogni tentativo si prenota (salvato) prima di contare quelli degli altri, così
+  le richieste in parallelo dallo stesso IP si vedono a vicenda; una prenotazione si toglie
+  se l'accesso riesce o è respinto per i troppi errori. La route `/accedi` è una funzione
+  normale con i campi `Form` (FastAPI la esegue in un thread).
+- Test: 783 passati, `ruff` e `alembic check` puliti.
+
+**Aperto:** il cambio password (`/impostazioni/password`) e le altre azioni restano `async`
+con query sincrone (si leggono il modulo con `await`): da rivedere insieme; esercizio 9
+lasciato all'utente.

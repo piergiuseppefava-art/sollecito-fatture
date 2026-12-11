@@ -34,7 +34,8 @@ e rispetta il criterio "Finita quando" di ogni fase.
 
 ## Regole di progetto (non negoziabili)
 - Tutto ciò che dipende dall'azienda va in configurazione (`config/tenants/*.yaml`), mai nel codice.
-- Ogni tabella ha `tenant_id`.
+- Ogni tabella ha `tenant_id` (unica eccezione: `login_attempts`, registro di sicurezza dell'accesso
+  senza dati di un'azienda, decisione del 2026-12-11).
 - Importi in `Decimal` o centesimi interi, mai float.
 - Lo stato "pagato" di una rata si calcola dalle allocazioni, non si salva a mano.
 - L'LLM non calcola né scrive importi, date o IBAN: li produce sempre il codice.
