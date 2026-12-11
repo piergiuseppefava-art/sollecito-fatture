@@ -27,7 +27,6 @@ from datetime import UTC, datetime
 from email import message_from_bytes, policy
 from email.message import EmailMessage
 from email.utils import formataddr, getaddresses, make_msgid, parseaddr
-from functools import cache
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -65,9 +64,11 @@ class InboundResult:
 # --- azienda destinataria ----------------------------------------------------------------
 
 
-@cache
 def _configs() -> tuple[TenantConfig, ...]:
-    return tuple(load_tenant_config(p.stem) for p in sorted(CONFIG_DIR.glob("*.yaml")))
+    """Le aziende configurate: a ogni email, così una modifica ai file vale subito (i file
+    non cambiati non si rileggono: `load_tenant_config`)."""
+    return tuple(load_tenant_config(p.stem, CONFIG_DIR)
+                 for p in sorted(CONFIG_DIR.glob("*.yaml")))  # fmt: skip
 
 
 def tenant_config_for(addresses: list[str]) -> TenantConfig | None:

@@ -81,18 +81,34 @@ def _csv_format(
     return CsvFormat(columns={k: str(v) for k, v in columns.items()}, **fmt_fields)
 
 
+# File già letti: percorso -> (data di modifica, dimensione, configurazione).
+_LOADED: dict[Path, tuple[int, int, TenantConfig]] = {}
+
+
 def load_tenant_config(slug: str, config_dir: Path = CONFIG_DIR) -> TenantConfig:
+    """Configurazione dell'azienda, riletta e ricontrollata solo se il file è cambiato.
+
+    Interfaccia, webhook e comandi passano tutti da qui: vedono la stessa versione, e una
+    modifica al file vale dalla richiesta successiva, senza riavviare il server. Un file
+    modificato e non valido dà errore subito (non resta in uso la versione vecchia)."""
     if not SLUG_RE.match(slug):
         raise ConfigError(f"slug non valido: {slug!r}")
-    path = config_dir / f"{slug}.yaml"
-    if not path.exists():
-        raise ConfigError(f"configurazione non trovata: {path}")
+    path = (config_dir / f"{slug}.yaml").resolve()
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        raise ConfigError(f"configurazione non trovata: {config_dir / f'{slug}.yaml'}") from None
+    cached = _LOADED.get(path)
+    if cached and cached[:2] == (stat.st_mtime_ns, stat.st_size):
+        return cached[2]
     with path.open(encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     try:
-        return _parse(slug, data)
+        cfg = _parse(slug, data)
     except ConfigError as exc:
         raise ConfigError(f"{path.name}: {exc}") from exc
+    _LOADED[path] = (stat.st_mtime_ns, stat.st_size, cfg)
+    return cfg
 
 
 IMPORT_SOURCES = ("fatturapa", "invoices_csv")
