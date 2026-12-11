@@ -1,5 +1,6 @@
 """Fixture comuni: database di test ricreato dalla migrazione, una transazione per test."""
 
+import os
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -28,6 +29,14 @@ from app.models.enums import AllocationMethod, AllocationStatus, DueDateSource
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Durante i test nessun codice può aprire il database principale o quello della demo: i loro
+# indirizzi (letti da .env con l'import di app.db) si svuotano, e load_dotenv non li rimette
+# perché non sovrascrive le variabili già presenti. Resta solo TEST_DATABASE_URL (*_test).
+PROTECTED_DATABASES = ("DATABASE_URL", "DATABASE_URL_APP", "DEMO_DATABASE_URL",
+                       "DEMO_DATABASE_URL_APP")  # fmt: skip
+for _name in PROTECTED_DATABASES:
+    os.environ[_name] = ""
+
 
 def alembic_config(url: str) -> Config:
     config = Config(str(ROOT / "alembic.ini"))
@@ -44,8 +53,6 @@ SENDING_PREFIXES = ("BREVO_", "SES_", "AWS_")
 
 @pytest.fixture(autouse=True)
 def no_real_email(monkeypatch):
-    import os
-
     for name in list(os.environ):
         if name in SENDING_ENV or name.startswith(SENDING_PREFIXES):
             monkeypatch.delenv(name)
