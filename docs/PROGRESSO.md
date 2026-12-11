@@ -2419,5 +2419,8 @@ Richiesta dell'utente: far vedere il progetto a recruiter italiani ed esteri.
   dell'utente, così i commit compaiono sul suo profilo senza mostrare l'email personale. I 192
   commit precedenti restano con l'indirizzo della macchina (riscriverli cambierebbe la storia).
 
-**Aperto:** push e prima esecuzione della CI su GitHub; rendere pubblico il repository
-(decisione dell'utente); il video, quando c'è un link pubblico, in cima al README.
+- **Push fatto, CI verde su GitHub** (2 min 24 s). Azioni portate a `checkout@v7` e
+  `setup-uv@v7` (Node.js 24) dopo l'avviso di GitHub sulla fine di Node.js 20.
+
+**Aperto:** rendere pubblico il repository (decisione dell'utente); il video, quando c'è un
+link pubblico, in cima al README.
