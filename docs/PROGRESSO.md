@@ -2398,3 +2398,26 @@ con il link GitHub del progetto (decisione dell'utente, anche se il repository �
 finché non diventa pubblico chi guarda non lo apre). Tolta dalla firma l'email personale: restano nome, LinkedIn e
 GitHub (richiesta dell'utente). Rifatto il render in `renders/`.
 `SPEC.md` aggiornato; `check` senza errori.
+
+## Repository pronto per i recruiter (2026-12-11)
+
+Richiesta dell'utente: far vedere il progetto a recruiter italiani ed esteri.
+- **README in inglese** (`README.md`): cosa fa, perché è interessante (regole di sicurezza
+  sui soldi, l'LLM solo per il linguaggio), numeri misurati sulla verità sintetica, quattro
+  schermate della demo in `docs/img/` (ridotte a 1600 px dalle catture del video), architettura,
+  stack, sicurezza, come è stato costruito (con Claude Code, detto apertamente), avvio locale.
+  Il README italiano completo è ora `README.it.md` (collegati a vicenda; aggiornati
+  `docs/README.md`, `CLAUDE.md`, `app/__init__.py`).
+- **Licenza** (`LICENSE`): tutti i diritti riservati, codice pubblicato per essere letto e
+  valutato (scelta dell'utente: il servizio potrebbe diventare a pagamento).
+- **CI** (`.github/workflows/test.yml`): su ogni push e pull request, PostgreSQL 17 vero,
+  `ruff check` e `format --check`, utente `sollecito_app` creato con `scripts.db.ruolo_app`
+  (quindi anche i test della row level security), `alembic upgrade head` e `check`, `pytest`.
+  Provata in locale prima del push su un PostgreSQL usa e getta (porta 5499, senza `.env`):
+  738 passati. Badge in cima al README.
+- **Email dei commit**: in questo repository `user.email` è l'indirizzo noreply di GitHub
+  dell'utente, così i commit compaiono sul suo profilo senza mostrare l'email personale. I 192
+  commit precedenti restano con l'indirizzo della macchina (riscriverli cambierebbe la storia).
+
+**Aperto:** push e prima esecuzione della CI su GitHub; rendere pubblico il repository
+(decisione dell'utente); il video, quando c'è un link pubblico, in cima al README.
