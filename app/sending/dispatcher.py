@@ -34,6 +34,8 @@ Un messaggio non parte mai due volte (RNF-02): prima della consegna è segnato �
 salvato; dopo la consegna diventa «inviato» e si salva di nuovo. Se il processo si interrompe
 nel mezzo, il messaggio resta «in invio»: al giro dopo non si rimanda, una persona verifica se
 è partito (`resolve_sending`). Un errore di connessione (nulla consegnato) lo rimette in bozza.
+Anche con due invii nello stesso momento (due operatori, il comando e il pulsante): il passaggio
+da bozza a «in invio» è una sola UPDATE condizionata, e consegna solo chi la vince (`claim`).
 """
 
 import os
@@ -41,7 +43,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
@@ -189,7 +191,9 @@ class Outbox:
                 self.refuse(action, msg, today, refused, result)
                 continue
             try:
-                self.send(action, msg, today)
+                if not self.send(action, msg, today):
+                    result.skipped["già preso da un altro invio"] += 1
+                    continue
             except RecipientRefused as exc:  # ricontrollo del trasporto, stesso esito
                 self.refuse(action, msg, today, str(exc), result)
                 continue
@@ -420,13 +424,31 @@ class Outbox:
             out.append(invoice_pdf(self.cfg, lang, invoice, installments, customer, original))
         return out
 
-    def send(self, action: DunningAction, msg: Message, today: date) -> None:
-        email = build_email(self.cfg, msg, self.attachments(action, msg))
-        # Prima della consegna: «in invio», salvato. Se il processo cade dopo la consegna,
-        # al giro dopo il messaggio non è più tra quelli da inviare.
-        msg.status = MessageStatus.SENDING
-        msg.internet_message_id = email["Message-ID"].strip("<>")
+    def claim(self, msg: Message, message_id: str) -> bool:
+        """Da bozza a «in invio», salvato, solo se il messaggio è ancora in bozza.
+
+        Una sola UPDATE condizionata: se due invii partono insieme, la seconda aspetta che la
+        prima sia salvata, poi non trova più la bozza e non tocca nulla. Così consegna uno
+        solo. Se il processo cade dopo la consegna, al giro dopo il messaggio non è più tra
+        quelli da inviare."""
+        claimed = self.session.execute(
+            update(Message)
+            .where(
+                Message.tenant_id == self.tenant.id,
+                Message.id == msg.id,
+                Message.status == MessageStatus.DRAFT,
+            )
+            .values(status=MessageStatus.SENDING, internet_message_id=message_id)
+            .returning(Message.id)
+        ).first()
         self.session.commit()
+        return claimed is not None
+
+    def send(self, action: DunningAction, msg: Message, today: date) -> bool:
+        """Consegna il messaggio; False se un altro invio l'ha già preso."""
+        email = build_email(self.cfg, msg, self.attachments(action, msg))
+        if not self.claim(msg, email["Message-ID"].strip("<>")):
+            return False
         try:
             sent = self.sender.send(email)
         except SendError:
@@ -446,6 +468,7 @@ class Outbox:
                      "allegati": len(email.get_payload()) - 1
                      if email.is_multipart() else 0})  # fmt: skip
         self.session.commit()
+        return True
 
     def _event(self, event_type, entity_type, entity_id, customer_id, reason, payload) -> None:
         self.session.add(
