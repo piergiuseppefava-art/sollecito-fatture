@@ -4,6 +4,7 @@ import time
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from web import auth
 from web.main import FAILS, ActionCtx, PageCtx, _too_many, render
@@ -28,8 +29,8 @@ async def change_password(request: Request, c: ActionCtx):
         return notify(Response(status_code=204), "Troppi tentativi sbagliati. Riprova tra "
                       "qualche minuto.", "err", False)  # fmt: skip
     try:
-        auth.change_password(c.db, c.login, data.get("attuale") or "", data.get("nuova") or "",
-                             data.get("ripeti") or "")  # fmt: skip
+        await run_in_threadpool(auth.change_password, c.db, c.login, data.get("attuale") or "",
+                                data.get("nuova") or "", data.get("ripeti") or "")  # fmt: skip
     except ValueError as exc:
         if isinstance(exc, auth.WrongPassword):
             FAILS[keys[0]].append(time.monotonic())

@@ -1,6 +1,9 @@
 """Accesso all'interfaccia web: password, sessioni, protezione dei moduli (CSRF).
 
-- Password: impronta scrypt della libreria standard (`scrypt$n$r$p$sale$impronta`).
+- Password: impronta scrypt della libreria standard (`scrypt$n$r$p$sale$impronta`), con il
+  costo raccomandato da OWASP (N=2^17: circa 128 MB e un quarto di secondo per impronta). Al
+  massimo `SCRYPT_AT_ONCE` impronte insieme, per non esaurire la memoria di un server piccolo;
+  un'impronta con un costo diverso da quello attuale si rifà al primo accesso riuscito.
 - Sessione: codice casuale nel cookie (HttpOnly, SameSite=Lax, Secure in produzione); nel
   database solo la sua impronta SHA-256. Scade dopo `SESSION_HOURS` ore.
 - CSRF: ogni sessione ha un suo codice, da rimandare con ogni POST (campo `csrf` o
@@ -12,6 +15,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import threading
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -25,7 +29,10 @@ from app.models.enums import ActorType, UserRole
 COOKIE = "sollecito_sessione"
 SESSION_HOURS = 12
 MIN_PASSWORD = 10
-SCRYPT = {"n": 2**14, "r": 8, "p": 1}
+# Costo di scrypt (i test lo abbassano: tests/conftest.py). Memoria: 128 * n * r * p byte.
+SCRYPT = {"n": 2**17, "r": 8, "p": 1}
+MAX_N = 2**18  # un'impronta salvata con un costo più alto non si calcola (memoria)
+SCRYPT_AT_ONCE = threading.BoundedSemaphore(2)
 
 ROLE_LABELS = {
     UserRole.ADMIN: "Amministratore",
@@ -38,32 +45,54 @@ def _b64(raw: bytes) -> str:
     return base64.b64encode(raw).decode("ascii")
 
 
+def _scrypt(password: str, salt: bytes, n: int, r: int, p: int, dklen: int) -> bytes:
+    # maxmem: il limite predefinito (32 MB) non basta per N=2^17; il doppio del necessario.
+    with SCRYPT_AT_ONCE:
+        return hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=dklen,
+                              maxmem=2 * 128 * n * r * p)  # fmt: skip
+
+
+def _hash(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    n, r, p = SCRYPT["n"], SCRYPT["r"], SCRYPT["p"]
+    digest = _scrypt(password, salt, n, r, p, 32)
+    return f"scrypt${n}${r}${p}${_b64(salt)}${_b64(digest)}"
+
+
 def hash_password(password: str) -> str:
     if len(password) < MIN_PASSWORD:
         raise ValueError(f"la password deve avere almeno {MIN_PASSWORD} caratteri")
-    salt = secrets.token_bytes(16)
-    digest = hashlib.scrypt(password.encode(), salt=salt, dklen=32, **SCRYPT)
-    return f"scrypt${SCRYPT['n']}${SCRYPT['r']}${SCRYPT['p']}${_b64(salt)}${_b64(digest)}"
+    return _hash(password)
 
 
 def check_password(password: str, stored: str) -> bool:
     try:
         kind, n, r, p, salt, digest = stored.split("$")
+        n, r, p = int(n), int(r), int(p)
     except ValueError:
         return False
-    if kind != "scrypt":
+    if kind != "scrypt" or n > MAX_N or r > 16 or p > 4:
         return False
     expected = base64.b64decode(digest)
-    actual = hashlib.scrypt(
-        password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p),
-        dklen=len(expected),
-    )  # fmt: skip
+    actual = _scrypt(password, base64.b64decode(salt), n, r, p, len(expected))
     return hmac.compare_digest(actual, expected)
 
 
-# Impronta di una password inesistente: chi prova un'email sconosciuta aspetta quanto chi
-# sbaglia la password (non si scopre quali email esistono dal tempo di risposta).
-_DUMMY = hash_password("x" * MIN_PASSWORD)
+def needs_rehash(stored: str) -> bool:
+    """L'impronta è stata fatta con un costo diverso da quello attuale."""
+    return stored.split("$")[1:4] != [str(SCRYPT[k]) for k in ("n", "r", "p")]
+
+
+# Impronta di una password inesistente, con il costo attuale: chi prova un'email sconosciuta
+# aspetta quanto chi sbaglia la password (non si scopre quali email esistono dal tempo).
+_DUMMIES: dict[tuple[int, int, int], str] = {}
+
+
+def _dummy() -> str:
+    key = (SCRYPT["n"], SCRYPT["r"], SCRYPT["p"])
+    if key not in _DUMMIES:
+        _DUMMIES[key] = _hash("x" * MIN_PASSWORD)
+    return _DUMMIES[key]
 
 
 def _token_hash(token: str) -> str:
@@ -108,11 +137,13 @@ def _event(db: Session, user: User, kind: str, reason: str | None = None) -> Non
 def authenticate(db: Session, email: str, password: str) -> User | None:
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
     if user is None or not user.active:
-        check_password(password, _DUMMY)
+        check_password(password, _dummy())
         return None
     if not check_password(password, user.password_hash):
         _event(db, user, "accesso_rifiutato", "password sbagliata")
         return None
+    if needs_rehash(user.password_hash):  # costo cambiato: nuova impronta, stessa password
+        user.password_hash = _hash(password)
     return user
 
 

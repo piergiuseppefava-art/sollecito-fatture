@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.sending.transport import SendError
 from web import auth
@@ -167,7 +168,8 @@ async def login_submit(request: Request, session: Db):
     if _too_many(keys):
         error = "Troppi tentativi sbagliati. Riprova tra qualche minuto."
     else:
-        user = auth.authenticate(session, email, password)
+        # scrypt dura un quarto di secondo: fuori dal ciclo degli eventi, che serve tutti.
+        user = await run_in_threadpool(auth.authenticate, session, email, password)
         if user is None:
             for k in keys:
                 FAILS[k].append(time.monotonic())

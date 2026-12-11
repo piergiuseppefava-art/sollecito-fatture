@@ -52,6 +52,15 @@ def no_real_email(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def fast_passwords(monkeypatch):
+    """Impronte delle password con un costo basso: quello vero (N=2^17) costa un quarto di
+    secondo e 128 MB per impronta (tests/web/test_web_passwords.py lo prova)."""
+    from web import auth
+
+    monkeypatch.setitem(auth.SCRYPT, "n", 2**12)
+
+
+@pytest.fixture(autouse=True)
 def file_archive(monkeypatch, tmp_path_factory):
     """Le copie dei file importati in una cartella temporanea, mai in data/archivio."""
     monkeypatch.setenv("SOLLECITO_ARCHIVIO", str(tmp_path_factory.mktemp("archivio")))
