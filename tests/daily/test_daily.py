@@ -180,3 +180,13 @@ def test_giro_recuperato_la_sera_prepara_ma_non_invia(session, cfg, world, tools
     assert result.ok and tools.outbox.sent == []
     assert step(result, "Testi").counts["testi"] == 1
     assert "  Invio fermo: fuori dalla finestra d'invio (08:00-18:00)" in result.lines()
+
+
+def test_azienda_configurata_ma_non_importata_si_salta_senza_errore(session, cfg, tools):
+    """Un file nuovo in config/tenants prima della prima importazione non deve far partire
+    l'avviso all'amministratore a ogni giro: la giornata la salta e lo dice."""
+    other = replace(cfg, slug="nuova-azienda")
+    (result,) = daily.run([other], MONDAY, tools, session_factory=lambda: session)
+    assert result.ok and result.skipped and result.steps == []
+    assert result.lines() == ["nuova-azienda · giornata del 11/05/2026: saltata "
+                              "(azienda non ancora importata)"]  # fmt: skip

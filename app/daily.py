@@ -82,6 +82,7 @@ class TenantDay:
     steps: list[StepResult] = field(default_factory=list)
     error: str | None = None  # l'azienda non è partita (configurazione, azienda assente)
     busy: bool = False  # un'altra giornata di questa azienda era in corso: niente fatto
+    skipped: str | None = None  # configurata ma non ancora importata: non è un errore
     sending_stopped: str | None = None  # perché oggi non si invia (estratti, festivo, ...)
 
     @property
@@ -94,6 +95,8 @@ class TenantDay:
             return [f"{head}: non eseguita ({self.error})"]
         if self.busy:
             return [f"{head}: giornata già in corso, niente fatto"]
+        if self.skipped:
+            return [f"{head}: saltata ({self.skipped})"]
         out = [head]
         for s in self.steps:
             counts = ", ".join(f"{k} {v}" for k, v in s.counts.items() if v)
@@ -242,9 +245,9 @@ def run(tenants: list[str | TenantConfig], day: date, tools: Tools | None = None
         session = session_factory()
         try:
             tenant_id = session.scalar(select(Tenant.id).where(Tenant.slug == cfg.slug))
-            if tenant_id is None:
-                days.append(TenantDay(cfg.slug, day, error="azienda non presente: importare "
-                                                           "prima i dati"))  # fmt: skip
+            if tenant_id is None:  # file nuovo, prima importazione non ancora fatta
+                log.warning("azienda non ancora importata", extra={"azienda": cfg.slug})
+                days.append(TenantDay(cfg.slug, day, skipped="azienda non ancora importata"))
                 continue
             session.rollback()  # la giornata parte da una transazione nuova, dopo il blocco
             with tenant_lock(lock_bind or session.get_bind(), tenant_id) as free:
