@@ -73,7 +73,8 @@ def setup(stream: TextIO | None = None, as_json: bool | None = None) -> logging.
     for old in [h for h in root.handlers if getattr(h, "sollecito", False)]:
         root.removeHandler(old)
     handler = logging.StreamHandler(stream or sys.stderr)
-    handler.sollecito = True  # type: ignore[attr-defined]
+    # segno nostro sul gestore, per riconoscerlo e toglierlo al prossimo setup()
+    handler.sollecito = True  # type: ignore[attr-defined]  # attributo aggiunto da noi
     handler.setFormatter(JsonFormatter() if (wants_json() if as_json is None else as_json)
                          else TextFormatter())  # fmt: skip
     root.addHandler(handler)

@@ -38,11 +38,12 @@ import html
 import os
 import smtplib
 import ssl
+from collections.abc import Sequence
 from dataclasses import dataclass
 from email.message import EmailMessage
 from email.policy import SMTP as SMTP_POLICY
 from email.utils import formataddr, formatdate, getaddresses, make_msgid, parseaddr
-from typing import Protocol
+from typing import Any, Protocol
 
 import certifi
 
@@ -218,7 +219,7 @@ def ses_credentials(delivery: DeliveryConfig) -> tuple[str, str]:
     return key_id, secret
 
 
-def aws_client(service: str, region: str, key_id: str, secret: str):
+def aws_client(service: str, region: str, key_id: str, secret: str) -> Any:  # boto3: senza tipi
     """Client AWS con le sole chiavi dell'azienda (mai ~/.aws né variabili AWS_*)."""
     import boto3
     from botocore.config import Config
@@ -265,7 +266,7 @@ class SesSender:
         for name in ("List-Unsubscribe", "List-Unsubscribe-Post"):
             if name in email:  # i solleciti non si disdicono con un clic
                 raise SendError(f"intestazione {name} non ammessa nei solleciti")
-        request = {
+        request: dict[str, Any] = {
             "FromEmailAddress": sender,
             # Busta = destinatari controllati qui sopra, non altri.
             "Destination": {"ToAddresses": to},
@@ -314,7 +315,7 @@ class TenantSenders:
         raise SendError("trasporto da scegliere per azienda: usare for_tenant(sender, cfg)")
 
 
-def for_tenant(sender, cfg: TenantConfig) -> Sender:
+def for_tenant(sender: "Sender | TenantSenders", cfg: TenantConfig) -> Sender:
     """Il trasporto da usare per l'azienda `cfg` (un trasporto fisso resta quello)."""
     if isinstance(sender, TenantSenders):
         return sender.for_tenant(cfg)
@@ -336,20 +337,20 @@ BODY_STYLE = (
 )
 
 
-def html_document(body: str, title: str, lang: str | None) -> str:
+def html_document(body: str, title: str | None, lang: str | None) -> str:
     """Documento HTML completo attorno al corpo del messaggio: doctype, codifica, lingua."""
     lang_attr = f' lang="{html.escape(lang)}"' if lang else ""
     return (
         f"<!DOCTYPE html>\n<html{lang_attr}>\n<head>\n"
         '<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{html.escape(title)}</title>\n</head>\n"
+        f"<title>{html.escape(title or '')}</title>\n</head>\n"
         f'<body style="{BODY_STYLE}">\n{body}\n</body>\n</html>\n'
     )
 
 
 def build_email(
-    cfg: TenantConfig, msg: Message, attachments: list[Attachment] = ()
+    cfg: TenantConfig, msg: Message, attachments: Sequence[Attachment] = ()
 ) -> EmailMessage:
     """Email MIME dal messaggio in bozza: testo e HTML, allegati, intestazioni."""
     mc = cfg.messaging

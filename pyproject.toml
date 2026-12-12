@@ -40,9 +40,48 @@ extend-exclude = ["alembic/versions"]  # migrazioni generate, congelate
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.mypy]
+python_version = "3.12"
+# Moduli controllati (terza revisione, blocco 4): i primi cinque come con --strict, poi
+# receivables, reconciliation, dunning e sending in modalità normale. Gli altri dopo il
+# pilota (docs/PROGRESSO.md). I moduli importati si leggono ma i loro errori non si
+# mostrano finché non sono in questo elenco.
+files = ["app/models", "app/sending", "app/locks.py", "web/auth.py", "web/attempts.py"]
+follow_imports = "silent"
+explicit_package_bases = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+# --strict non si può dare per modulo: le sue opzioni, una per una.
+[[tool.mypy.overrides]]
+module = ["app.models", "app.models.*", "app.sending", "app.sending.*", "app.locks",
+          "web.auth", "web.attempts"]
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+disallow_untyped_decorators = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
+
+# boto3 e botocore non hanno i tipi: servirebbe boto3-stubs, un pacchetto grande per le
+# due chiamate di app/sending (Amazon SES). Si accettano senza controllo.
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*"]
+ignore_missing_imports = true
+
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "lxml-stubs>=0.5.1",
+    "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
+    "types-pyyaml>=6.0.12.20261206",
+    "types-reportlab>=5.1.0.20261204",
 ]

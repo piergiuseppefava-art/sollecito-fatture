@@ -42,6 +42,7 @@ import os
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -89,11 +90,11 @@ PAUSE_ENV = "SOLLECITO_INVII_SOSPESI"  # interruttore generale (tutte le aziende
 @dataclass
 class DispatchResult:
     day: date
-    sent: Counter = field(default_factory=Counter)  # per modello
-    superseded: Counter = field(default_factory=Counter)  # per motivo
-    skipped: Counter = field(default_factory=Counter)  # per motivo
+    sent: Counter[str | None] = field(default_factory=Counter)  # per modello (template)
+    superseded: Counter[str] = field(default_factory=Counter)  # per motivo
+    skipped: Counter[str] = field(default_factory=Counter)  # per motivo
     returned: int = 0  # tornate in approvazione dopo il blocco degli estratti
-    unverified: list = field(default_factory=list)  # messaggi «in invio» da verificare
+    unverified: list[Message] = field(default_factory=list)  # messaggi «in invio» da verificare
     volume_blocked: bool = False  # volume anomalo: serve la conferma di una persona
     not_allowed: str | None = None  # motivo per cui oggi non si invia nulla
     error: str | None = None
@@ -234,14 +235,17 @@ class Outbox:
         if count <= guard.min_messages:
             return None
         start = today - timedelta(days=guard.window_days)
-        sent = self.session.scalar(
-            select(func.count(Event.id)).where(
-                Event.tenant_id == self.tenant.id,
-                Event.event_type == "message_sent",
-                Event.payload["data"].astext >= start.isoformat(),
-                Event.payload["data"].astext < today.isoformat(),
+        sent = (
+            self.session.scalar(
+                select(func.count(Event.id)).where(
+                    Event.tenant_id == self.tenant.id,
+                    Event.event_type == "message_sent",
+                    Event.payload["data"].astext >= start.isoformat(),
+                    Event.payload["data"].astext < today.isoformat(),
+                )
             )
-        )
+            or 0
+        )  # un conteggio: mai None
         days = sum(
             send_day_problem(self.cfg, start + timedelta(days=i)) is None
             for i in range(guard.window_days)
@@ -279,7 +283,8 @@ class Outbox:
             days += cal.is_business_day(d)
         return days
 
-    def back_to_approval(self, action: DunningAction, today: date, waited: int, result) -> None:
+    def back_to_approval(self, action: DunningAction, today: date, waited: int,
+                         result: DispatchResult) -> None:  # fmt: skip
         """Approvata e non inviata da troppo: torna da una persona, che la rivede con i dati
         di oggi."""
         reason = f"non inviata entro {waited} giorni lavorativi dall'approvazione"
@@ -358,15 +363,16 @@ class Outbox:
             )
         )
         above = [lv for lv in others if engine.levels.get(lv, -1) > mine]
-        return max(above, key=engine.levels.get) if above else None
+        return max(above, key=lambda lv: engine.levels.get(lv, -1)) if above else None
 
-    def supersede(self, action: DunningAction, today: date, reason: str, result) -> None:
+    def supersede(self, action: DunningAction, today: date, reason: str,
+                  result: DispatchResult) -> None:  # fmt: skip
         action.status = ActionStatus.SUPERSEDED
         action.decided_by, action.decided_on, action.decision_note = ACTOR, today, reason
         discard_message(self.session, action)
         if action.dunning_case_id:
             # Il livello raggiunto è quello dell'ultima azione ancora valida.
-            case = self.session.get(DunningCase, action.dunning_case_id)
+            case = self.session.get_one(DunningCase, action.dunning_case_id)  # chiave esterna
             last = self.session.scalar(
                 select(DunningAction.level)
                 .where(
@@ -394,7 +400,7 @@ class Outbox:
         return check(addresses) if check else None
 
     def refuse(self, action: DunningAction, msg: Message, today: date, reason: str,
-               result) -> None:  # fmt: skip
+               result: DispatchResult) -> None:  # fmt: skip
         """Il messaggio non parte e resta approvato: lo si registra (una volta al giorno);
         oltre `send_max_delay_days` torna in approvazione come gli altri."""
         result.skipped["destinatario non ammesso"] += 1
@@ -416,8 +422,8 @@ class Outbox:
     def attachments(self, action: DunningAction, msg: Message) -> list[Attachment]:
         if not msg.attachments:
             return []
-        customer = self.session.get(Customer, action.customer_id)
-        lang = load_language(self.cfg.slug, msg.generation["lingua"])
+        customer = self.session.get_one(Customer, action.customer_id)  # chiave esterna
+        lang = load_language(self.cfg.slug, (msg.generation or {})["lingua"])
         out = []
         for ref in msg.attachments:
             invoice = self.session.scalar(
@@ -492,7 +498,9 @@ class Outbox:
         self.session.commit()
         return True
 
-    def _event(self, event_type, entity_type, entity_id, customer_id, reason, payload) -> None:
+    def _event(self, event_type: str, entity_type: str | None, entity_id: int | None,
+               customer_id: int | None, reason: str | None,
+               payload: dict[str, Any]) -> None:  # fmt: skip
         self.session.add(
             Event(
                 tenant_id=self.tenant.id,
@@ -510,8 +518,7 @@ class Outbox:
 
 def demo_database(session: Session) -> bool:
     """Sessione sul database della demo (nome *_demo): lì si invia solo a Mailpit."""
-    bind = session.get_bind()
-    name = (bind.engine if hasattr(bind, "engine") else bind).url.database or ""
+    name = session.get_bind().engine.url.database or ""  # Engine e Connection hanno .engine
     return name.endswith("_demo")
 
 
@@ -523,7 +530,7 @@ def mark_sent_manually(
         raise SendError(f"azione {action.id}: solo le PEC si registrano a mano")
     if action.status != ActionStatus.APPROVED or action.message_id is None:
         raise SendError(f"azione {action.id}: serve un'azione approvata con il messaggio")
-    msg = session.get(Message, action.message_id)
+    msg = session.get_one(Message, action.message_id)  # controllato qui sopra
     msg.status, msg.sent_at = MessageStatus.SENT, datetime.now(UTC)
     action.status = ActionStatus.DONE
     session.add(
@@ -618,7 +625,8 @@ def pause_reason(session: Session, tenant: Tenant) -> str | None:
     )
 
 
-def _switch(session, tenant, who, event_type, reason, on) -> None:
+def _switch(session: Session, tenant: Tenant, who: str, event_type: str, reason: str | None,
+            on: date) -> None:  # fmt: skip
     if not who:
         raise SendError("serve il nome di chi decide")
     session.add(Event(tenant_id=tenant.id, actor_type=ActorType.USER, actor=who,

@@ -52,6 +52,9 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
 
+      - name: Controllo dei tipi (mypy, moduli in pyproject.toml)
+        run: uv run mypy
+
       - name: Client di PostgreSQL 17 (pg_dump e pg_restore per i test del backup)
         run: |
           # Quello di Ubuntu è il 16: con un server 17 pg_dump rifiuta di partire.
@@ -107,6 +110,21 @@ jobs:
           docker compose -f deploy/compose.yaml build
           docker run --rm --entrypoint sh sollecito:latest -c \
             'id -u | grep -qx 10001 && test ! -e /app/.env && test ! -e /app/tests && test ! -e /app/config/tenants'
+          # Solo le dipendenze del servizio: niente pacchetti di sviluppo (httpx no: lo usa anthropic)
+          docker run --rm --entrypoint python sollecito:latest -c "$(cat <<'PY'
+          from importlib import metadata
+          dev = ["pytest", "ruff", "mypy", "types-PyYAML", "lxml-stubs", "types-reportlab"]
+          found = []
+          for name in dev:
+              try:
+                  metadata.distribution(name)
+                  found.append(name)
+              except metadata.PackageNotFoundError:
+                  pass
+          assert not found, f"pacchetti di sviluppo nell'immagine: {found}"
+          print("nessun pacchetto di sviluppo nell'immagine")
+          PY
+          )"
           ! docker history --no-trunc --format '{{.CreatedBy}}' sollecito:latest \
             | grep -iE 'password|token|api_key|database_url'
 

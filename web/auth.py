@@ -72,8 +72,8 @@ def hash_password(password: str) -> str:
 
 def check_password(password: str, stored: str) -> bool:
     try:
-        kind, n, r, p, salt, digest = stored.split("$")
-        n, r, p = int(n), int(r), int(p)
+        kind, n_text, r_text, p_text, salt, digest = stored.split("$")
+        n, r, p = int(n_text), int(r_text), int(p_text)
     except ValueError:
         return False
     if kind != "scrypt" or n > MAX_N or r > 16 or p > 4:
@@ -180,7 +180,7 @@ def current(db: Session, token: str | None) -> Login | None:
     user = db.scalar(select(User).where(User.tenant_id == ws.tenant_id, User.id == ws.user_id))
     if user is None or not user.active:
         return None
-    tenant = db.get(Tenant, ws.tenant_id)
+    tenant = db.get_one(Tenant, ws.tenant_id)  # c'è sempre: chiave esterna
     bind_tenant(db, tenant.id)  # da qui la richiesta vede solo i dati della sua azienda
     return Login(user, tenant, ws)
 
@@ -208,7 +208,9 @@ def close_session(db: Session, token: str | None) -> None:
 
 
 def csrf_ok(login: Login, sent: str | None) -> bool:
-    return bool(sent) and hmac.compare_digest(sent, login.session.csrf_token)
+    if not sent:
+        return False
+    return hmac.compare_digest(sent, login.session.csrf_token)
 
 
 class WrongPassword(ValueError):

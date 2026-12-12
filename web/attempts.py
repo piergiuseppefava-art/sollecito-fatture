@@ -21,6 +21,7 @@ l'accesso riesce o se il tentativo è respinto per i troppi errori.
 
 import hashlib
 import math
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, func, select
@@ -42,7 +43,7 @@ def _hash(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def wait_seconds(db: Session, keys: list[str], exclude: list[int] = ()) -> int:
+def wait_seconds(db: Session, keys: list[str], exclude: Sequence[int] = ()) -> int:
     """Secondi da aspettare prima di poter riprovare (0: si può); `exclude`: le righe
     prenotate da questa stessa richiesta."""
     at, worst = now(), 0

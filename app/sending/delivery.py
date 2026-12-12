@@ -43,10 +43,12 @@ import re
 import urllib.parse
 import urllib.request
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from email.utils import parseaddr
+from typing import Any, Protocol
 
 from sqlalchemy import event as sa_event
 from sqlalchemy import func, select
@@ -110,7 +112,7 @@ class DeliveryEvent:
 
 @dataclass
 class DeliveryResult:
-    counts: Counter = field(default_factory=Counter)  # per esito
+    counts: Counter[str] = field(default_factory=Counter)  # per esito
     unmatched: int = 0  # eventi che non si collegano con certezza a un nostro messaggio
     duplicates: int = 0  # già registrati
     bounced: list[int] = field(default_factory=list)  # messaggi respinti
@@ -129,7 +131,7 @@ def _when(text: str) -> datetime:
     return at.astimezone(UTC) if at.tzinfo else at.replace(tzinfo=UTC)
 
 
-def parse_brevo(data: dict) -> list[DeliveryEvent]:
+def parse_brevo(data: dict[str, Any]) -> list[DeliveryEvent]:
     """Risposta di `GET /v3/smtp/statistics/events` -> eventi che contano (vedi in cima)."""
     out = []
     for e in data.get("events") or []:
@@ -142,7 +144,13 @@ def parse_brevo(data: dict) -> list[DeliveryEvent]:
     return out
 
 
-def brevo_open(request: urllib.request.Request, timeout: float):
+class Opener(Protocol):
+    """Apre la richiesta a Brevo (sostituibile nei test)."""
+
+    def __call__(self, request: urllib.request.Request, timeout: float) -> Any: ...
+
+
+def brevo_open(request: urllib.request.Request, timeout: float) -> Any:
     """Richiesta HTTPS all'API di Brevo, con i certificati di `certifi` (vedi transport)."""
     return urllib.request.urlopen(request, timeout=timeout, context=tls_context())
 
@@ -153,7 +161,7 @@ class BrevoEvents:
     url = "https://api.brevo.com/v3/smtp/statistics/events"
     page = 2500
 
-    def __init__(self, api_key: str, opener=brevo_open):
+    def __init__(self, api_key: str, opener: Opener = brevo_open) -> None:
         self.api_key, self.opener = api_key, opener
 
     def fetch(self, start: date, end: date) -> list[DeliveryEvent]:
@@ -204,7 +212,7 @@ def parse_ses(body: str) -> list[DeliveryEvent]:
         ids = (mail.get("tags") or {}).get("sollecito") or []
         tag = f"sollecito-{ids[0]}" if ids else None
 
-        def make(kind: str, email: str, when: str, reason: str | None = None):
+        def make(kind: str, email: str, when: str, reason: str | None = None) -> DeliveryEvent:
             return DeliveryEvent(kind, _address(email), _when(str(when)), ref, tag,
                                  reason or None)  # fmt: skip
 
@@ -255,11 +263,12 @@ class SqsEvents:
         self.handles: list[str] = []
         self.unreadable = 0
 
-    def call(self, method: str, **params) -> dict:
+    def call(self, method: str, **params: Any) -> dict[str, Any]:
         from botocore.exceptions import BotoCoreError, ClientError
 
         try:
-            return getattr(self.client, method)(**params)
+            answer: dict[str, Any] = getattr(self.client, method)(**params)  # boto3: senza tipi
+            return answer
         except ClientError as exc:
             code = exc.response.get("Error", {}).get("Code", "")
             if "NonExistentQueue" in code or "QueueDoesNotExist" in code:
@@ -323,11 +332,11 @@ def _run_pending(session: Session) -> None:
         fn()
 
 
-def _drop_pending(session: Session, previous_transaction) -> None:
+def _drop_pending(session: Session, previous_transaction: object) -> None:
     session.info[PENDING] = []
 
 
-def after_commit(session: Session, fn) -> None:
+def after_commit(session: Session, fn: Callable[[], None]) -> None:
     """`fn` dopo il commit della transazione in corso; se la transazione si annulla, niente."""
     if not sa_event.contains(session, "after_commit", _run_pending):
         sa_event.listen(session, "after_commit", _run_pending)
@@ -454,7 +463,7 @@ class DeliveryApplier:
                 Contact.email.is_not(None),
             )
         )
-        if contacts and not left:
+        if contacts and not left and msg.customer_id is not None:
             self.result.contact_missing.append(msg.customer_id)
             self.event("contact_missing", "customer", msg.customer_id, msg.customer_id,
                        "nessun indirizzo email valido dopo il rimbalzo",
@@ -488,14 +497,14 @@ class DeliveryApplier:
                 Event.payload["esito"].astext == SOFT,
             )
         ).all()
-        first: dict[tuple[int, str], dict] = {}
+        first: dict[tuple[int, str], dict[str, Any]] = {}
         for msg_id, payload in rows:
             k = (msg_id, payload["email"])
             if k not in first or payload["quando"] < first[k]["quando"]:
                 first[k] = payload
         for (msg_id, email), payload in first.items():
             at = datetime.fromisoformat(payload["quando"])
-            msg = self.session.get(Message, msg_id)
+            msg = self.session.get_one(Message, msg_id)  # c'è sempre: l'evento è suo
             if msg.status != MessageStatus.SENT or now - at < SOFT_LIMIT:
                 continue
             self.one(DeliveryEvent(HARD, email, at + SOFT_LIMIT, payload.get("rif") or "",
@@ -538,7 +547,9 @@ class DeliveryApplier:
                 payload = {"giorno_invio": day, "inviati": len(ids), "respinti": bounced}
                 self.event("bounce_rate_alarm", None, None, None, text, payload)
 
-    def event(self, event_type, entity_type, entity_id, customer_id, reason, payload) -> None:
+    def event(self, event_type: str, entity_type: str | None, entity_id: int | None,
+              customer_id: int | None, reason: str | None,
+              payload: dict[str, Any]) -> None:  # fmt: skip
         self.session.add(Event(
             tenant_id=self.tenant.id, actor_type=ActorType.SYSTEM, actor=ACTOR,
             event_type=event_type, entity_type=entity_type, entity_id=entity_id,
@@ -560,7 +571,8 @@ def apply_events(session: Session, tenant: Tenant, events: list[DeliveryEvent], 
 
 
 def sync_delivery(session: Session, cfg: TenantConfig, tenant: Tenant, today: date,
-                  source=None, now: datetime | None = None) -> DeliveryResult | None:  # fmt: skip
+                  source: "BrevoEvents | SqsEvents | None" = None, now: datetime | None = None,
+                  ) -> DeliveryResult | None:  # fmt: skip
     """Legge dal servizio gli esiti dall'ultima lettura (con 2 giorni di margine) a oggi.
     None se l'azienda, su questa macchina, invia a Mailpit (nessun esito da leggere)."""
     source = source or events_source(cfg)
@@ -629,4 +641,5 @@ def delivery_warnings(session: Session, tenant: Tenant, today: date) -> Delivery
             Event.payload["data"].astext >= (today - timedelta(days=ALARM_DAYS)).isoformat(),
         )
     ).all()
-    return DeliveryWarnings(list(bounced), list(complaints), list(alarms))
+    texts = [a for a in alarms if a is not None]  # un allarme ha sempre il suo testo
+    return DeliveryWarnings(list(bounced), list(complaints), texts)
