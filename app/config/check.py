@@ -197,8 +197,10 @@ def summary(cfg: TenantConfig) -> str:
     if dc.enabled:
         add("  (i giorni contano dalla scadenza utile e dall'approvazione del passo precedente)")
     add(f"  soglie: scaduto minimo {dc.min_amount} €, rata minima {dc.min_installment_residual} €")
+    start, end = cfg.messaging.send_window
     add("  invio: " + ", ".join(WEEKDAY_NAMES[d] for d in sorted(dc.send_days))
-        + ("; festivi esclusi" if dc.skip_holidays else ""))  # fmt: skip
+        + ("; festivi esclusi" if dc.skip_holidays else "")
+        + f"; dalle {start:%H:%M} alle {end:%H:%M}")  # fmt: skip
     for m1, d1, m2, d2 in dc.quiet_periods:
         add(f"  pausa: dal {d1:02d}/{m1:02d} al {d2:02d}/{m2:02d}")
     add("  approvazione: " + ("tutto passa da una persona" if dc.approval_mode == "all"

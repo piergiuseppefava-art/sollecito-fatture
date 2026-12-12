@@ -7,7 +7,7 @@ ne risultano sono in `model.py`.
 
 import re
 from dataclasses import replace
-from datetime import date
+from datetime import date, time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -554,12 +554,27 @@ def _messaging(
         forward_replies_to=str(raw.get("forward_replies_to", "")),
         inbound_authserv_id=str(raw.get("inbound_authserv_id", "")).strip().lower(),
         send_max_delay_days=int(raw.get("send_max_delay_days", 3)),
+        send_window=_send_window(raw.get("send_window", "08:00-18:00")),
         volume_guard=_volume_guard(raw.get("volume_guard") or {}),
         delivery=delivery or DeliveryConfig(),
     )
     if not 1 <= cfg.occasional_from < cfg.frequent_from:
         raise ConfigError("messaging: serve 1 <= occasional_from < frequent_from")
     return cfg
+
+
+SEND_WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _send_window(value: Any) -> tuple[time, time]:
+    m = SEND_WINDOW_RE.match(str(value)) if isinstance(value, str) else None
+    if not m:
+        raise ConfigError(f"messaging.send_window: {value!r}, serve \"HH:MM-HH:MM\" "
+                          "(ore di Roma, per esempio \"08:00-18:00\")")  # fmt: skip
+    start, end = time(int(m[1]), int(m[2])), time(int(m[3]), int(m[4]))
+    if start >= end:
+        raise ConfigError(f"messaging.send_window: {value!r}, l'inizio deve precedere la fine")
+    return start, end
 
 
 PROVIDERS = ("mailpit", "brevo", "ses")

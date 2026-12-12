@@ -213,6 +213,7 @@ messaging:
   invoice_archive: []                          # senza XML le copie in PDF usano i dati importati
   forward_replies_to: "crediti@valbruna.example"
   send_max_delay_days: 2
+  send_window: "08:30-17:30"
 
 # --- Risposte dei clienti -------------------------------------------------------------
 replies:

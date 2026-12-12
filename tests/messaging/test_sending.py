@@ -26,6 +26,7 @@ from app.models import Contact, DunningAction, DunningCase, Event, Message, Sour
 from app.models.enums import ActionKind, ActionStatus, MessageStatus
 from app.replies import inbound
 from app.replies.inbound import email_from_json, ingest_raw
+from app.sending import dispatcher as dispatcher_module
 from app.sending.dispatcher import Outbox, mark_sent_manually
 from app.sending.transport import SendError, SendResult, SmtpSender, build_email, sender_from_env
 from tests.conftest import assert_rejected
@@ -450,3 +451,37 @@ def test_mai_un_sollecito_di_livello_inferiore_a_quello_della_pratica(session, c
     assert action.status == ActionStatus.SUPERSEDED and msg.status == MessageStatus.DISCARDED
     assert "livello superiore" in action.decision_note
     assert sum(result.superseded.values()) == 1
+
+
+# --- finestra oraria d'invio (tests/messaging/test_send_window.py per la configurazione) -----
+
+
+def _at(hh: int):
+    from datetime import datetime, time
+
+    from app import clock
+
+    return datetime.combine(FIRST_DAY, time(hh), clock.ROME)
+
+
+def test_fuori_finestra_non_parte_nulla_e_poi_parte(session, cfg, tenant, customer, invoice,
+                                                    monkeypatch):  # fmt: skip
+    action, msg = ready(session, cfg, tenant)
+    sender = FakeSender()
+    monkeypatch.setattr(dispatcher_module, "current_time", lambda: _at(19))
+    result = Outbox(session, cfg, tenant, sender).dispatch(FIRST_DAY)
+    assert result.not_allowed == "fuori dalla finestra d'invio (08:00-18:00)"
+    assert sender.sent == []
+    monkeypatch.setattr(dispatcher_module, "current_time", lambda: _at(9))
+    result = Outbox(session, cfg, tenant, sender).dispatch(FIRST_DAY)
+    assert sum(result.sent.values()) == 1
+
+
+def test_finestra_diversa_per_azienda(session, cfg, tenant, customer, invoice, monkeypatch):
+    from datetime import time
+
+    ready(session, cfg, tenant)
+    cfg = replace(cfg, messaging=replace(cfg.messaging, send_window=(time(14), time(20))))
+    monkeypatch.setattr(dispatcher_module, "current_time", lambda: _at(19))
+    result = Outbox(session, cfg, tenant, FakeSender()).dispatch(FIRST_DAY)
+    assert sum(result.sent.values()) == 1

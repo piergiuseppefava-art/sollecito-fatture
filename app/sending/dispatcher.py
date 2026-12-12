@@ -46,6 +46,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.config import TenantConfig
 from app.dunning.engine import EFFECTIVE, DunningEngine, discard_message
 from app.messaging.pdf import Attachment, find_original, invoice_pdf
@@ -110,6 +111,26 @@ def send_day_problem(cfg: TenantConfig, day: date) -> str | None:
     return None
 
 
+def current_time() -> datetime:
+    """L'ora di Roma (nei test fissata a mezzogiorno: tests/conftest.py)."""
+    return clock.now()
+
+
+def simulated_day() -> bool:
+    """Data simulata (`SOLLECITO_OGGI`: demo e video): l'ora della macchina non conta."""
+    return bool(os.environ.get("SOLLECITO_OGGI"))
+
+
+def window_problem(cfg: TenantConfig, now: datetime) -> str | None:
+    """Fuori dalla finestra d'invio dell'azienda (`messaging.send_window`, ore di Roma)."""
+    if simulated_day():
+        return None
+    start, end = cfg.messaging.send_window
+    if start <= now.astimezone(clock.ROME).time() < end:
+        return None
+    return f"fuori dalla finestra d'invio ({start:%H:%M}-{end:%H:%M})"
+
+
 class Outbox:
     def __init__(self, session: Session, cfg: TenantConfig, tenant: Tenant, sender: Sender):
         sender = for_tenant(sender, cfg)
@@ -170,7 +191,7 @@ class Outbox:
                                    actor=confirmed_by, event_type="dispatch_volume_confirmed",
                                    reason=volume, payload=payload))  # fmt: skip
         engine = DunningEngine(self.session, self.cfg, self.tenant, today)
-        problem = send_day_problem(self.cfg, today)
+        problem = send_day_problem(self.cfg, today) or window_problem(self.cfg, current_time())
         result.not_allowed = problem
         limit = self.cfg.messaging.send_max_delay_days
         for action, msg in candidates:

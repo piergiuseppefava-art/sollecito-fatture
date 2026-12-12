@@ -68,6 +68,19 @@ def fast_passwords(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def office_hours(monkeypatch):
+    """L'invio guarda l'ora di Roma (messaging.send_window): nei test è sempre mezzogiorno,
+    così l'esito non dipende da quando girano. I test della finestra la cambiano."""
+    from datetime import datetime, time
+
+    from app import clock
+    from app.sending import dispatcher
+
+    monkeypatch.setattr(dispatcher, "current_time",
+                        lambda: datetime.combine(clock.today(), time(12), clock.ROME))  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
 def file_archive(monkeypatch, tmp_path_factory):
     """Le copie dei file importati in una cartella temporanea, mai in data/archivio."""
     monkeypatch.setenv("SOLLECITO_ARCHIVIO", str(tmp_path_factory.mktemp("archivio")))

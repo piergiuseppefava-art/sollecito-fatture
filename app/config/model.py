@@ -4,7 +4,7 @@ Solo i dati, già controllati: la lettura e i controlli del file sono in `loader
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, time
 from decimal import Decimal
 from typing import Any
 
@@ -262,6 +262,9 @@ class MessagingConfig:
     inbound_authserv_id: str = ""
     # Azione approvata e non inviata entro N giorni lavorativi: torna in approvazione.
     send_max_delay_days: int = 3
+    # Ore di Roma in cui si invia (inizio compreso, fine esclusa): un giro della giornata
+    # recuperato la sera prepara ma non invia. Vale anche per il pulsante «Invia».
+    send_window: tuple[time, time] = (time(8), time(18))
     volume_guard: VolumeGuardConfig = field(default_factory=VolumeGuardConfig)
     delivery: DeliveryConfig = field(default_factory=DeliveryConfig)
 

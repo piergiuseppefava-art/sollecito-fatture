@@ -166,3 +166,17 @@ def test_comando_codice_d_uscita_e_aziende(monkeypatch, capsys):
     assert seen == {"slugs": ["a", "b"], "day": MONDAY}
     assert "b · giornata del 11/05/2026: non eseguita (prova)" in capsys.readouterr().out
     assert daily.main(["--tenant", "a"]) == 0
+
+
+def test_giro_recuperato_la_sera_prepara_ma_non_invia(session, cfg, world, tools, monkeypatch):
+    from datetime import datetime, time
+
+    from app import clock
+    from app.sending import dispatcher
+
+    late = datetime.combine(MONDAY, time(22, 40), clock.ROME)
+    monkeypatch.setattr(dispatcher, "current_time", lambda: late)
+    result = daily.run_tenant(session, cfg, MONDAY, tools)
+    assert result.ok and tools.outbox.sent == []
+    assert step(result, "Testi").counts["testi"] == 1
+    assert "  Invio fermo: fuori dalla finestra d'invio (08:00-18:00)" in result.lines()

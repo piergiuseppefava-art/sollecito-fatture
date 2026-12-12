@@ -507,3 +507,21 @@ def test_pulsante_mentre_la_giornata_lavora(client, session, cfg, tenant, propos
     assert proposal.status == ActionStatus.APPROVED  # partirà dopo
     r = client.post("/solleciti/invia", headers=h)
     assert toast(r)[0] == "1 sollecito inviato"
+
+
+def test_pulsante_fuori_dalla_finestra_d_invio(client, session, tenant, proposal, sender,
+                                               monkeypatch):  # fmt: skip
+    from datetime import datetime, time
+
+    from app import clock
+    from app.sending import dispatcher
+
+    monkeypatch.setattr(dispatcher, "current_time",
+                        lambda: datetime.combine(DAY, time(19), clock.ROME))  # fmt: skip
+    monkeypatch.setattr(dispatcher, "simulated_day", lambda: False)  # il client usa SOLLECITO_OGGI
+    approve(session, tenant, proposal, "giulia@lorvani.example", DAY)
+    h = log_in(client, session, tenant)
+    r = client.post("/solleciti/invia", headers=h)
+    text, kind = toast(r)
+    assert kind == "err" and "fuori dalla finestra d'invio (08:00-18:00)" in text
+    assert not sender.sent

@@ -111,7 +111,9 @@ Per ogni domanda: perché serve, che cosa farsi dare, dove va la risposta.
 
 - Dove va: `dunning.escalation` (un elemento per passo: giorni, canale, modello, attività),
   `dunning.reminder` (preavviso prima della scadenza), `dunning.min_amount_eur`,
-  `dunning.send_days`, `dunning.quiet_periods`, `dunning.partial_payment`.
+  `dunning.send_days`, `dunning.quiet_periods`, `dunning.partial_payment`,
+  `messaging.send_window` (ore in cui si invia, predefinito 08:00-18:00: «A che ora è
+  meglio che i clienti ricevano i solleciti?»).
 - Consiglio: il primo passo non prima di 8-10 giorni dalla scadenza. I pagamenti puntuali
   arrivano fino a una settimana dopo (fine settimana, ponti) e l'estratto conto si vede il
   giorno dopo: con 7 giorni, sui dati di prova, il promemoria incrociava il pagamento.

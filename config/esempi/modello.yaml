@@ -229,6 +229,10 @@ messaging:
   # verificarlo con il servizio prima di indicarlo qui, altrimenti usare i verdetti del webhook.
   inbound_authserv_id: ""
   send_max_delay_days: 3           # approvata e non inviata entro N giorni lavorativi: torna in approvazione
+  # FACOLTATIVO (predefinito "08:00-18:00"). Ore di Roma in cui si invia, inizio compreso e
+  # fine esclusa: un giro della giornata recuperato la sera (server spento alle 8) prepara ma
+  # non invia. Vale anche per il pulsante «Invia» dell'interfaccia.
+  send_window: "08:00-18:00"
   # FACOLTATIVO. Limite di sicurezza: se i messaggi del giorno superano `factor` volte la
   # media degli ultimi `window_days` giorni (e sono più di `min_messages`), l'invio si ferma
   # e chiede la conferma di una persona (protegge da un import sbagliato).
