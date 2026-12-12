@@ -1,5 +1,6 @@
-"""Guardia permanente degli elenchi (fatture, scadenzario, clienti): righe, ordine,
-conteggi, totali e pagine confrontati con i risultati attesi salvati su file.
+"""Guardia permanente degli elenchi (fatture, scadenzario, clienti) e del dettaglio di ogni
+fattura: righe, ordine, conteggi, totali, pagine, cronologia e comunicazioni confrontati
+con i risultati attesi salvati su file.
 
 I file stanno in `tests/fixtures/elenchi/`, uno per elenco: per ogni richiesta (filtri,
 ordinamento, pagina) quello che la pagina mostra, senza id (cambiano da un giro di test
@@ -20,7 +21,8 @@ congelata del codice vecchio (terza revisione, blocco 2).
 import json
 import os
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,11 +34,28 @@ from app.config import load_tenant_config, sync_tenant
 from app.dunning import manual
 from app.dunning.engine import run_day
 from app.importers import cli
-from app.models import Customer, DunningAction, Invoice
-from app.models.enums import ActionKind, ActionStatus, HoldReason
+from app.models import (
+    Customer,
+    DunningAction,
+    DunningActionItem,
+    Event,
+    Installment,
+    Invoice,
+    Message,
+)
+from app.models.enums import (
+    ActionKind,
+    ActionStatus,
+    ActorType,
+    HoldReason,
+    MessageChannel,
+    MessageDirection,
+    MessageStatus,
+)
 from app.reporting import customers as customer_report
 from app.reporting import invoices as invoice_report
 from app.reporting.customers import customer_rows
+from app.reporting.invoice_detail import NOTE_EVENT, invoice_detail
 from app.reporting.invoices import invoice_rows
 from app.reporting.schedule import due_rows
 from web.views import customers as customers_view
@@ -280,6 +299,116 @@ def test_clienti(world):
     compare("clienti", actual)
 
 
+# --- dettaglio fattura --------------------------------------------------------------------
+
+
+def at(hour: int) -> datetime:
+    return datetime(2026, 4, 30, hour, tzinfo=UTC)
+
+
+@pytest.fixture
+def detail_world(world):
+    """Gli elenchi più ciò che solo il dettaglio mostra, con ore fisse (non quelle della
+    macchina, che cambierebbero il file a ogni giro): un sollecito inviato, la risposta e
+    la promessa nella stessa pratica, un blocco tolto, una nota."""
+    c = world
+    action = c.db.scalar(select(DunningAction).where(
+        DunningAction.tenant_id == c.tenant.id, DunningAction.status == ActionStatus.DONE,
+        DunningAction.kind == ActionKind.MESSAGE))  # fmt: skip
+    customer = c.db.get(Customer, action.customer_id)
+    common = {
+        "tenant_id": c.tenant.id,
+        "customer_id": customer.id,
+        "dunning_case_id": action.dunning_case_id,
+        "channel": MessageChannel.EMAIL,
+    }
+    sent = Message(
+        **common,
+        direction=MessageDirection.OUTBOUND,
+        status=MessageStatus.SENT,
+        subject="Promemoria di pagamento",
+        body_text="Gentile cliente, ...\n",
+        to_addresses=["amministrazione@cliente.example"],
+        sent_at=at(9),
+    )
+    reply = Message(
+        **common,
+        direction=MessageDirection.INBOUND,
+        status=MessageStatus.CLASSIFIED,
+        subject="Re: Promemoria di pagamento",
+        body_text="Paghiamo entro il 20 maggio.",
+        received_at=at(10),
+        from_address="amministrazione@cliente.example",
+        classification="promessa",
+    )
+    c.db.add_all([sent, reply])
+    c.db.flush()
+    action.message_id = sent.id
+    promised = manual.promise(
+        c.db, c.tenant, customer, WHO, date(2026, 5, 20), on=DAY, amount=Decimal("100.00")
+    )
+    promised.created_at = at(11)
+    hold = manual.block(c.db, c.tenant, customer, WHO, "verifica interna", on=DAY)
+    manual.release(c.db, c.tenant, hold.id, WHO, on=DAY)
+    hold.released_at = at(12)
+    invoice_id = c.db.scalar(
+        select(Installment.invoice_id)
+        .join(DunningActionItem, DunningActionItem.installment_id == Installment.id)
+        .where(DunningActionItem.action_id == action.id).limit(1))  # fmt: skip
+    c.db.add(Event(tenant_id=c.tenant.id, occurred_at=at(13), actor_type=ActorType.USER,
+                   actor=WHO, event_type=NOTE_EVENT, entity_type="invoice",
+                   entity_id=invoice_id, customer_id=customer.id,
+                   reason="Sentito il cliente al telefono"))  # fmt: skip
+    c.db.flush()
+    return c
+
+
+def utc(when: datetime | None) -> datetime | None:
+    """In UTC: il fuso della sessione di PostgreSQL cambia da una macchina all'altra."""
+    return when.astimezone(UTC) if when else None
+
+
+def detail_page(d) -> dict:
+    r = d.row
+    return {
+        "riga": line(r.customer_name, r.issue_date, money(r.total), money(r.paid),
+                     money(r.residual), r.days_overdue, r.status, r.last_dunning_on,
+                     r.last_dunning_level, r.next_action),
+        "rate": [line(x.seq, x.due_date, money(x.amount), money(x.paid), money(x.residual),
+                      x.days_overdue, x.payment_method) for x in d.installments],
+        "cronologia": [line(t.on, t.kind, t.title, t.text, t.who, utc(t.at), t.tone, t.amount)
+                       for t in d.timeline],
+        "comunicazioni": [line("entrata" if m.inbound else "uscita", m.on, utc(m.at), m.channel,
+                               m.subject, m.body, m.party, m.status, m.category)
+                          for m in d.messages],
+        "file": line(d.source_name, d.source_available),
+        "contestazioni": [line(h.reason, h.note, h.starts_on) for h in d.disputes],
+        "blocchi del cliente": [line(h.reason, h.note, h.starts_on) for h in d.customer_holds],
+        "note": [line(utc(n.occurred_at), n.actor, n.reason) for n in d.notes],
+    }  # fmt: skip
+
+
+def test_dettaglio_fatture(detail_world):
+    c = detail_world
+    invoices = list(c.db.scalars(select(Invoice).where(Invoice.tenant_id == c.tenant.id)
+                                 .order_by(Invoice.number, Invoice.id)))  # fmt: skip
+    actual = {}
+    for inv in invoices:
+        key = f"{inv.document_type} {inv.number}"
+        assert key not in actual
+        d = invoice_detail(c.db, c.cfg, c.tenant.id, inv.id, c.day)
+        actual[key] = None if d is None else detail_page(d)
+    # Che il confronto tocchi ogni parte della cronologia e le due direzioni dei messaggi.
+    pages = [p for p in actual.values() if p]
+    kinds = {t.split(" | ")[1] for p in pages for t in p["cronologia"]}
+    assert kinds >= {"emissione", "scadenza", "sollecito", "risposta", "promessa", "blocco",
+                     "incasso", "nota", "saldo"}, kinds  # fmt: skip
+    assert {m.split(" | ")[0] for p in pages for m in p["comunicazioni"]} == {"entrata", "uscita"}
+    assert any(p["contestazioni"] for p in pages) and any(p["blocchi del cliente"] for p in pages)
+    assert None in actual.values()  # note di credito: nessun dettaglio
+    compare("dettaglio-fatture", actual)
+
+
 # --- la rigenerazione ----------------------------------------------------------------------
 
 
@@ -298,7 +427,7 @@ def test_file_stabili():
     """Chiavi ordinate, indentazione fissa, una riga per voce: rileggere e riscrivere un
     file non cambia nulla (i diff di git mostrano solo i cambiamenti veri)."""
     files = sorted(EXPECTED.glob("*.json"))
-    assert [f.stem for f in files] == ["clienti", "fatture", "scadenzario"]
+    assert [f.stem for f in files] == ["clienti", "dettaglio-fatture", "fatture", "scadenzario"]
     for f in files:
         content = f.read_text(encoding="utf-8")
         assert dump(json.loads(content)) == content, f.name
