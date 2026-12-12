@@ -280,7 +280,8 @@ def customer_balances(
             b.not_due += line.residual
         else:
             b.overdue += line.residual
-            if line.days_overdue > b.max_days_overdue:
+            # scaduta: i giorni di ritardo ci sono sempre
+            if line.days_overdue is not None and line.days_overdue > b.max_days_overdue:
                 b.max_days_overdue = line.days_overdue
                 b.oldest_overdue_due = line.due_date
     for cid, credit in unapplied_credits(session, tenant_id, as_of).items():

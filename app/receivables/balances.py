@@ -30,4 +30,4 @@ def invoice_residual(session: Session, tenant_id: int, invoice_id: int) -> Decim
     query = select(func.coalesce(func.sum(ib.c.residual), 0)).where(
         ib.c.tenant_id == tenant_id, ib.c.invoice_id == invoice_id
     )
-    return Decimal(session.scalar(query))
+    return Decimal(session.scalar(query) or 0)  # coalesce: mai None

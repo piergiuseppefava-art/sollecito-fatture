@@ -52,7 +52,8 @@ python_version = "3.12"
 # receivables, reconciliation, dunning e sending in modalità normale. Gli altri dopo il
 # pilota (docs/PROGRESSO.md). I moduli importati si leggono ma i loro errori non si
 # mostrano finché non sono in questo elenco.
-files = ["app/models", "app/sending", "app/locks.py", "web/auth.py", "web/attempts.py"]
+files = ["app/models", "app/sending", "app/locks.py", "web/auth.py", "web/attempts.py",
+         "app/receivables"]
 follow_imports = "silent"
 explicit_package_bases = true
 warn_unused_configs = true
