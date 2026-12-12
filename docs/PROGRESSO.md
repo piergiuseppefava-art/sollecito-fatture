@@ -2613,3 +2613,58 @@ come proprietario i tempi sono uguali entro pochi ms):
 
 La pagina fatture resta sulla soglia dei 400 ms fissata dall'utente: niente riscrittura in
 SQL; proposto un filtro predefinito, in attesa di decisione.
+
+### Terza revisione, blocco 2: chiave del numero e guardia su file (2026-12-12)
+
+Decisioni dell'utente sulla pagina fatture (rimasta a 401 ms con la strada (a)):
+- **Chiave di ordinamento del numero memorizzata** (`number_key`, `functools.lru_cache`
+  indicizzata sul numero, 200.000 voci al massimo; niente colonna nel database): ogni
+  pagina ordina tutte le fatture e l'espressione regolare girava su ogni riga a ogni
+  richiesta.
+- **Nessun filtro predefinito.** "Solo aperte" come predefinito resta un'opzione per aziende
+  con anni di storico (lì le pagate sono la gran parte e rallentano ogni pagina), non ora:
+  chi cerca una fattura (una contestazione, un cliente che dice di aver già pagato, una
+  verifica del commercialista) deve trovarla subito anche se è pagata, senza sapere che c'è
+  un filtro da togliere. Con 22.480 fatture la pagina sta già sotto i 400 ms. "Ultimi 12
+  mesi" sul dataset sintetico non si può misurare: copre esattamente 12 mesi.
+
+Misure a 22.480 fatture, utente dell'app con RLS (mediana di 5; come proprietario uguali
+entro pochi ms). "Prima" = prima della strada (a); "strada (a)" = tuple, aperte nel
+`WHERE`, ANALYZE; "dopo" = anche la chiave memorizzata:
+
+| | prima | strada (a) | dopo |
+|---|---:|---:|---:|
+| `installment_lines` (tutte le rate) | 640 ms | 213 ms | 193 ms |
+| `installment_lines` (solo aperte) | 559 ms | 84 ms | 80 ms |
+| `invoice_rows` | 740 ms | 321 ms | 320 ms |
+| fatture: prima pagina | 811 ms | 401 ms | 364 ms |
+| fatture: «Scaduta», per stato, pagina 20 | 757 ms | 332 ms | 333 ms |
+| fatture: ricerca, 100 righe | 733 ms | 326 ms | 331 ms |
+| scadenzario: lista delle scadute | 607 ms | 110 ms | 114 ms |
+| scadenzario: calendario del mese | 599 ms | 100 ms | 100 ms |
+| clienti: prima pagina | 611 ms | 113 ms | 118 ms |
+
+La chiave fa risparmiare ~37 ms dove si ordinano tutte le fatture (prima pagina, numero
+come ordinamento predefinito); le due misure filtrate ordinano poche righe e non cambiano.
+I ~65 ms del profilo erano gonfiati dal profilatore. Il resto della pagina è
+`invoice_rows` (lettura delle rate e calcolo dello stato in Python): sceso sotto i 400 ms,
+niente riscrittura in SQL.
+
+**Guardia degli elenchi con i risultati attesi su file** (`tests/web/test_web_lists_expected.py`,
+file in `tests/fixtures/elenchi/`, 1,4 MB, 461 richieste): al posto della copia congelata
+del codice vecchio, tolta nello stesso commit. Per ogni richiesta (filtri, ordinamento,
+pagina 1, 2, ultima e oltre la fine) ciò che la pagina mostra: righe, conteggi per stato,
+totali, pagine; niente id (cambiano da un giro all'altro), importi come testo, chiavi
+ordinate, indentazione fissa, una riga per voce, il menu dei clienti una volta sola. Ora
+controlla anche il calcolo degli stati, non solo filtri e ordinamento.
+- Rigenerazione: `SOLLECITO_AGGIORNA_ATTESI=1 uv run pytest tests/web/test_web_lists_expected.py`,
+  poi si rivede il diff. Con `CI=true` il test fallisce: in CI non si rigenera mai.
+- Rigenerare due volte dà file identici; un test controlla che rileggere e riscrivere i file
+  non cambi nulla (formato stabile).
+- Prima di togliere la vecchia guardia, le stesse tre mutazioni sono state provate su
+  entrambe: spareggio col segno invertito e `>` al posto di `>=` sull'importo minimo
+  (scadenzario), `lower()` al posto di `casefold()` nella ricerca (fatture). Entrambe le
+  guardie le colgono tutte e tre.
+
+Commit: 6091998 (ANALYZE), d99195b (tuple), 27bcde7 (misure), f60f436 (chiave), 94a0cec
+(guardia). Restano da proporre i piani dei blocchi 3 e 4.
