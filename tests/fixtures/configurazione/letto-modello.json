@@ -1,0 +1,406 @@
+{
+ "bank_accounts": {
+  "tupla": [
+   {
+    "bank_name": "Nome della banca",
+    "iban": "IT60X0542811101000000123456",
+    "key": "principale",
+    "riba": true,
+    "statement_required": true,
+    "tipo": "BankAccount"
+   }
+  ]
+ },
+ "bank_csv": {
+  "columns": {
+   "bank_reference": "Riferimento banca",
+   "booking_date": "Data contabile",
+   "credit": "Avere",
+   "currency": "Divisa",
+   "debit": "Dare",
+   "description": "Causale",
+   "operation": "Descrizione operazione",
+   "payer_iban": "IBAN controparte",
+   "payer_name": "Ordinante/Beneficiario",
+   "value_date": "Data valuta"
+  },
+  "date_format": "%d/%m/%Y",
+  "decimal_separator": ",",
+  "delimiter": ";",
+  "encoding": "utf-8",
+  "file": null,
+  "thousands_separator": ".",
+  "tipo": "CsvFormat"
+ },
+ "bank_file_accounts": {
+  "estratto_conto*.csv": "principale"
+ },
+ "contacts": {
+  "tupla": [
+   {
+    "email": "email_amministrazione",
+    "name": "referente_amministrativo",
+    "phone": "telefono_amministrazione",
+    "primary": true,
+    "role": "administration",
+    "tipo": "ContactMapping"
+   },
+   {
+    "email": "email_commerciale",
+    "name": null,
+    "phone": null,
+    "primary": false,
+    "role": "sales",
+    "tipo": "ContactMapping"
+   }
+  ]
+ },
+ "credit_note_numbering": "NC{n}/{year}",
+ "customers_csv": {
+  "columns": {
+   "city": "comune",
+   "country": "paese",
+   "erp_code": "codice_cliente",
+   "erp_payment_code": "cod_pagamento",
+   "legal_name": "ragione_sociale",
+   "pec": "pec",
+   "postal_code": "cap",
+   "province": "provincia",
+   "recipient_code": "codice_destinatario",
+   "street": "indirizzo",
+   "tax_code": "codice_fiscale",
+   "vat_country": "paese",
+   "vat_number": "partita_iva"
+  },
+  "date_format": "%d/%m/%Y",
+  "decimal_separator": ",",
+  "delimiter": ";",
+  "encoding": "utf-8",
+  "file": "anagrafica_clienti.csv",
+  "thousands_separator": ".",
+  "tipo": "CsvFormat"
+ },
+ "due_date_max_days": 365,
+ "dunning": {
+  "approval_mode": "per_level",
+  "bank_data_lag_days": 1,
+  "discard_retry_days": 7,
+  "escalation": {
+   "tupla": [
+    {
+     "assign_to": null,
+     "channel": "email",
+     "days_after_previous": null,
+     "days_from_due": 10,
+     "kind": "message",
+     "level": "sollecito_1",
+     "requires_approval": true,
+     "template": "cortese",
+     "tipo": "EscalationLevel"
+    },
+    {
+     "assign_to": null,
+     "channel": "email",
+     "days_after_previous": 15,
+     "days_from_due": null,
+     "kind": "message",
+     "level": "sollecito_2",
+     "requires_approval": true,
+     "template": "fermo",
+     "tipo": "EscalationLevel"
+    },
+    {
+     "assign_to": "amministrazione",
+     "channel": null,
+     "days_after_previous": 10,
+     "days_from_due": null,
+     "kind": "task",
+     "level": "telefonata",
+     "requires_approval": true,
+     "template": null,
+     "tipo": "EscalationLevel"
+    }
+   ]
+  },
+  "excluded_customers": {},
+  "min_amount": "Decimal('50.00')",
+  "min_installment_residual": "Decimal('25.00')",
+  "partial_payment": "repeat_level",
+  "promise_confirmation": {
+   "enabled": true,
+   "requires_approval": false,
+   "template": "conferma_promessa",
+   "tipo": "NoticeConfig"
+  },
+  "quiet_periods": {
+   "tupla": [
+    {
+     "tupla": [
+      8,
+      8,
+      8,
+      25
+     ]
+    },
+    {
+     "tupla": [
+      12,
+      23,
+      1,
+      6
+     ]
+    }
+   ]
+  },
+  "reminder": {
+   "channel": "email",
+   "days_before_due": 5,
+   "enabled": false,
+   "methods": {
+    "tupla": [
+     "MP05"
+    ]
+   },
+   "requires_approval": false,
+   "template": "preavviso",
+   "tipo": "ReminderConfig"
+  },
+  "riba_outcome_days": 10,
+  "send_days": {
+   "insieme": [
+    "0",
+    "1",
+    "2",
+    "3"
+   ]
+  },
+  "skip_holidays": true,
+  "thank_you": {
+   "enabled": false,
+   "requires_approval": false,
+   "template": "ringraziamento",
+   "tipo": "NoticeConfig"
+  },
+  "tipo": "DunningConfig"
+ },
+ "import_frequency": "daily",
+ "import_sources": {
+  "tupla": [
+   "fatturapa"
+  ]
+ },
+ "invoice_document_types": {
+  "FT": "TD01",
+  "NC": "TD04"
+ },
+ "invoice_folder": "fatture",
+ "invoice_numbering": "{n}/{year}",
+ "invoice_payment_methods": {
+  "BB": "MP05",
+  "RB": "MP12"
+ },
+ "invoices_csv": {
+  "columns": {
+   "customer_erp_code": "CodCliente",
+   "customer_name": "RagioneSociale",
+   "customer_vat_country": "Paese",
+   "customer_vat_number": "PartitaIVA",
+   "document_type": "TipoDoc",
+   "due_date": "Scadenza",
+   "iban": "IBAN",
+   "installment_amount": "ImportoRata",
+   "installment_seq": "NumRata",
+   "issue_date": "DataDoc",
+   "number": "NumDoc",
+   "payment_method": "ModPag",
+   "related_date": "RifDocData",
+   "related_number": "RifDocNumero",
+   "total": "TotaleDoc"
+  },
+  "date_format": "%d/%m/%Y",
+  "decimal_separator": ",",
+  "delimiter": ";",
+  "encoding": "utf-8",
+  "file": "scadenzario_gestionale.csv",
+  "thousands_separator": ".",
+  "tipo": "CsvFormat"
+ },
+ "legal_name": "Ragione Sociale S.r.l.",
+ "messaging": {
+  "cc_sales_levels": {
+   "tupla": [
+    "sollecito_2"
+   ]
+  },
+  "customer_languages": {},
+  "delivery": {
+   "account": "BREVO_MODELLO",
+   "allowlist": {
+    "tupla": []
+   },
+   "configuration_set": "",
+   "live_from": null,
+   "provider": "mailpit",
+   "region": "",
+   "safeguards": true,
+   "tipo": "DeliveryConfig"
+  },
+  "foreign_language": "en",
+  "forward_replies_to": "amministrazione@azienda.example",
+  "frequent_from": 4,
+  "from_address": "amministrazione@azienda.example",
+  "from_name": "Ufficio amministrazione",
+  "inbound_authserv_id": "",
+  "invoice_archive": {
+   "tupla": []
+  },
+  "languages_by_country": {
+   "IT": "it"
+  },
+  "late_interest": false,
+  "occasional_from": 1,
+  "opening_llm": {
+   "effort": "low",
+   "enabled": false,
+   "max_calls": 100,
+   "model": "",
+   "tipo": "OpeningLlmConfig"
+  },
+  "opening_max_chars": 400,
+  "payment_account": "principale",
+  "phone": "000 0000000",
+  "reply_to": "{ref}@risposte.azienda.example",
+  "send_max_delay_days": 3,
+  "send_window": {
+   "tupla": [
+    "datetime.time(8, 0)",
+    "datetime.time(18, 0)"
+   ]
+  },
+  "tipo": "MessagingConfig",
+  "volume_guard": {
+   "factor": 3,
+   "min_messages": 10,
+   "tipo": "VolumeGuardConfig",
+   "window_days": 30
+  }
+ },
+ "payment_terms": {
+  "BB30DF": {
+   "method": "MP05",
+   "terms": "30DF"
+  },
+  "RB60FM": {
+   "method": "MP12",
+   "terms": "60FM"
+  }
+ },
+ "payment_terms_overrides": {},
+ "privacy": {
+  "messages_retention_months": 24,
+  "tipo": "PrivacyConfig"
+ },
+ "reconciliation": {
+  "amount_tolerance": "Decimal('25.00')",
+  "llm": {
+   "effort": "low",
+   "enabled": false,
+   "max_calls": 50,
+   "max_candidates": 40,
+   "model": "",
+   "tipo": "LlmConfig"
+  },
+  "max_combination_items": 16,
+  "name_similarity": 90,
+  "operation_categories": {
+   "tupla": [
+    {
+     "category": "riba_return",
+     "match": "INSOLUTO",
+     "tipo": "OperationRule"
+    },
+    {
+     "category": "riba_credit",
+     "match": "ACCREDITO EFFETTO",
+     "tipo": "OperationRule"
+    },
+    {
+     "category": "bank_fee",
+     "match": "COMMISSIONI",
+     "tipo": "OperationRule"
+    },
+    {
+     "category": "internal_transfer",
+     "match": "GIROCONTO",
+     "tipo": "OperationRule"
+    }
+   ]
+  },
+  "refund_max_days": 120,
+  "riba_effect_pattern": "EFF\\. N\\. (?P<effect>\\d+) SCAD\\. (?P<due>\\d{2}/\\d{2}/\\d{4})",
+  "tipo": "ReconciliationConfig",
+  "truncated_name_min_length": 20
+ },
+ "replies": {
+  "documents_requires_approval": true,
+  "documents_template": "invio_documenti",
+  "effort": "low",
+  "enabled": false,
+  "extension_days": 5,
+  "forward_disputes_to": {
+   "tupla": []
+  },
+  "forward_extensions_to": {
+   "tupla": []
+  },
+  "max_calls": 200,
+  "max_promise_days": 60,
+  "model": "claude-sonnet-5-5",
+  "paid_claim_days": 5,
+  "paid_claims_max": 1,
+  "repeat_window_days": 90,
+  "threshold": "Decimal('0.85')",
+  "threshold_external": "Decimal('0.90')",
+  "tipo": "RepliesConfig",
+  "undated_promise_days": 7
+ },
+ "routing": {
+  "disputes": {
+   "tupla": []
+  },
+  "extensions": {
+   "tupla": []
+  },
+  "roles": {
+   "amministrazione": {
+    "email": "amministrazione@azienda.example",
+    "key": "amministrazione",
+    "name": "Nome e cognome",
+    "tipo": "RoutingRole"
+   }
+  },
+  "tipo": "RoutingConfig"
+ },
+ "scheduling": {
+  "aging_buckets": {
+   "tupla": [
+    30,
+    60,
+    90
+   ]
+  },
+  "default_terms": null,
+  "due_soon_days": 7,
+  "end_of_month": "EndOfMonth.ADD_DAYS_THEN_EOM",
+  "excluded_months": {
+   "tupla": []
+  },
+  "excluded_shift_day": 10,
+  "holidays_subdivision": null,
+  "tipo": "SchedulingConfig"
+ },
+ "slug": "modello",
+ "tipo": "TenantConfig",
+ "vat_country": "IT",
+ "vat_number": "00000000000"
+}

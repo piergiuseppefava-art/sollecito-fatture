@@ -1,0 +1,461 @@
+{
+ "bank_accounts": {
+  "tupla": [
+   {
+    "bank_name": "Banca Tessile Prealpina",
+    "iban": "IT09S0399822300000412685144",
+    "key": "principale",
+    "riba": true,
+    "statement_required": true,
+    "tipo": "BankAccount"
+   }
+  ]
+ },
+ "bank_csv": {
+  "columns": {
+   "amount": "Importo",
+   "bank_reference": "ID movimento",
+   "booking_date": "Data",
+   "description": "Descrizione",
+   "operation": "Tipo movimento",
+   "payer_iban": "IBAN",
+   "payer_name": "Controparte",
+   "value_date": "Valuta"
+  },
+  "date_format": "%d-%m-%Y",
+  "decimal_separator": ".",
+  "delimiter": ",",
+  "encoding": "utf-8",
+  "file": null,
+  "thousands_separator": "",
+  "tipo": "CsvFormat"
+ },
+ "bank_file_accounts": {
+  "Movimenti_CC*.csv": "principale"
+ },
+ "contacts": {
+  "tupla": [
+   {
+    "email": "EMAIL_AMM",
+    "name": "CONTATTO_AMM",
+    "phone": "TEL_AMM",
+    "primary": true,
+    "role": "administration",
+    "tipo": "ContactMapping"
+   },
+   {
+    "email": "EMAIL_AGENTE",
+    "name": null,
+    "phone": null,
+    "primary": false,
+    "role": "sales",
+    "tipo": "ContactMapping"
+   }
+  ]
+ },
+ "credit_note_numbering": "NA{n}/{year}",
+ "customers_csv": {
+  "columns": {
+   "city": "LOCALITA",
+   "country": "NAZIONE",
+   "erp_code": "CODICE",
+   "erp_payment_code": "CONDPAG",
+   "legal_name": "RAGSOC",
+   "pec": "PEC",
+   "postal_code": "CAP",
+   "province": "PROV",
+   "recipient_code": "SDI",
+   "street": "INDIRIZZO",
+   "tax_code": "CODFISC",
+   "vat_country": "NAZIONE",
+   "vat_number": "PIVA"
+  },
+  "date_format": "%d/%m/%Y",
+  "decimal_separator": ",",
+  "delimiter": ",",
+  "encoding": "cp1252",
+  "file": "Clienti.csv",
+  "thousands_separator": ".",
+  "tipo": "CsvFormat"
+ },
+ "due_date_max_days": 365,
+ "dunning": {
+  "approval_mode": "per_level",
+  "bank_data_lag_days": 1,
+  "discard_retry_days": 5,
+  "escalation": {
+   "tupla": [
+    {
+     "assign_to": null,
+     "channel": "email",
+     "days_after_previous": null,
+     "days_from_due": 8,
+     "kind": "message",
+     "level": "promemoria",
+     "requires_approval": false,
+     "template": "cortese",
+     "tipo": "EscalationLevel"
+    },
+    {
+     "assign_to": null,
+     "channel": "email",
+     "days_after_previous": 14,
+     "days_from_due": null,
+     "kind": "message",
+     "level": "sollecito",
+     "requires_approval": true,
+     "template": "fermo",
+     "tipo": "EscalationLevel"
+    },
+    {
+     "assign_to": "crediti",
+     "channel": null,
+     "days_after_previous": 10,
+     "days_from_due": null,
+     "kind": "task",
+     "level": "telefonata",
+     "requires_approval": true,
+     "template": null,
+     "tipo": "EscalationLevel"
+    }
+   ]
+  },
+  "excluded_customers": {
+   "C0005": "cliente seguito direttamente dalla direzione"
+  },
+  "min_amount": "Decimal('100.00')",
+  "min_installment_residual": "Decimal('20.00')",
+  "partial_payment": "advance",
+  "promise_confirmation": {
+   "enabled": true,
+   "requires_approval": false,
+   "template": "conferma_promessa",
+   "tipo": "NoticeConfig"
+  },
+  "quiet_periods": {
+   "tupla": [
+    {
+     "tupla": [
+      8,
+      1,
+      8,
+      31
+     ]
+    },
+    {
+     "tupla": [
+      12,
+      20,
+      1,
+      7
+     ]
+    }
+   ]
+  },
+  "reminder": {
+   "channel": "email",
+   "days_before_due": 5,
+   "enabled": false,
+   "methods": {
+    "tupla": []
+   },
+   "requires_approval": false,
+   "template": "preavviso",
+   "tipo": "ReminderConfig"
+  },
+  "riba_outcome_days": 10,
+  "send_days": {
+   "insieme": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4"
+   ]
+  },
+  "skip_holidays": true,
+  "thank_you": {
+   "enabled": false,
+   "requires_approval": false,
+   "template": "",
+   "tipo": "NoticeConfig"
+  },
+  "tipo": "DunningConfig"
+ },
+ "import_frequency": "weekly",
+ "import_sources": {
+  "tupla": [
+   "invoices_csv"
+  ]
+ },
+ "invoice_document_types": {
+  "FAT": "TD01",
+  "NAC": "TD04"
+ },
+ "invoice_folder": "fatture",
+ "invoice_numbering": "FV{n}/{year}",
+ "invoice_payment_methods": {
+  "BON": "MP05",
+  "RIBA": "MP12"
+ },
+ "invoices_csv": {
+  "columns": {
+   "customer_erp_code": "CLIENTE",
+   "customer_name": "RAGSOC",
+   "customer_vat_country": "NAZIONE",
+   "customer_vat_number": "PIVA",
+   "document_type": "TIPO",
+   "due_date": "SCADENZA",
+   "installment_amount": "IMPORTO",
+   "installment_seq": "RATA",
+   "issue_date": "DATA",
+   "number": "NUMERO",
+   "payment_method": "PAGAMENTO",
+   "related_date": "RIF_DATA",
+   "related_number": "RIF_NUMERO",
+   "total": "TOTALE"
+  },
+  "date_format": "%d/%m/%Y",
+  "decimal_separator": ",",
+  "delimiter": ";",
+  "encoding": "cp1252",
+  "file": "Partite.csv",
+  "thousands_separator": ".",
+  "tipo": "CsvFormat"
+ },
+ "legal_name": "Tessitura Valbruna S.p.A.",
+ "messaging": {
+  "cc_sales_levels": {
+   "tupla": [
+    "promemoria",
+    "sollecito"
+   ]
+  },
+  "customer_languages": {},
+  "delivery": {
+   "account": "BREVO_VALBRUNA",
+   "allowlist": {
+    "tupla": []
+   },
+   "configuration_set": "",
+   "live_from": null,
+   "provider": "mailpit",
+   "region": "",
+   "safeguards": true,
+   "tipo": "DeliveryConfig"
+  },
+  "foreign_language": "en",
+  "forward_replies_to": "crediti@valbruna.example",
+  "frequent_from": 3,
+  "from_address": "crediti@valbruna.example",
+  "from_name": "Ufficio crediti",
+  "inbound_authserv_id": "",
+  "invoice_archive": {
+   "tupla": []
+  },
+  "languages_by_country": {
+   "IT": "it"
+  },
+  "late_interest": false,
+  "occasional_from": 1,
+  "opening_llm": {
+   "effort": "low",
+   "enabled": false,
+   "max_calls": 100,
+   "model": "claude-opus-5-5",
+   "tipo": "OpeningLlmConfig"
+  },
+  "opening_max_chars": 400,
+  "payment_account": "principale",
+  "phone": "015 5550142",
+  "reply_to": "{ref}@solleciti.valbruna.example",
+  "send_max_delay_days": 2,
+  "send_window": {
+   "tupla": [
+    "datetime.time(8, 30)",
+    "datetime.time(17, 30)"
+   ]
+  },
+  "tipo": "MessagingConfig",
+  "volume_guard": {
+   "factor": 3,
+   "min_messages": 10,
+   "tipo": "VolumeGuardConfig",
+   "window_days": 30
+  }
+ },
+ "payment_terms": {
+  "101": {
+   "description": "BONIFICO 30 GG DATA FATTURA",
+   "method": "MP05",
+   "terms": "30DF"
+  },
+  "102": {
+   "description": "BONIFICO 60 GG DATA FATTURA",
+   "method": "MP05",
+   "terms": "60DF"
+  },
+  "103": {
+   "description": "BONIFICO 60 GG FINE MESE",
+   "method": "MP05",
+   "terms": "60FM"
+  },
+  "104": {
+   "description": "BONIFICO 30/60/90 GG FINE MESE",
+   "method": "MP05",
+   "terms": "30-60-90FM"
+  },
+  "201": {
+   "description": "RI.BA. 30 GG DATA FATTURA",
+   "method": "MP12",
+   "terms": "30DF"
+  },
+  "202": {
+   "description": "RI.BA. 60 GG DATA FATTURA",
+   "method": "MP12",
+   "terms": "60DF"
+  },
+  "203": {
+   "description": "RI.BA. 60 GG FINE MESE",
+   "method": "MP12",
+   "terms": "60FM"
+  },
+  "204": {
+   "description": "RI.BA. 30/60/90 GG FINE MESE",
+   "method": "MP12",
+   "terms": "30-60-90FM"
+  }
+ },
+ "payment_terms_overrides": {},
+ "privacy": {
+  "messages_retention_months": null,
+  "tipo": "PrivacyConfig"
+ },
+ "reconciliation": {
+  "amount_tolerance": "Decimal('15.00')",
+  "llm": {
+   "effort": "low",
+   "enabled": false,
+   "max_calls": 50,
+   "max_candidates": 40,
+   "model": "claude-opus-5-5",
+   "tipo": "LlmConfig"
+  },
+  "max_combination_items": 16,
+  "name_similarity": 92,
+  "operation_categories": {
+   "tupla": [
+    {
+     "category": "riba_return",
+     "match": "RI.BA. INSOLUTA",
+     "tipo": "OperationRule"
+    },
+    {
+     "category": "riba_credit",
+     "match": "INCASSO RI.BA.",
+     "tipo": "OperationRule"
+    },
+    {
+     "category": "bank_fee",
+     "match": "SPESE",
+     "tipo": "OperationRule"
+    },
+    {
+     "category": "other_income",
+     "match": "INTERESSI A CREDITO",
+     "tipo": "OperationRule"
+    }
+   ]
+  },
+  "refund_max_days": 90,
+  "riba_effect_pattern": "RIBA (?P<effect>\\d+) SC\\.(?P<due>\\d{2}/\\d{2}/\\d{4})",
+  "tipo": "ReconciliationConfig",
+  "truncated_name_min_length": 20
+ },
+ "replies": {
+  "documents_requires_approval": true,
+  "documents_template": "invio_documenti",
+  "effort": "low",
+  "enabled": true,
+  "extension_days": 7,
+  "forward_disputes_to": {
+   "tupla": [
+    "vendite@valbruna.example"
+   ]
+  },
+  "forward_extensions_to": {
+   "tupla": [
+    "direzione@valbruna.example"
+   ]
+  },
+  "max_calls": 100,
+  "max_promise_days": 45,
+  "model": "claude-sonnet-5-5",
+  "paid_claim_days": 4,
+  "paid_claims_max": 1,
+  "repeat_window_days": 90,
+  "threshold": "Decimal('0.85')",
+  "threshold_external": "Decimal('0.90')",
+  "tipo": "RepliesConfig",
+  "undated_promise_days": 5
+ },
+ "routing": {
+  "disputes": {
+   "tupla": [
+    "vendite@valbruna.example"
+   ]
+  },
+  "extensions": {
+   "tupla": [
+    "direzione@valbruna.example"
+   ]
+  },
+  "roles": {
+   "crediti": {
+    "email": "crediti@valbruna.example",
+    "key": "crediti",
+    "name": "Ufficio crediti",
+    "tipo": "RoutingRole"
+   },
+   "direzione": {
+    "email": "direzione@valbruna.example",
+    "key": "direzione",
+    "name": "Direzione amministrativa",
+    "tipo": "RoutingRole"
+   },
+   "vendite": {
+    "email": "vendite@valbruna.example",
+    "key": "vendite",
+    "name": "Direzione vendite",
+    "tipo": "RoutingRole"
+   }
+  },
+  "tipo": "RoutingConfig"
+ },
+ "scheduling": {
+  "aging_buckets": {
+   "tupla": [
+    30,
+    60,
+    90,
+    120
+   ]
+  },
+  "default_terms": "30DF",
+  "due_soon_days": 7,
+  "end_of_month": "EndOfMonth.ADD_MONTHS_THEN_EOM",
+  "excluded_months": {
+   "tupla": [
+    8,
+    12
+   ]
+  },
+  "excluded_shift_day": 10,
+  "holidays_subdivision": null,
+  "tipo": "SchedulingConfig"
+ },
+ "slug": "valbruna",
+ "tipo": "TenantConfig",
+ "vat_country": "IT",
+ "vat_number": "49892770212"
+}

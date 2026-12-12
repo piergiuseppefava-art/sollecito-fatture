@@ -19,7 +19,6 @@ congelata del codice vecchio (terza revisione, blocco 2).
 """
 
 import json
-import os
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -58,12 +57,12 @@ from app.reporting.customers import customer_rows
 from app.reporting.invoice_detail import NOTE_EVENT, invoice_detail
 from app.reporting.invoices import invoice_rows
 from app.reporting.schedule import due_rows
+from tests.expected import UPDATE, dump, updating
 from web.views import customers as customers_view
 from web.views import invoices as invoices_view
 from web.views import schedule as schedule_view
 
 EXPECTED = Path(__file__).resolve().parent.parent / "fixtures" / "elenchi"
-UPDATE = "SOLLECITO_AGGIORNA_ATTESI"
 MENU = "(menu dei clienti)"
 DAY = date(2026, 4, 30)  # fine del dataset ridotto
 WHO = "Giulia Ferri"
@@ -109,19 +108,6 @@ def world(session, small_dataset):
 
 
 # --- file dei risultati attesi -----------------------------------------------------------
-
-
-def updating() -> bool:
-    if not os.environ.get(UPDATE):
-        return False
-    if os.environ.get("CI", "").lower() == "true":
-        pytest.fail(f"{UPDATE} in CI: i risultati attesi si rigenerano solo in locale")
-    return True
-
-
-def dump(data: dict) -> str:
-    """JSON stabile: chiavi ordinate, indentazione fissa, una riga per voce."""
-    return json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
 
 
 def compare(name: str, actual: dict) -> None:
