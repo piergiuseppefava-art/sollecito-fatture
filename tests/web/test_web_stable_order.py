@@ -63,3 +63,18 @@ def test_scadenzario(sort, desc):
     f = replace(schedule.Filters(), sort=sort, desc=desc)
     got = [r.line.installment_id for r in schedule.ordered(rows, f)]
     assert got == ([3, 2, 1] if desc else [1, 2, 3])
+
+
+def test_chiave_del_numero_calcolata_una_volta_per_numero():
+    """Con 22.480 fatture la chiave (un'espressione regolare per riga) costava ~65 ms a ogni
+    pagina: si memorizza per numero, in memoria, con un limite."""
+    invoices.number_key.cache_clear()
+    rows = [invoice(i) for i in range(1, 51)]
+    f = invoices.Filters()
+    invoices.ordered(rows, f)
+    invoices.ordered(rows, f)
+    info = invoices.number_key.cache_info()
+    assert (info.misses, info.hits) == (50, 50)
+    assert info.maxsize and info.maxsize >= 100_000
+    assert invoices.number_key("91/2026") < invoices.number_key("126/2026")
+    assert invoices.number_key("2005/2025") < invoices.number_key("91/2026")

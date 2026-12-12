@@ -14,6 +14,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -38,8 +39,13 @@ FIELDS = {"emissione": "Data di emissione", "scadenza": "Data di scadenza"}
 _NUM = re.compile(r"\d+")
 
 
+@lru_cache(maxsize=200_000)
 def number_key(number: str) -> tuple:
-    """«2005/2025» prima di «91/2026» e «91/2026» prima di «126/2026»: anno, poi numero."""
+    """«2005/2025» prima di «91/2026» e «91/2026» prima di «126/2026»: anno, poi numero.
+
+    In memoria, per numero: ogni pagina ordina tutte le fatture e con 22.480 fatture
+    l'espressione regolare costava ~65 ms a richiesta. Il limite tiene la cache sotto le
+    poche decine di MB anche con più aziende; la chiave dipende solo dal testo del numero."""
     parts = [int(x) for x in _NUM.findall(number)]
     year = next((p for p in reversed(parts) if p > 1900), 0)
     first = parts[0] if parts else 0
