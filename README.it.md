@@ -18,8 +18,9 @@ Meno ore spese tra fogli di calcolo ed email, meno clienti dimenticati, incassi 
 Prototipo per aziende manifatturiere italiane, oggi provato **solo su dati sintetici** (due aziende
 finte, un anno di fatture e movimenti). La parte di codice della sicurezza è fatta (accesso e
 ruoli, isolamento tra aziende nel database, limiti, conservazione dei dati personali); prima di
-caricare dati reali restano HTTPS, record DNS dell'invio e gli accordi sulla privacy con
-l'azienda (`docs/GDPR.md`).
+caricare dati reali restano HTTPS, record DNS dell'invio, una copia fuori sede e cifrata dei
+backup (oggi restano 14 giorni sulla stessa VM) e gli accordi sulla privacy con l'azienda
+(`docs/GDPR.md`).
 
 **Da dove partire:** questa pagina per l'insieme (in inglese, per chi valuta il progetto: `README.md`), poi `docs/README.md` (cosa leggere e quando).
 Per vederlo funzionare: «Installazione» e la demo in «Avvio», qui sotto.

@@ -52,6 +52,14 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
 
+      - name: Client di PostgreSQL 17 (pg_dump e pg_restore per i test del backup)
+        run: |
+          # Quello di Ubuntu è il 16: con un server 17 pg_dump rifiuta di partire.
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          echo "SOLLECITO_PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+
       - name: Database e utente dell'app
         run: |
           psql -h localhost -U postgres -c "CREATE ROLE sollecito LOGIN PASSWORD 'sollecito-ci'"

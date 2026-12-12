@@ -122,7 +122,8 @@ without schema rights, row-level security per company, authenticated webhooks, u
 reply addresses, message retention and anonymisation (GDPR), dependency audit with
 `pip-audit`. A security review with live attacks against the demo is documented in
 [`docs/PROGRESSO.md`](docs/PROGRESSO.md). Still to do before real data: HTTPS hosting, DNS
-records for sending, data processing agreements.
+records for sending, an encrypted off-site copy of the backups (today they are kept for 14 days
+on the same VM), data processing agreements.
 
 In production a customer reply has automatic effects (holds, payment promises) only if the
 receiving mail service verified the sender with SPF, DKIM or DMARC: the `From` header alone can
