@@ -6,7 +6,7 @@ ne risultano sono in `model.py`.
 """
 
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, time
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -150,16 +150,74 @@ IMPORT_FREQUENCIES = ("daily", "weekly", "monthly")
 
 
 def _parse(slug: str, data: dict) -> TenantConfig:
+    """Il file letto, sezione per sezione. L'ordine delle chiamate è l'ordine dei controlli:
+    con più errori si segnala il primo (lo fissa tests/config/test_config_expected.py)."""
     unknown = unknown_keys(data)
     if unknown:
         raise ConfigError("chiavi non previste: " + "; ".join(unknown))
+    country, vat = _company(data)
+    accounts = _bank_accounts(_get(data, "bank_accounts"))
+    imports = _get(data, "imports", required=False, default={}) or {}
+    files = _imports(imports, accounts)
+    scheduling = _scheduling(data.get("scheduling") or {})
+    payment_terms, overrides = _payment_terms(data, scheduling)
+    invoice_numbering, credit_note_numbering = _numbering(data.get("numbering") or {})
+    routing = _routing(data.get("routing") or {})
+    messaging_raw = data.get("messaging") or {}
+    delivery = _delivery(slug, messaging_raw.get("delivery") or {})
+    # Protezioni del primo periodo con un servizio reale: una persona approva tutto.
+    dunning = _dunning(data.get("dunning") or {}, force_all=delivery.guarded)
+    _check_coherence(dunning, routing)
+    replies = _replies(data.get("replies") or {}, routing)
+    if dunning.approval_mode == "all":
+        replies = replace(replies, documents_requires_approval=True)
+
+    return TenantConfig(
+        slug=slug,
+        legal_name=_get(data, "company.legal_name"),
+        vat_country=country,
+        vat_number=vat,
+        bank_accounts=accounts,
+        due_date_max_days=int(
+            _get(imports, "fatturapa.due_date_max_days", required=False, default=365)
+        ),
+        customers_csv=files.customers_csv,
+        contacts=files.contacts,
+        invoices_csv=files.invoices_csv,
+        invoice_document_types=files.document_types,
+        invoice_payment_methods=files.payment_methods,
+        bank_csv=files.bank_csv,
+        bank_file_accounts=files.bank_file_accounts,
+        payment_terms=payment_terms,
+        payment_terms_overrides=overrides,
+        scheduling=scheduling,
+        invoice_numbering=invoice_numbering,
+        credit_note_numbering=credit_note_numbering,
+        reconciliation=_reconciliation(data.get("reconciliation") or {}),
+        dunning=dunning,
+        messaging=_messaging(messaging_raw, accounts, delivery),
+        replies=replies,
+        routing=routing,
+        privacy=_privacy(data.get("privacy") or {}),
+        import_sources=files.sources,
+        import_frequency=files.frequency,
+        invoice_folder=str(_get(imports, "fatturapa.folder", required=False, default="fatture")),
+        raw=data,
+    )
+
+
+def _company(data: dict) -> tuple[str, str]:
+    """Paese e partita IVA dell'azienda, controllata."""
     country = _get(data, "company.country")
     vat = str(_get(data, "company.vat_number"))
     if not is_valid_vat(country, vat):
         raise ConfigError(f"company.vat_number non valida: {vat}")
+    return country, vat
 
+
+def _bank_accounts(raw: list) -> tuple[BankAccount, ...]:
     accounts = []
-    for i, a in enumerate(_get(data, "bank_accounts")):
+    for i, a in enumerate(raw):
         if not is_valid_iban(a["iban"]):
             raise ConfigError(f"bank_accounts[{i}].iban non valido")
         required = a.get("statement_required", True)
@@ -168,30 +226,52 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         accounts.append(
             BankAccount(a["key"], a["bank_name"], a["iban"], bool(a.get("riba")), required)
         )
+    return tuple(accounts)
 
-    imports = _get(data, "imports", required=False, default={}) or {}
+
+@dataclass(frozen=True)
+class _ImportFiles:
+    """La sezione `imports` letta: formati dei file e da dove arrivano le fatture."""
+
+    customers_csv: CsvFormat | None
+    contacts: tuple[ContactMapping, ...]
+    invoices_csv: CsvFormat | None
+    document_types: dict[str, str]
+    payment_methods: dict[str, str]
+    bank_csv: CsvFormat | None
+    bank_file_accounts: dict[str, str]
+    sources: tuple[str, ...]
+    frequency: str | None
+
+
+def _imports(imports: dict, accounts: tuple[BankAccount, ...]) -> _ImportFiles:
     cust = imports.get("customers_csv")
     customers_csv = _csv_format(cust, "imports.customers_csv", ("legal_name",))
-    for i, c in enumerate((cust or {}).get("contacts", [])):
-        if c.get("role") not in {r.value for r in ContactRole}:
-            raise ConfigError(f"imports.customers_csv.contacts[{i}].role non valido")
-    contacts = tuple(
-        ContactMapping(
-            role=c["role"],
-            primary=bool(c.get("primary")),
-            name=c.get("name"),
-            email=c.get("email"),
-            phone=c.get("phone"),
-        )
-        for c in (cust or {}).get("contacts", [])
-    )
+    contacts = _contacts((cust or {}).get("contacts", []))
     inv = imports.get("invoices_csv")
     invoices_csv = _csv_format(
         inv,
         "imports.invoices_csv",
         ("document_type", "number", "issue_date", "customer_vat_number", "customer_name", "total"),
     )
-    bank = imports.get("bank_statement_csv")
+    bank_csv, bank_file_accounts = _bank_statement_csv(imports.get("bank_statement_csv"),
+                                                       accounts)  # fmt: skip
+    sources = _import_sources(imports.get("source"), invoices_csv)
+    frequency = imports.get("frequency")
+    if frequency is not None and frequency not in IMPORT_FREQUENCIES:
+        raise ConfigError(f"imports.frequency: {', '.join(IMPORT_FREQUENCIES)}")
+    return _ImportFiles(
+        customers_csv=customers_csv, contacts=contacts, invoices_csv=invoices_csv,
+        document_types=dict((inv or {}).get("document_types") or {}),
+        payment_methods=dict((inv or {}).get("payment_methods") or {}),
+        bank_csv=bank_csv, bank_file_accounts=bank_file_accounts, sources=sources,
+        frequency=frequency,
+    )  # fmt: skip
+
+
+def _bank_statement_csv(bank: dict | None, accounts: tuple[BankAccount, ...],
+                        ) -> tuple[CsvFormat | None, dict[str, str]]:  # fmt: skip
+    """Formato degli estratti conto in CSV e, per nome di file, il conto a cui vanno."""
     bank_csv = _csv_format(bank, "imports.bank_statement_csv", ("booking_date", "description"))
     if bank_csv and not (
         {"debit", "credit"} <= bank_csv.columns.keys() or "amount" in bank_csv.columns
@@ -202,28 +282,48 @@ def _parse(slug: str, data: dict) -> TenantConfig:
     for pattern, key in bank_file_accounts.items():
         if key not in keys:
             raise ConfigError(f"imports.bank_statement_csv.accounts[{pattern!r}]: conto {key!r}")
+    return bank_csv, bank_file_accounts
 
+
+def _contacts(raw: list) -> tuple[ContactMapping, ...]:
+    """Le colonne dei referenti nel CSV dei clienti, con il ruolo controllato."""
+    for i, c in enumerate(raw):
+        if c.get("role") not in {r.value for r in ContactRole}:
+            raise ConfigError(f"imports.customers_csv.contacts[{i}].role non valido")
+    return tuple(
+        ContactMapping(
+            role=c["role"],
+            primary=bool(c.get("primary")),
+            name=c.get("name"),
+            email=c.get("email"),
+            phone=c.get("phone"),
+        )
+        for c in raw
+    )
+
+
+def _import_sources(raw: Any, invoices_csv: CsvFormat | None) -> tuple[str, ...]:
+    """Da dove arrivano le fatture: FatturaPA, e il CSV se la sezione c'è."""
     default_sources = ["fatturapa"] + (["invoices_csv"] if invoices_csv else [])
-    sources = imports.get("source") or default_sources
+    sources = raw or default_sources
     sources = tuple([sources] if isinstance(sources, str) else sources)
     if not sources or any(s not in IMPORT_SOURCES for s in sources):
         raise ConfigError(f"imports.source: valori ammessi {', '.join(IMPORT_SOURCES)}")
     if "invoices_csv" in sources and invoices_csv is None:
         raise ConfigError("imports.source: invoices_csv richiede la sezione imports.invoices_csv")
-    frequency = imports.get("frequency")
-    if frequency is not None and frequency not in IMPORT_FREQUENCIES:
-        raise ConfigError(f"imports.frequency: {', '.join(IMPORT_FREQUENCIES)}")
+    return sources
 
-    sched_raw = data.get("scheduling") or {}
+
+def _scheduling(raw: dict) -> SchedulingConfig:
     try:
         scheduling = SchedulingConfig(
-            end_of_month=EndOfMonth(sched_raw.get("end_of_month", EndOfMonth.ADD_DAYS_THEN_EOM)),
-            holidays_subdivision=sched_raw.get("holidays_subdivision"),
-            aging_buckets=tuple(int(x) for x in sched_raw.get("aging_buckets", (30, 60, 90))),
-            default_terms=sched_raw.get("default_terms"),
-            excluded_months=tuple(int(x) for x in sched_raw.get("excluded_months") or ()),
-            excluded_shift_day=int(sched_raw.get("excluded_shift_day", 10)),
-            due_soon_days=int(sched_raw.get("due_soon_days", 7)),
+            end_of_month=EndOfMonth(raw.get("end_of_month", EndOfMonth.ADD_DAYS_THEN_EOM)),
+            holidays_subdivision=raw.get("holidays_subdivision"),
+            aging_buckets=tuple(int(x) for x in raw.get("aging_buckets", (30, 60, 90))),
+            default_terms=raw.get("default_terms"),
+            excluded_months=tuple(int(x) for x in raw.get("excluded_months") or ()),
+            excluded_shift_day=int(raw.get("excluded_shift_day", 10)),
+            due_soon_days=int(raw.get("due_soon_days", 7)),
         )
     except ValueError as exc:
         raise ConfigError(f"scheduling: {exc}") from exc
@@ -232,7 +332,12 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         raise ConfigError("scheduling.aging_buckets: servono soglie crescenti maggiori di 0")
     if scheduling.due_soon_days < 0:
         raise ConfigError("scheduling.due_soon_days: serve un numero di giorni, 0 o più")
+    return scheduling
 
+
+def _payment_terms(data: dict, scheduling: SchedulingConfig) -> tuple[dict, dict]:
+    """Termini di pagamento (codice dell'ERP -> regola) ed eccezioni per cliente; ogni
+    regola, e quella predefinita, si prova a costruire subito."""
     payment_terms = {}
     for code, entry in (data.get("payment_terms") or {}).items():
         if not isinstance(entry, dict) or "terms" not in entry:
@@ -243,75 +348,44 @@ def _parse(slug: str, data: dict) -> TenantConfig:
         overrides[str(code)] = entry if isinstance(entry, dict) else {"terms": entry}
         if "terms" not in overrides[str(code)]:
             raise ConfigError(f"payment_terms_overrides.{code}: serve 'terms'")
-
-    def check_rule(where: str, code: str, months: list[int] | None) -> None:
-        try:
-            m = scheduling.excluded_months if months is None else tuple(months)
-            make_rule(code, scheduling.end_of_month, m, scheduling.excluded_shift_day)
-        except ValueError as exc:
-            raise ConfigError(f"{where}: {exc}") from exc
-
     for code, entry in payment_terms.items():
-        check_rule(f"payment_terms.{code}", entry["terms"], entry.get("excluded_months"))
+        _check_rule(f"payment_terms.{code}", entry["terms"], entry.get("excluded_months"),
+                    scheduling)  # fmt: skip
     for code, entry in overrides.items():
-        check_rule(f"payment_terms_overrides.{code}", entry["terms"], entry.get("excluded_months"))
+        _check_rule(f"payment_terms_overrides.{code}", entry["terms"],
+                    entry.get("excluded_months"), scheduling)  # fmt: skip
     if scheduling.default_terms:
-        check_rule("scheduling.default_terms", scheduling.default_terms, None)
+        _check_rule("scheduling.default_terms", scheduling.default_terms, None, scheduling)
+    return payment_terms, overrides
 
-    numbering = data.get("numbering") or {}
-    invoice_numbering = str(numbering.get("invoice", "{n}/{year}"))
-    credit_note_numbering = numbering.get("credit_note")
+
+def _check_rule(where: str, code: str, months: list[int] | None,
+                scheduling: SchedulingConfig) -> None:  # fmt: skip
+    try:
+        m = scheduling.excluded_months if months is None else tuple(months)
+        make_rule(code, scheduling.end_of_month, m, scheduling.excluded_shift_day)
+    except ValueError as exc:
+        raise ConfigError(f"{where}: {exc}") from exc
+
+
+def _numbering(raw: dict) -> tuple[str, str | None]:
+    """Formati dei numeri di fattura e di nota di credito ({n} e {year} obbligatori)."""
+    invoice_numbering = str(raw.get("invoice", "{n}/{year}"))
+    credit_note_numbering = raw.get("credit_note")
     for key, fmt in (("invoice", invoice_numbering), ("credit_note", credit_note_numbering)):
         if fmt is not None and ("{n}" not in fmt or "{year}" not in fmt):
             raise ConfigError(f"numbering.{key}: servono {{n}} e {{year}}")
+    return invoice_numbering, credit_note_numbering
 
-    routing = _routing(data.get("routing") or {})
-    messaging_raw = data.get("messaging") or {}
-    delivery = _delivery(slug, messaging_raw.get("delivery") or {})
-    # Protezioni del primo periodo con un servizio reale: una persona approva tutto.
-    dunning = _dunning(data.get("dunning") or {}, force_all=delivery.guarded)
+
+def _check_coherence(dunning: DunningConfig, routing: RoutingConfig) -> None:
+    """Controlli tra sezioni: le attività dei livelli vanno a un ruolo di routing.roles."""
     for lv in dunning.escalation:
         if lv.kind == "task" and routing.roles and lv.assign_to not in routing.roles:
             raise ConfigError(
                 f"dunning.escalation {lv.level}: assign_to {lv.assign_to!r} non è tra i ruoli "
                 f"di routing.roles ({', '.join(routing.roles)})"
             )
-    replies = _replies(data.get("replies") or {}, routing)
-    if dunning.approval_mode == "all":
-        replies = replace(replies, documents_requires_approval=True)
-
-    return TenantConfig(
-        slug=slug,
-        legal_name=_get(data, "company.legal_name"),
-        vat_country=country,
-        vat_number=vat,
-        bank_accounts=tuple(accounts),
-        due_date_max_days=int(
-            _get(imports, "fatturapa.due_date_max_days", required=False, default=365)
-        ),
-        customers_csv=customers_csv,
-        contacts=contacts,
-        invoices_csv=invoices_csv,
-        invoice_document_types=dict((inv or {}).get("document_types") or {}),
-        invoice_payment_methods=dict((inv or {}).get("payment_methods") or {}),
-        bank_csv=bank_csv,
-        bank_file_accounts=bank_file_accounts,
-        payment_terms=payment_terms,
-        payment_terms_overrides=overrides,
-        scheduling=scheduling,
-        invoice_numbering=invoice_numbering,
-        credit_note_numbering=credit_note_numbering,
-        reconciliation=_reconciliation(data.get("reconciliation") or {}),
-        dunning=dunning,
-        messaging=_messaging(messaging_raw, tuple(accounts), delivery),
-        replies=replies,
-        routing=routing,
-        privacy=_privacy(data.get("privacy") or {}),
-        import_sources=sources,
-        import_frequency=frequency,
-        invoice_folder=str(_get(imports, "fatturapa.folder", required=False, default="fatture")),
-        raw=data,
-    )
 
 
 def _reconciliation(raw: dict) -> ReconciliationConfig:
