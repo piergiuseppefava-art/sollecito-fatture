@@ -2668,3 +2668,56 @@ controlla anche il calcolo degli stati, non solo filtri e ordinamento.
 
 Commit: 6091998 (ANALYZE), d99195b (tuple), 27bcde7 (misure), f60f436 (chiave), 94a0cec
 (guardia). Restano da proporre i piani dei blocchi 3 e 4.
+
+### Terza revisione, blocco 3: passi 1-8 (2026-12-12)
+
+Piano confermato dall'utente: una sola VM, Docker Compose e timer di systemd, con
+`pg_try_advisory_lock` al posto del blocco che aspetta. Decisioni: la giornata invia le
+azioni approvate alle 8 e alle 15; finestra d'invio `messaging.send_window` (anche per il
+pulsante); backup tenuti 14 giorni sulla VM, copia fuori sede cifrata tra le cose da fare
+prima dei dati reali (README); il passo 9 (Dockerfile, Compose, systemd, docs/DEPLOY.md, job
+Docker in CI) si verifica insieme. Docker installato in locale con colima (Homebrew: colima,
+docker, docker-compose; `~/.docker/config.json` per il plugin compose).
+
+1. **Data di lavoro in Europe/Rome** (`app/clock.py`): un container gira in UTC e tra
+   mezzanotte e le 2 sarebbe ancora ieri. Un test fallisce se in `app/` o `web/` compaiono
+   `date.today()`, `datetime.today()`, `datetime.utcnow()` o `datetime.now()` senza fuso.
+2. **La giornata** (`python -m app.daily --tenant SLUG | --tutte`): scadenzario,
+   riconciliazione, esiti, risposte in attesa, motore, testi, invio delle approvate,
+   conservazione; un commit per passo, un passo fallito ferma quell'azienda e non le altre.
+   **Non importa file** (fatture ed estratti arrivano dall'interfaccia o dai comandi); se gli
+   estratti non sono aggiornati il riepilogo dice «Invio fermo: estratti conto non
+   aggiornati: ...». Test: rilanciata non crea doppioni; l'azione approvata parte al giro
+   dopo; sabato e 2 giugno non parte nulla.
+3. **Blocco per azienda** (`app/locks.py`): `pg_try_advisory_lock` su una connessione
+   dedicata, `pg_advisory_unlock` in un `finally` (il blocco di sessione resterebbe sulla
+   connessione tornata nel pool), connessione buttata se nemmeno quello riesce. Lo prende
+   anche il pulsante «Invia» («giornata in corso, riprova tra poco»). Giornata occupata:
+   uscita 75. Test: due giornate lanciate insieme, una sola lavora; aziende diverse in
+   parallelo; dopo l'invio dal pulsante la giornata prende il blocco. Provato anche che il
+   test fallisce senza blocco e senza `pg_advisory_unlock`.
+4. **Finestra d'invio** (`messaging.send_window`, predefinita 08:00-18:00): un giro
+   recuperato la sera prepara ma non invia. Con `SOLLECITO_OGGI` (demo, video) non vale. Nei
+   test l'ora è fissata a mezzogiorno (`tests/conftest.py`).
+5. **Log JSON senza dati personali** (`app/logs.py`, `SOLLECITO_LOG=json`): email e IBAN
+   coperti anche nelle eccezioni, campi aggiuntivi da un elenco fisso, richieste senza query
+   string né IP, log degli accessi di uvicorn spento, librerie esterne da WARNING (httpx a
+   INFO scriveva l'URL con il token: trovato dal test), `hide_parameters` sugli engine.
+   Alembic non spegne più i logger già creati (`disable_existing_loggers=False`).
+   `docs/GDPR.md`: sezione «Log» (30 giorni in journald).
+6. **`/ready`** separato da `/health`: database entro 2 secondi, 503 senza dettagli.
+7. **Segreti da file montati** (`app/secret_files.py`, `/run/secrets`): ambiente, poi file,
+   poi `.env`. `.dockerignore`: fuori `.env`, dati, configurazione delle aziende, test.
+8. **Backup e ripristino verificato** (`scripts/ops/`): `pg_dump` e conteggi dalla stessa
+   istantanea (`pg_export_snapshot`), file importati, caricamenti e configurazione, manifest
+   con impronte; ripristino solo su database vuoto, poi verifica di revisione, righe per
+   tabella e azienda, row level security, permessi dell'utente dell'app,
+   `sollecito_analyze()` e file. Test con `pg_dump` vero su due database usa e getta. CI:
+   client di PostgreSQL 17 (quello di Ubuntu è il 16).
+- **Avviso all'amministratore** (`app/alerts.py`, destinatario in `config/servizio.yaml`):
+  ultime righe del registro per email con il trasporto dell'azienda indicata (in sviluppo
+  Mailpit). L'unità systemd con `OnFailure=` e il suo test arrivano con il passo 9.
+
+Resta il passo 9: Dockerfile, `deploy/compose.yaml`, unità systemd (giornata alle 8 e alle
+15 ora di Roma, backup alle 2:30, `OnFailure=`), journald 30 giorni, `docs/DEPLOY.md`, job
+Docker in CI. Poi il blocco 4.
