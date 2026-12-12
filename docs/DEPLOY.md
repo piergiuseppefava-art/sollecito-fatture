@@ -153,9 +153,16 @@ verificato su un database nuovo.
 ## Prova in locale (colima)
 
 ```bash
-brew install colima docker docker-compose && colima start --cpu 2 --memory 4
+brew install colima docker docker-compose docker-buildx && colima start --cpu 2 --memory 4
 export SOLLECITO_ETC=$PWD/data/deploy-prova/etc SOLLECITO_BACKUP=$PWD/data/deploy-prova/backup
 # segreti finti e configurazione in data/deploy-prova/etc (fuori da git), poi come sopra
 ```
 
-colima monta solo la cartella di casa: le cartelle di prova vanno sotto il progetto.
+- Compose e buildx sono plugin di Docker: Homebrew chiede di aggiungere a
+  `~/.docker/config.json` la riga `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]`.
+  Controllo: `docker buildx version` e `docker compose version`.
+- Con buildx l'immagine si costruisce con BuildKit, come in CI e sulla VM. Senza, Docker
+  ripiega sul vecchio builder con un avviso: il 12/12/2026 i due hanno dato la stessa
+  immagine (configurazione, utente 10001, `TZ=Europe/Rome`, file e librerie con le stesse
+  impronte, nessun segreto nella storia), ma il riferimento è BuildKit.
+- colima monta solo la cartella di casa: le cartelle di prova vanno sotto il progetto.
