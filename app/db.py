@@ -74,7 +74,8 @@ def database_url(test: bool = False, admin: bool = False) -> str:
 
 @cache
 def get_engine(test: bool = False) -> Engine:
-    return create_engine(database_url(test))
+    # Parametri nascosti negli errori: sono dati dei clienti, che non vanno nei log.
+    return create_engine(database_url(test), hide_parameters=True)
 
 
 def get_session(test: bool = False) -> Session:

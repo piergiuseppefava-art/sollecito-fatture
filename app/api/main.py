@@ -23,12 +23,14 @@ Ogni richiesta ha un limite di dimensione (app/api/limits.py).
 import hmac
 import logging
 import os
+import time
 from collections.abc import Callable, Iterator
 from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, Body, Depends, FastAPI, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app import logs
 from app.api.limits import BodyLimit
 from app.db import get_session
 from app.replies.actions import classify_all
@@ -63,6 +65,22 @@ _docs = {} if not production() else {"docs_url": None, "redoc_url": None, "opena
 app = FastAPI(title="Sollecito", version="0.1", **_docs)
 app.add_middleware(BodyLimit)
 log = logging.getLogger(__name__)
+logs.setup()
+QUIET = ("/static/", "/health", "/ready")  # controlli continui e file: solo rumore
+
+
+@app.middleware("http")
+async def access_log(request, call_next):
+    """Una riga per richiesta: metodo, percorso senza query string, esito, durata. Niente
+    IP, niente browser, niente parametri (ricerche, token del webhook)."""
+    start = time.monotonic()
+    response = await call_next(request)
+    path = request.url.path
+    if not path.startswith(QUIET):
+        log.info("richiesta", extra={"metodo": request.method, "percorso": path,
+                                     "stato": response.status_code,
+                                     "ms": round((time.monotonic() - start) * 1000)})  # fmt: skip
+    return response
 
 
 def classify_new_replies(sender: Sender | None) -> None:

@@ -35,6 +35,33 @@ dati reali va rivista con l'azienda del pilota e, se serve, con un consulente pr
 | Utenti dell'interfaccia | nome, email e accessi delle persone dell'azienda | |
 | Accessi sbagliati (`login_attempts`) | impronta SHA-256 di IP ed email di chi sbaglia l'accesso | dati ridotti al minimo, tenuti un'ora: l'impronta senza segreto si inverte provando i valori possibili, quindi resta un dato personale |
 
+## Log
+
+I log (`app/logs.py`) servono a capire cosa ha fatto il sistema, non chi ha scritto cosa:
+**nessun dato personale**. In produzione sono in JSON (`SOLLECITO_LOG=json`), una riga per
+evento.
+
+- **Contengono:** ora (UTC), livello, modulo, messaggio; per la giornata l'azienda (slug), il
+  passo, i conteggi e la durata; per le richieste web metodo, percorso, esito e durata. I
+  percorsi contengono al massimo numeri interni (`/clienti/123`), non nomi.
+- **Non contengono:** indirizzi email, testi e oggetti dei messaggi e delle risposte, IBAN,
+  query string delle richieste (contengono le ricerche, quindi nomi di clienti, e il token del
+  webhook), indirizzi IP, browser, parametri delle query SQL (`hide_parameters`).
+- **Come:** la regola è non passarli mai ai log. Come rete di sicurezza, email e IBAN si
+  coprono anche nei messaggi e nelle eccezioni (`[email]`, `[iban]`), e dei campi aggiuntivi
+  passano solo quelli di un elenco fisso. Un testo libero (per esempio una risposta copiata
+  in un messaggio d'errore) non si può riconoscere: per questo il nostro codice non mette mai
+  testi dei clienti nei messaggi delle eccezioni. Le librerie esterne scrivono solo da
+  WARNING in su (a INFO scrivono gli URL interi). Un test fa una giornata con un sollecito
+  inviato e una risposta classificata e controlla che nei log non ci siano né l'indirizzo, né
+  il testo della risposta, né l'IBAN.
+- **Dove e per quanto:** escono dai container verso journald della VM (driver `journald` di
+  Docker) e si tengono **30 giorni** (`MaxRetentionSec=30day`, docs/DEPLOY.md). Li legge solo
+  chi amministra la VM.
+- **Limite:** gli errori del database possono contenere un valore nel messaggio del server
+  (per esempio un vincolo violato). Email e IBAN vengono coperti; altri valori (un nome in un
+  campo troppo lungo) no. È raro e resta nei 30 giorni.
+
 ## Già fatto nel prototipo
 
 - Accesso con password (scrypt), sessioni con scadenza, tre ruoli; la sola lettura non può

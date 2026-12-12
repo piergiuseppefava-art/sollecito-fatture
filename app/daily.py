@@ -32,7 +32,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clock
+from app import clock, logs
 from app.config import ConfigError, TenantConfig, load_tenant_config
 from app.config.loader import CONFIG_DIR
 from app.db import bind_tenant, get_session
@@ -265,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
     which.add_argument("--tutte", action="store_true", help="tutte le aziende configurate")
     parser.add_argument("--oggi", type=date.fromisoformat, default=None)
     args = parser.parse_args(argv)
+    logs.setup()
     day = args.oggi or clock.working_day()
     days = run(tenant_slugs() if args.tutte else args.tenant, day)
     for d in days:
