@@ -19,15 +19,19 @@ Prototipo per aziende manifatturiere italiane, oggi provato **solo su dati sinte
 finte, un anno di fatture e movimenti). La parte di codice della sicurezza è fatta (accesso e
 ruoli, isolamento tra aziende nel database, limiti, conservazione dei dati personali); prima di
 caricare dati reali restano HTTPS, record DNS dell'invio, una copia fuori sede e cifrata dei
-backup (oggi restano 14 giorni sulla stessa VM) e gli accordi sulla privacy con l'azienda
-(`docs/GDPR.md`).
+backup (oggi restano 14 giorni sulla stessa VM), gli accordi sulla privacy con l'azienda
+(`docs/GDPR.md`) e un account d'invio del servizio per gli avvisi all'amministratore.
 
 **Da dove partire:** questa pagina per l'insieme (in inglese, per chi valuta il progetto: `README.md`), poi `docs/README.md` (cosa leggere e quando).
 Per vederlo funzionare: «Installazione» e la demo in «Avvio», qui sotto.
 
 **Limiti dichiarati** (elenco completo in inglese, «Known limitations» in `README.md`): solo
-dati sintetici; niente container, deploy, scheduler, monitoraggio e backup; tutto su una
-macchina (file su disco, invio dentro la richiesta, configurazione in YAML); elenchi paginati
+dati sintetici; messa in servizio pronta ma non ancora in uso (`docs/DEPLOY.md`: Docker
+Compose su una VM, giornata dal timer di systemd alle 8 e alle 15 ora di Roma, blocco per
+azienda, finestra d'invio, log JSON senza dati personali, `/health` e `/ready`, backup notturno
+con ripristino verificato, avviso all'amministratore se giornata o backup falliscono); una sola
+VM, nessun monitoraggio esterno oltre all'email d'avviso; tutto su una macchina (file su disco,
+invio dentro la richiesta, configurazione in YAML); elenchi paginati
 in memoria; la demo non verifica il mittente delle risposte; con un file di configurazione
 non valido il webhook risponde 503 e la risposta si salva solo se il servizio di posta
 continua a riprovare (oltre la sua finestra di ritentativi si perde; nessun allarme, solo il
@@ -125,7 +129,7 @@ uv run uvicorn app.api.main:app --port 8000               # http://127.0.0.1:800
 Per ricevere le risposte dai webhook di Mailpit:
 `mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit`.
 
-**Test:** `uv run pytest` (database di test ricreato ogni volta); l'anno intero simulato:
+**Test:** `uv run pytest` (939 test, database di test ricreato ogni volta); l'anno intero simulato:
 `uv run pytest -m lento`. Formattazione: `uv run ruff check . && uv run ruff format .`
 
 ### In produzione

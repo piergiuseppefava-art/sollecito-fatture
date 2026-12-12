@@ -58,7 +58,7 @@ it, not eyeballed.
 | Payment reconciliation | **0 wrong automatic matches** on 25 generated datasets; 98.5% of customer payments matched with no human input on the main dataset (1,700 of 1,726) |
 | Dunning engine, 12 months simulated day by day | **0 unjustified reminders**, 0 reminders on holidays or non-sending days, 0 skipped escalation levels |
 | Reply classification (Claude) | 100% on a held-out set of 60 replies, stable over 3 runs; 0 critical errors (a dispute is never read as a payment promise) |
-| Test suite | 777 tests (pytest, real PostgreSQL), including one with two concurrent connections, plus a slow test that replays a full year |
+| Test suite | 939 tests (pytest, real PostgreSQL), including concurrency tests with two connections, plus a slow test that replays a full year; CI also builds the Docker image and runs a day, a backup and a verified restore |
 
 ## Screenshots
 
@@ -136,9 +136,25 @@ This is a prototype, and it is honest to say where it stops:
 
 - **Synthetic data only.** It has never processed files from a real ERP or bank, which are
   usually messier than generated data.
-- **Not ready to operate.** No container or deploy scripts, no scheduler (the day starts from
-  a button in the interface or from the command line), no structured logging, monitoring or
-  error tracking, no backups; `/health` does not check the database.
+- **Operations: set up, not yet in service.** The deployment is described in
+  [`docs/DEPLOY.md`](docs/DEPLOY.md) and tested locally and in CI.
+  - In place:
+    - Docker Compose on one VM.
+    - A systemd timer starts the daily run at 08:00 and 15:00, Rome time.
+    - Each company has a lock, so two daily runs never overlap.
+    - Emails leave only inside a sending window (08:00-18:00 by default).
+    - JSON logs without email addresses, reply texts or IBANs.
+    - `/health` checks the process; `/ready` checks the database.
+    - A nightly backup, with a restore to an empty database that verifies the result.
+    - An email to the administrator if the daily run or the backup fails.
+  - Missing before real data:
+    - HTTPS;
+    - DNS records for sending;
+    - an encrypted off-site copy of the backups;
+    - a data processing agreement (DPA) with the company;
+    - a sending account of the service for the alerts (today they go through a company's
+      account).
+  - Limits that remain: one VM, and no external monitoring beyond the alert email.
 - **One machine.** Uploaded files and the archive live on local disk, emails are sent
   synchronously inside the HTTP request, and each company's configuration is a YAML file on
   the server.
@@ -177,7 +193,7 @@ for db in sollecito sollecito_test sollecito_demo; do createdb -O sollecito $db;
 cp .env.example .env          # database URLs; ANTHROPIC_API_KEY only for the AI features
 uv sync
 uv run alembic upgrade head
-uv run pytest                 # 777 tests, about 2 minutes
+uv run pytest                 # 939 tests, about 3 minutes
 ```
 
 Demo day (7 September of the synthetic year, about one minute to prepare, no API calls):
