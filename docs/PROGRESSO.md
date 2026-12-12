@@ -2576,3 +2576,40 @@ sempre tra stato calcolato in Python e in SQL.
   ~450 ms a costruire 48.000 oggetti ORM, il resto in cicli Python e ordinamento. Sonde:
   la stessa lettura come tuple 93 ms; aggregazione per fattura in SQL con pagina e totali
   86 ms (limite inferiore della strada b). Rate aperte: 9.029 su 25.701.
+
+### Terza revisione, blocco 2: strada (a) (2026-12-12)
+
+Scelta dell'utente: strada (a), interventi economici senza logica duplicata. La guardia di
+equivalenza passa prima e dopo ogni commit (anche il test lento sull'anno intero).
+- **ANALYZE a fine importazione** (fatture ed estratti; `import_dataset` e il caricamento di
+  un estratto una volta sola, dopo la riconciliazione). L'utente dell'app non è
+  proprietario: lo fa la funzione `sollecito_analyze()` (SECURITY DEFINER, elenco fisso di
+  tabelle, migrazione d7e1f3a9c204), che l'app può solo chiamare; scelta invece del
+  privilegio MAINTAIN, che permetterebbe anche REINDEX, CLUSTER e LOCK TABLE. Test: la
+  stima delle righe del pianificatore (`pg_class.reltuples`) coincide con le righe dopo
+  l'importazione (dati non salvati: solo l'import può averla aggiornata). Migrazione
+  applicata al principale e alla demo.
+- **Rate come tuple, aperte filtrate dal database** (`installment_lines`): colonne invece
+  di oggetti ORM, `open_only` nel `WHERE`, scadenza utile calcolata una volta per data.
+  Test: nessun oggetto ORM costruito, dal database solo le rate aperte, stesse righe.
+- **Indici:** nessuno. L'`EXPLAIN ANALYZE` della lettura delle rate (109 ms) mostra letture
+  complete delle tabelle (servono tutte le rate dell'azienda) e il tempo nell'ordinamento
+  di 25.701 righe; un indice non accorcerebbe nessuna delle due.
+
+Misure a 22.480 fatture (`scripts/misure/liste.py`, utente dell'app con RLS, mediana di 5;
+come proprietario i tempi sono uguali entro pochi ms):
+
+| | prima | dopo |
+|---|---:|---:|
+| `installment_lines` (tutte le rate) | 640 ms | 213 ms |
+| `installment_lines` (solo aperte) | 559 ms | 84 ms |
+| `invoice_rows` | 740 ms | 321 ms |
+| fatture: prima pagina | 811 ms | 401 ms |
+| fatture: «Scaduta», per stato, pagina 20 | 757 ms | 332 ms |
+| fatture: ricerca, 100 righe | 733 ms | 326 ms |
+| scadenzario: lista delle scadute | 607 ms | 110 ms |
+| scadenzario: calendario del mese | 599 ms | 100 ms |
+| clienti: prima pagina | 611 ms | 113 ms |
+
+La pagina fatture resta sulla soglia dei 400 ms fissata dall'utente: niente riscrittura in
+SQL; proposto un filtro predefinito, in attesa di decisione.
