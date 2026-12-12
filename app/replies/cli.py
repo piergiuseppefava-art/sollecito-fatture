@@ -25,6 +25,7 @@ from datetime import date
 
 from sqlalchemy import select
 
+from app import clock
 from app.config import ConfigError, load_tenant_config
 from app.db import bind_tenant, get_session
 from app.dunning.engine import DunningError
@@ -131,7 +132,7 @@ def main(argv: list[str] | None = None) -> None:
             if classifier is None:
                 sys.exit("Classificazione spenta (replies.enabled nella configurazione)")
             results = classify_pending(session, cfg, tenant, classifier,
-                                       args.al or date.today(), sender_from_env())  # fmt: skip
+                                       args.al or clock.today(), sender_from_env())  # fmt: skip
             session.commit()
             print_results(results)
             return

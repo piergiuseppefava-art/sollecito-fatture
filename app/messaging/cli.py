@@ -34,6 +34,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from app import clock
 from app.config import ConfigError, load_tenant_config
 from app.db import bind_tenant, get_session
 from app.messaging.compose import ComposeError, Composer, task_sheet
@@ -161,7 +162,7 @@ def main(argv: list[str] | None = None) -> None:
             return
         if cmd == "verifica-invio":
             msg = resolve_sending(session, tenant, args.messaggio, args.utente,
-                                  sent=args.partito, on=date.today())  # fmt: skip
+                                  sent=args.partito, on=clock.today())  # fmt: skip
             session.commit()
             outcome = (
                 "registrato come inviato"
@@ -172,15 +173,15 @@ def main(argv: list[str] | None = None) -> None:
             return
         if cmd in ("sospendi-invii", "riprendi-invii"):
             if cmd == "sospendi-invii":
-                pause_sending(session, tenant, args.utente, args.motivo, date.today())
+                pause_sending(session, tenant, args.utente, args.motivo, clock.today())
             else:
-                resume_sending(session, tenant, args.utente, date.today())
+                resume_sending(session, tenant, args.utente, clock.today())
             session.commit()
             print("Invii sospesi" if cmd == "sospendi-invii" else "Invii ripresi")
             return
         if cmd == "invia":
             result = Outbox(session, cfg, tenant, sender_from_env()).dispatch(
-                args.oggi or date.today(),
+                args.oggi or clock.today(),
                 confirmed_by=args.utente if args.conferma_volume else None,
             )
             session.commit()
@@ -189,7 +190,7 @@ def main(argv: list[str] | None = None) -> None:
         if cmd == "esiti":
             from app.sending.delivery import sync_delivery
 
-            result = sync_delivery(session, cfg, tenant, args.oggi or date.today())
+            result = sync_delivery(session, cfg, tenant, args.oggi or clock.today())
             session.commit()
             if result is None:
                 print("Nessun esito da leggere: questa azienda, qui, invia a Mailpit")
@@ -204,7 +205,7 @@ def main(argv: list[str] | None = None) -> None:
                 from app.replies.actions import classify_all
                 from app.replies.cli import print_results
 
-                print_results(classify_all(session, args.oggi or date.today(), sender))
+                print_results(classify_all(session, args.oggi or clock.today(), sender))
                 session.commit()
             return
         if cmd == "simula-risposta":
@@ -233,7 +234,7 @@ def main(argv: list[str] | None = None) -> None:
                   "poi `segna-inviata`")  # fmt: skip
             return
         if cmd == "segna-inviata":
-            mark_sent_manually(session, tenant, action, args.utente, date.today())
+            mark_sent_manually(session, tenant, action, args.utente, clock.today())
             session.commit()
             print(f"Azione {action.id} registrata come inviata")
             return

@@ -1,6 +1,6 @@
 """Contesto di ogni richiesta: database, chi è entrato, la sua azienda e la data di lavoro.
 
-La data di lavoro è oggi, o `SOLLECITO_OGGI` (demo su una data simulata).
+La data di lavoro è oggi a Roma, o `SOLLECITO_OGGI` (demo su una data simulata): `app.clock`.
 La sessione del database si apre per la richiesta e si chiude alla fine (`db`): i test la
 sostituiscono con quella del database di test (`app.dependency_overrides[db]`).
 """
@@ -13,6 +13,7 @@ from datetime import date
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.config import TenantConfig, load_tenant_config
 from app.db import database_url, get_session
 from app.models import Tenant
@@ -28,8 +29,7 @@ def db() -> Iterator[Session]:
 
 
 def working_day() -> date:
-    raw = os.environ.get("SOLLECITO_OGGI")
-    return date.fromisoformat(raw) if raw else date.today()
+    return clock.working_day()
 
 
 def is_demo() -> bool:

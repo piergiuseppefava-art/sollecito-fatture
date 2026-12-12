@@ -13,6 +13,7 @@ from datetime import date
 
 from sqlalchemy import select
 
+from app import clock
 from app.config import ConfigError, load_tenant_config
 from app.db import bind_tenant, get_session
 from app.models import Tenant
@@ -32,7 +33,7 @@ def main(argv: list[str] | None = None) -> None:
         cfg = load_tenant_config(args.tenant)
     except ConfigError as exc:
         sys.exit(str(exc))
-    on = args.al or date.today()
+    on = args.al or clock.today()
     session = get_session()
     try:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))

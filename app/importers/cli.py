@@ -15,11 +15,12 @@ import fnmatch
 import getpass
 import sys
 from collections import Counter
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.config import ConfigError, TenantConfig, load_tenant_config, sync_tenant
 from app.db import get_session, refresh_statistics
 from app.importers import bank, report
@@ -168,7 +169,7 @@ def print_report(session: Session, cfg: TenantConfig, tenant: Tenant, csv_path: 
         print(f"  {k}: {v}")
     lines = report.build_report(session, cfg, tenant)
     print(report.format_report(lines))
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = clock.now().strftime("%Y%m%d-%H%M%S")
     path = csv_path or ROOT / "data" / "reports" / f"anomalie_{cfg.slug}_{stamp}.csv"
     report.write_csv(lines, path)
     print(f"\nReport completo: {path}")
@@ -217,7 +218,7 @@ def main(argv: list[str] | None = None) -> None:
         elif args.command == "sblocca-estratto":
             try:
                 release_block(session, tenant, args.blocco, args.utente, args.motivo, args.nota,
-                              date.today())  # fmt: skip
+                              clock.today())  # fmt: skip
             except BankDataError as exc:
                 sys.exit(f"Errore: {exc}")
             session.commit()

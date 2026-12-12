@@ -29,6 +29,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app import clock
 from app.config import ConfigError, load_tenant_config
 from app.db import bind_tenant, get_session
 from app.dunning import manual
@@ -169,7 +170,7 @@ def main(argv: list[str] | None = None) -> None:
         cfg = load_tenant_config(args.tenant)
     except ConfigError as exc:
         sys.exit(f"Configurazione: {exc}")
-    today = args.oggi or date.today()
+    today = args.oggi or clock.today()
     session = get_session()
     try:
         tenant = session.scalar(select(Tenant).where(Tenant.slug == cfg.slug))

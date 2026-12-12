@@ -7,12 +7,13 @@ ricezione e classificazione delle risposte. Ogni passo è idempotente o rifiuta 
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.config import TenantConfig
 from app.db import refresh_statistics
 from app.dunning.engine import DayResult, run_day
@@ -46,7 +47,7 @@ def save_upload(cfg: TenantConfig, filename: str, data: bytes) -> Path:
     """Salva un file caricato dall'interfaccia (data/uploads/<azienda>/, fuori da git)."""
     safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(filename).name) or "file"
     # Il nome resta quello originale: il conto si riconosce dal nome del file.
-    folder = UPLOADS / cfg.slug / f"{datetime.now():%Y%m%d-%H%M%S-%f}"
+    folder = UPLOADS / cfg.slug / f"{clock.now():%Y%m%d-%H%M%S-%f}"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / safe
     path.write_bytes(data)

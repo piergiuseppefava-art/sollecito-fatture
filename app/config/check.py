@@ -12,6 +12,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from app import clock
 from app.config.loader import CONFIG_DIR, load_tenant_config
 from app.config.model import ConfigError, TenantConfig
 from app.messaging.templates import load_language
@@ -88,7 +89,7 @@ def warnings(cfg: TenantConfig, config_dir: Path = CONFIG_DIR) -> list[str]:
     if automatic:
         out.append(f"partono senza approvazione: {', '.join(automatic)}")
     d = mc.delivery
-    if d.guarded and d.live_from and date.today() >= first_month_end(d.live_from):
+    if d.guarded and d.live_from and clock.today() >= first_month_end(d.live_from):
         out.append(
             f"primo mese di invio reale finito il {first_month_end(d.live_from):%d/%m/%Y}: le "
             "protezioni restano finché non si scrive messaging.delivery.safeguards: false"

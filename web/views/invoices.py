@@ -12,13 +12,13 @@ import re
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 
-from app import pipeline
+from app import clock, pipeline
 from app.config import TenantConfig
 from app.importers.cli import import_invoices
 from app.importers.common import FileResult
@@ -329,7 +329,7 @@ def unpack(files: list[tuple[str, bytes]]) -> list[tuple[str, bytes]]:
 
 def save_files(cfg: TenantConfig, files: list[tuple[str, bytes]]) -> list[Path]:
     """In una cartella nuova di data/uploads/<azienda>/ (fuori da git), nomi ripuliti e unici."""
-    folder = pipeline.UPLOADS / cfg.slug / f"{datetime.now():%Y%m%d-%H%M%S-%f}-fatture"
+    folder = pipeline.UPLOADS / cfg.slug / f"{clock.now():%Y%m%d-%H%M%S-%f}-fatture"
     folder.mkdir(parents=True, exist_ok=True)
     paths, used = [], set()
     for name, data in files:

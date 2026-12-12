@@ -12,6 +12,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from app import clock
 from app.config import ConfigError, load_tenant_config
 from app.db import bind_tenant, get_session
 from app.models import Customer, Tenant
@@ -141,7 +142,7 @@ def main(argv: list[str] | None = None) -> None:
         p = sub.add_parser(name)
         p.add_argument("--tenant", required=True)
         if name == "scadenzario":
-            p.add_argument("--al", type=date.fromisoformat, default=date.today())
+            p.add_argument("--al", type=date.fromisoformat, default=clock.today())
             p.add_argument("--csv", type=Path, default=None, help="cartella per i CSV")
     args = parser.parse_args(argv)
     try:
