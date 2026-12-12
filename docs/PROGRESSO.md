@@ -2721,3 +2721,32 @@ docker, docker-compose; `~/.docker/config.json` per il plugin compose).
 Resta il passo 9: Dockerfile, `deploy/compose.yaml`, unità systemd (giornata alle 8 e alle
 15 ora di Roma, backup alle 2:30, `OnFailure=`), journald 30 giorni, `docs/DEPLOY.md`, job
 Docker in CI. Poi il blocco 4.
+
+### Terza revisione, blocco 3: passo 9, messa in servizio (2026-12-12)
+
+- **Immagine** (`Dockerfile`): due stadi, `uv sync --frozen --no-dev`, utente non root (uid
+  10001), `tzdata` e client di PostgreSQL 17 (PGDG), `SOLLECITO_LOG=json`, controllo di salute
+  su `/health`. Niente segreti né dati (controllato anche sulla storia dell'immagine).
+- **Compose** (`deploy/compose.yaml`): `db` senza porte verso l'esterno; `migrate` (utente
+  dell'app e migrazioni, come proprietario) prima del `web`; `web` su `127.0.0.1:8000`;
+  `giornata`, `backup`, `avviso` solo dai timer (profilo `attivita`). Segreti in due cartelle
+  montate su `/run/secrets` (scelta invece dei `secrets:` di Compose: i nomi delle credenziali
+  dell'invio cambiano per azienda); il web non vede mai quelle del proprietario. Log dei
+  container in journald (30 giorni, `deploy/journald/sollecito.conf`).
+- **Timer** (`deploy/systemd/`): giornata alle 8 e alle 15, backup alle 2:30, ora di Roma,
+  `Persistent=true`; uscita 75 non è un errore; `OnFailure=` lancia
+  `sollecito-avviso@.service` (ultime 80 righe del registro per email). Verificati con
+  `systemd-analyze` (colima e CI): le 8 di Roma sono le 6 UTC il 29/3 e le 7 UTC il 25/10.
+- **Provato in locale con colima**, da volumi vuoti: avvio, `/health`, `/ready`, log JSON
+  senza query string, nessun `.env` nel container, utente dell'app non superutente; dataset
+  ridotto importato, giornata (riepilogo «Invio fermo: estratti conto non aggiornati»),
+  rilanciata, backup e ripristino verificato su un database nuovo, anche con il comando della
+  guida (password in `PGPASSWORD`). L'avviso, senza servizio reale, esce con 1 e lo dice.
+- Trovato provando: un'azienda configurata ma non ancora importata faceva fallire la giornata
+  (un avviso a ogni giro): ora si salta e il riepilogo lo dice.
+- **CI**: job `docker` con la stessa sequenza e gli orari dei timer.
+- `docs/DEPLOY.md`: preparazione della VM, controlli, aggiornamento, backup e ripristino,
+  prova in locale.
+
+Restano prima dei dati reali: HTTPS (proxy sulla VM), DNS dell'invio, copia fuori sede
+cifrata dei backup, accordi sulla privacy. Poi il blocco 4 (piano da proporre).
