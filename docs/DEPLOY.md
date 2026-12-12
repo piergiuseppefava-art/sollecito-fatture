@@ -16,7 +16,7 @@ Prima dei dati reali restano: HTTPS (proxy sulla VM, sotto), record DNS dell'inv
 | `migrate` | utente dell'app (`scripts.db.ruolo_app`) e `alembic upgrade head`, come proprietario | a ogni `up`, prima del web |
 | `web` | uvicorn, utente dell'app, `127.0.0.1:8000` | sempre (`restart: unless-stopped`) |
 | `giornata` | `python -m app.daily --tutte`, utente dell'app | timer: 8:00 e 15:00 ora di Roma |
-| `backup` | `python -m scripts.ops.backup`, proprietario | timer: 2:30 ora di Roma |
+| `backup` | `python -m scripts.ops.backup`, proprietario | timer: 3:30 ora di Roma |
 | `avviso` | `python -m app.alerts`: email all'amministratore | quando giornata o backup falliscono |
 
 ## La giornata
@@ -126,9 +126,10 @@ aggiornamento con migrazioni, un backup a mano:
 
 ## Backup e ripristino
 
-Ogni notte alle 2:30: `pg_dump` di tutto il database e i file fuori dal database (copie dei
-file importati, caricamenti, configurazione delle aziende), con un manifest di righe e
-impronte; tenuti 14 giorni (`SOLLECITO_BACKUP_GIORNI` in `ambiente.env`).
+Ogni notte alle 3:30 (non tra le 2 e le 3, che col cambio dell'ora mancano o si ripetono):
+`pg_dump` di tutto il database e i file fuori dal database (copie dei file importati,
+caricamenti, configurazione delle aziende), con un manifest di righe e impronte; tenuti 14
+giorni (`SOLLECITO_BACKUP_GIORNI` in `ambiente.env`).
 
 Ripristino, sempre su un database **vuoto** (non sovrascrive mai), con verifica del risultato:
 

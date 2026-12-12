@@ -92,7 +92,7 @@ evento.
    una volta al mese da cron.
 5. **Hosting in UE** con disco e backup cifrati (cifratura a riposo), HTTPS (punto 5), accesso
    al server solo con chiave.
-6. **Backup:** fatto nel codice: ogni notte (02:30) database e file importati, tenuti 14 giorni
+6. **Backup:** fatto nel codice: ogni notte (03:30) database e file importati, tenuti 14 giorni
    sulla VM, con uno script che ripristina su un database vuoto e verifica il risultato
    (`scripts/ops/`, docs/DEPLOY.md). Un messaggio anonimizzato sparisce dai backup entro 14
    giorni, quando scade l'ultimo che lo contiene. Da fare prima dei dati reali: una copia

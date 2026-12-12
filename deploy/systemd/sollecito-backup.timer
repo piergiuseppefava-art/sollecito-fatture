@@ -1,8 +1,10 @@
 [Unit]
-Description=Sollecito: backup ogni notte alle 2:30 (ora di Roma)
+Description=Sollecito: backup ogni notte alle 3:30 (ora di Roma)
 
 [Timer]
-OnCalendar=*-*-* 02:30:00 Europe/Rome
+# Non tra le 2 e le 3: a fine marzo quell'ora non esiste e systemd salterebbe al giorno
+# dopo; a fine ottobre c'è due volte.
+OnCalendar=*-*-* 03:30:00 Europe/Rome
 Persistent=true
 
 [Install]

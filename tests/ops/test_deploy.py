@@ -97,9 +97,17 @@ def test_giornata_alle_8_e_alle_15_ora_di_roma():
     assert "run --rm -T giornata" in s["Service.ExecStart"][0]
 
 
-def test_backup_alle_2_30_con_avviso():
+def test_nessun_timer_nell_ora_del_cambio_dell_ora():
+    """Tra le 2 e le 3 di Roma: a marzo quell'ora non esiste (systemd salta al giorno dopo),
+    a ottobre c'è due volte."""
+    for name in ("sollecito-giornata.timer", "sollecito-backup.timer"):
+        for spec in unit(name)["Timer.OnCalendar"]:
+            assert not re.search(r" 02:\d\d:\d\d ", spec), (name, spec)
+
+
+def test_backup_alle_3_30_con_avviso():
     t = unit("sollecito-backup.timer")
-    assert t["Timer.OnCalendar"] == ["*-*-* 02:30:00 Europe/Rome"]
+    assert t["Timer.OnCalendar"] == ["*-*-* 03:30:00 Europe/Rome"]
     assert t["Timer.Persistent"] == ["true"]
     s = unit("sollecito-backup.service")
     assert s["Unit.OnFailure"] == ["sollecito-avviso@%n.service"]
