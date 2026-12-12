@@ -31,7 +31,9 @@ Compose su una VM, giornata dal timer di systemd alle 8 e alle 15 ora di Roma, b
 azienda, finestra d'invio, log JSON senza dati personali, `/health` e `/ready`, backup notturno
 con ripristino verificato, avviso all'amministratore se giornata o backup falliscono); una sola
 VM, nessun monitoraggio esterno oltre all'email d'avviso; tutto su una macchina (file su disco,
-invio dentro la richiesta, configurazione in YAML); elenchi paginati
+invio dentro la richiesta, configurazione in YAML); controllo dei tipi (mypy) solo su
+una parte del codice (il resto dopo il pilota); 15 funzioni oltre il tetto di complessità,
+escluse una per una; elenchi paginati
 in memoria; la demo non verifica il mittente delle risposte; con un file di configurazione
 non valido il webhook risponde 503 e la risposta si salva solo se il servizio di posta
 continua a riprovare (oltre la sua finestra di ritentativi si perde; nessun allarme, solo il
@@ -129,7 +131,7 @@ uv run uvicorn app.api.main:app --port 8000               # http://127.0.0.1:800
 Per ricevere le risposte dai webhook di Mailpit:
 `mailpit --webhook-url http://127.0.0.1:8000/webhooks/inbound/mailpit`.
 
-**Test:** `uv run pytest` (939 test, database di test ricreato ogni volta); l'anno intero simulato:
+**Test:** `uv run pytest` (953 test, database di test ricreato ogni volta); l'anno intero simulato:
 `uv run pytest -m lento`. Formattazione: `uv run ruff check . && uv run ruff format .`
 
 ### In produzione

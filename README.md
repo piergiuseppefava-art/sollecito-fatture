@@ -58,7 +58,7 @@ it, not eyeballed.
 | Payment reconciliation | **0 wrong automatic matches** on 25 generated datasets; 98.5% of customer payments matched with no human input on the main dataset (1,700 of 1,726) |
 | Dunning engine, 12 months simulated day by day | **0 unjustified reminders**, 0 reminders on holidays or non-sending days, 0 skipped escalation levels |
 | Reply classification (Claude) | 100% on a held-out set of 60 replies, stable over 3 runs; 0 critical errors (a dispute is never read as a payment promise) |
-| Test suite | 939 tests (pytest, real PostgreSQL), including concurrency tests with two connections, plus a slow test that replays a full year; CI also builds the Docker image and runs a day, a backup and a verified restore |
+| Test suite | 953 tests (pytest, real PostgreSQL), including concurrency tests with two connections, plus a slow test that replays a full year; CI also builds the Docker image and runs a day, a backup and a verified restore |
 
 ## Screenshots
 
@@ -161,9 +161,17 @@ This is a prototype, and it is honest to say where it stops:
 - **Small volumes.** Invoice lists and the receivables ledger load every instalment and
   paginate in memory: fine for a pilot with a few companies, not for tens of thousands of
   invoices each.
-- **Code.** A few very long functions (invoice detail, configuration parsing), configuration
-  validation written by hand, no static type checking in CI; comments, commit messages and
-  command names are in Italian.
+- **Code.**
+  - Type checking (mypy) runs in CI on part of the code only. It covers models, sending,
+    locks and login in strict mode, and receivables, reconciliation and dunning in normal
+    mode. The rest is planned for after the pilot.
+  - 15 functions are above the complexity limit (ruff C901, 15). Each one is excluded by
+    name with its reason, and new functions cannot exceed the limit. The two longest
+    (invoice detail, configuration parsing) have been split, each protected by expected
+    results on file.
+  - Configuration validation is written by hand. Pydantic was considered and not adopted:
+    error messages would no longer be in Italian, and values could be converted silently.
+  - Comments, commit messages and command names are in Italian.
 - **Demo vs production.** The demo does not verify the sender of customer replies (see above).
 - **Invalid configuration and replies.** If a company's configuration file is invalid, the
   reply webhook answers 503 to emails no valid company claims, so the mail service retries
@@ -193,7 +201,7 @@ for db in sollecito sollecito_test sollecito_demo; do createdb -O sollecito $db;
 cp .env.example .env          # database URLs; ANTHROPIC_API_KEY only for the AI features
 uv sync
 uv run alembic upgrade head
-uv run pytest                 # 939 tests, about 3 minutes
+uv run pytest                 # 953 tests, about 3 minutes
 ```
 
 Demo day (7 September of the synthetic year, about one minute to prepare, no API calls):

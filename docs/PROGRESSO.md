@@ -2821,3 +2821,112 @@ cifrata dei backup, accordi sulla privacy. Poi il blocco 4 (piano da proporre).
 - Immagine di 589 MB. `/etc/timezone` dell'immagine dice UTC: non conta, perché `TZ` e
   `app/clock.py` usano Europe/Rome in modo esplicito.
 - Blocco 4 (mypy, funzioni lunghe): piano da proporre e far confermare prima di iniziare.
+
+### Terza revisione, blocco 4: qualità del codice (2026-12-12)
+
+**Commit**, in ordine:
+
+- `ff0f6e0` Controllo dei tipi: mypy in CI su models, sending, locks, auth, attempts
+- `e704720` Guardia su file del dettaglio fattura
+- `22e3907` Dettaglio fattura diviso per parti della cronologia
+- `352581d` Guardia su file della configurazione
+- `95f5bc8` Lettura della configurazione divisa per sezione
+- `c12b501` Complessità: regola C901 di ruff con tetto 15
+- `e5942df` Controllo dei tipi: app/receivables (modalità normale)
+- `1f70a47` Controllo dei tipi: app/reconciliation (modalità normale)
+- `8d88edd` Controllo dei tipi: app/dunning (modalità normale)
+- questo commit: README, CLAUDE.md e progresso
+
+**Controllo dei tipi (mypy).**
+
+- Dipendenze di sviluppo: `mypy`, `types-PyYAML`, `lxml-stubs`, `types-reportlab`. Non
+  entrano nell'immagine Docker: controllato nel job `docker` della CI.
+- Moduli controllati:
+  - con le opzioni di `--strict` (date una per una: `strict` non si dà per modulo):
+    `app/models`, `app/sending`, `app/locks.py`, `web/auth.py`, `web/attempts.py`;
+  - in modalità normale: `app/receivables`, `app/reconciliation`, `app/dunning`.
+- `app/sending` è controllato con `--strict`, che comprende la modalità normale. La
+  conferma diceva sia «--strict sui 5 moduli iniziali» sia «normale su sending»: ho
+  applicato la regola più stretta.
+- Errori corretti: 56 nei moduli iniziali, poi 3, 31 e 22. Nessun bug trovato; sono:
+  - annotazioni mancanti;
+  - campi facoltativi nel database che in quei punti ci sono sempre;
+  - variabili riusate con tipi diversi;
+  - conteggi che mypy vede come possibili `None`.
+- Dove la riga c'è per chiave esterna: `session.get_one` o `.one()`.
+- Nel motore dei solleciti, `required(valore, cosa)`: se il valore manca dà un errore con il
+  nome del campo, mai un valore di ripiego che sposterebbe una data.
+- Unico `type: ignore`: in `app/logs.py`, con codice e motivo. Un test vieta quelli senza.
+- **Gli altri moduli dopo il pilota:**
+
+  | Moduli | Errori misurati il 12/12 (modalità normale) |
+  | --- | --- |
+  | messaging | 53 |
+  | web/views | 37 |
+  | reporting | 27 |
+  | importers | 18 |
+  | replies | 18 |
+  | api, config | 5 ciascuno |
+  | web/routes | 4 |
+  | web/main, web/cli | 3 ciascuno |
+  | privacy | 2 |
+  | daily, pipeline | 1 ciascuno |
+
+**Funzioni lunghe.**
+
+- Prima di dividerle, due guardie nuove con i risultati attesi su file, mai rigenerati in CI.
+  Gli aiuti comuni a tutte le guardie stanno in `tests/expected.py`.
+- **Dettaglio fattura:** il dettaglio di ogni fattura del dataset ridotto. Ai dati si
+  aggiungono, con ore fisse, un sollecito inviato, risposta e promessa nella stessa pratica,
+  un blocco tolto e una nota. Le ore sono in UTC: il fuso di PostgreSQL cambia da una
+  macchina all'altra.
+- **Configurazione:**
+  - per lorvani, valbruna e il modello, il risultato completo della lettura, tipi compresi;
+  - per 48 file sbagliati, il messaggio esatto;
+  - l'ordine dei controlli: per ogni caso, un file con quell'errore e tutti quelli dopo.
+- Provato che le guardie fermano i cambiamenti: un ordine della cronologia, un titolo, una
+  tupla diventata lista, un controllo spostato.
+- **`invoice_detail`:** da 202 righe e complessità 89 a 40 righe e complessità 9, più
+  funzioni per parte della cronologia (nessuna sopra 13). Parti e query nello stesso ordine
+  di prima.
+- **`_parse`:** da 162 righe e complessità 72 a 55 righe e complessità 13, più funzioni
+  per sezione (nessuna sopra 13). Controlli nello stesso ordine.
+- `_dunning` e `check.summary` restano come sono (decisione del 12/12).
+- **Regola C901 di ruff con tetto 15.** Le 15 funzioni di oggi sopra il tetto (11 in `app/`,
+  4 in `synthetic/`) sono escluse una per una con `# noqa: C901  # motivo`.
+  `tests/core/test_complexity.py` controlla che le esclusioni siano esattamente quelle
+  necessarie, ognuna con il motivo.
+- Ruff conta la complessità in modo diverso da radon (`_parse` per radon aveva 72).
+- Ho scartato RUF100 (esclusioni inutili) perché segnalava 31 `noqa` vecchi in `scripts/` e
+  `tests/`, fuori da questo blocco.
+
+**Pydantic: non adottato (decisione del 12/12).** La validazione scritta a mano resta.
+
+- **Guadagno:** circa il 20% delle righe di `schema.py`, `loader.py` e `model.py` (250–350
+  su circa 1.400).
+- **Messaggi:** Pydantic li dà in inglese. Oggi sono in italiano per chi configura
+  un'azienda, con il percorso e il suggerimento della chiave più simile. Mantenerli vorrebbe
+  dire tradurre circa 25 tipi d'errore.
+- **Conversioni silenziose:** in modalità normale `"1"` diventa `1` e un numero decimale
+  diventa `Decimal`, contro la regola «mai float». Servirebbe la modalità stretta campo per
+  campo.
+- **Copie modificate:** circa 40 punti usano `dataclasses.replace`. Con Pydantic
+  diventerebbe `model_copy`, che non rivalida i valori.
+- **Il problema vero** (`_parse` troppo lunga) è già risolto dalla divisione.
+- **Quando riparlarne:** se la configurazione diventa modificabile dall'interfaccia, o se le
+  aziende diventano molte.
+
+**Test:** 953, più quello lento sull'anno intero, che è passato dopo le modifiche al motore
+dei solleciti.
+
+**Punti aperti.**
+
+- mypy sugli altri moduli dopo il pilota (tabella sopra).
+- Le 15 funzioni escluse da C901 si dividono quando si toccano.
+- I punti aperti del blocco 3 restano:
+  - HTTPS;
+  - DNS dell'invio;
+  - copia fuori sede cifrata dei backup;
+  - DPA;
+  - account d'invio del servizio per gli avvisi;
+  - prova a mano di `docs/DEPLOY.md`, ferma al passo a.

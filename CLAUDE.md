@@ -60,7 +60,11 @@ e rispetta il criterio "Finita quando" di ogni fase.
   · verifica allineamento modelli/schema: `uv run alembic check`
   (vista e trigger sono scritti a mano nella migrazione, non da autogenerate)
 - Test: `uv run pytest` (usa `TEST_DATABASE_URL`, ricrea lo schema del database `*_test`)
-- Lint e formattazione: `uv run ruff check . && uv run ruff format .`
+- Lint e formattazione: `uv run ruff check . && uv run ruff format .` (complessità: C901, tetto 15;
+  le funzioni di oggi escluse una per una con `# noqa: C901  # motivo`, vedi `tests/core/test_complexity.py`)
+- Tipi: `uv run mypy` (moduli in `[tool.mypy]` di `pyproject.toml`; `type: ignore` solo con codice e motivo)
+- Guardie con i risultati attesi su file (elenchi, dettaglio fattura, configurazione): rigenerare solo
+  in locale e rivedere il diff: `SOLLECITO_AGGIORNA_ATTESI=1 uv run pytest tests/web/test_web_lists_expected.py tests/config`
 - Vulnerabilità note delle librerie (manda nomi e versioni a PyPI/OSV):
   `uv export --frozen --no-hashes --no-emit-project --all-groups > /tmp/req.txt && uvx pip-audit -r /tmp/req.txt --disable-pip --no-deps`
 - Verifica Fase 1: `uv run python -m scripts.esempio_residui` (`--commit` per salvare i dati)
