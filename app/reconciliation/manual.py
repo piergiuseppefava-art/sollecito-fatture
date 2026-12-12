@@ -278,8 +278,10 @@ def decide_iban(ctx: Context, row_id: int, accept: bool) -> CustomerBankAccount:
 
 
 def _customer_of(ctx: Context, installment_id: int) -> int:
-    return ctx.session.scalar(
+    """Il cliente della rata (c'è sempre: l'allocazione la richiama)."""
+    customer_id: int = ctx.session.execute(
         select(ib.c.customer_id).where(
             ib.c.tenant_id == ctx.tenant.id, ib.c.installment_id == installment_id
         )
-    )
+    ).scalar_one()
+    return customer_id

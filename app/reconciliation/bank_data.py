@@ -84,7 +84,7 @@ def coverage(session: Session, cfg: TenantConfig, tenant: Tenant) -> dict[str, d
 
 def unprocessed_count(session: Session, tenant: Tenant, day: date) -> int:
     """Movimenti degli estratti importati che la riconciliazione non ha ancora elaborato."""
-    return session.scalar(
+    count = session.scalar(
         select(func.count(BankTransaction.id)).where(
             BankTransaction.tenant_id == tenant.id,
             BankTransaction.source_file_id.is_not(None),
@@ -97,6 +97,7 @@ def unprocessed_count(session: Session, tenant: Tenant, day: date) -> int:
             .exists(),
         )
     )
+    return count or 0  # un conteggio: mai None
 
 
 def bank_data_status(session: Session, cfg: TenantConfig, tenant: Tenant, day: date
@@ -215,7 +216,7 @@ def queued_payments(session: Session, tenant: Tenant, until: date
         )
         .order_by(BankTransaction.booking_date, BankTransaction.id)
     ).all()
-    return [tuple(r) for r in rows]
+    return [(tx, customer) for tx, customer in rows]
 
 
 # --- Ri.Ba.: esito della banca -----------------------------------------------------------

@@ -330,7 +330,7 @@ class Reconciler:
         seq_hint = find_installment_seq(text)
         effect = parse_riba_effect(text, self.rc.riba_effect_pattern)
         due_hint = effect.due_date if effect else None
-        base = {"customer_id": ident.customer_id, "customer_match": ident.how}
+        base: dict[str, Any] = {"customer_id": ident.customer_id, "customer_match": ident.how}
         notes: list[str] = []
         if ident.conflict:
             notes.append(ident.conflict)
@@ -350,7 +350,7 @@ class Reconciler:
             items = self.open_items(tx.booking_date, customer_id=ident.customer_id)
             combo, kind, why = self.level2_combination(items, amount, text)
             other = self.cited_elsewhere(text, items, combo) if combo is not None else None
-            if other:
+            if other and combo is not None:  # other c'è solo con combo
                 notes.append(f"la causale sembra citare la fattura {other}, diversa")
                 return Decision(
                     category,
@@ -438,7 +438,8 @@ class Reconciler:
         numbers = [i.number for i in invoices]
         customers = {i.customer_id for i in invoices}
         cid = customers.pop() if len(customers) == 1 else None
-        base = dict(customer_id=cid, customer_match="fattura", details={"fatture": numbers})
+        base: dict[str, Any] = dict(customer_id=cid, customer_match="fattura",
+                                    details={"fatture": numbers})  # fmt: skip
         if not items:
             notes.append(f"fatture citate già pagate ({', '.join(numbers)})")
             return None
@@ -532,9 +533,9 @@ class Reconciler:
 
         def cited(number: str) -> bool:
             parts = number_parts(number, self.cfg.invoice_numbering)
-            return bool(parts) and any(
-                n == parts[0] and (y is None or y == parts[1]) for n, y in variants
-            )
+            if not parts:
+                return False
+            return any(n == parts[0] and (y is None or y == parts[1]) for n, y in variants)
 
         if any(cited(i.invoice_number) for i in combo):
             return None
@@ -588,15 +589,14 @@ class Reconciler:
                         n == parts[0] and (y is None or y == parts[1]) for n, y in variants
                     ):
                         hits.append((cid, inv_items))
-            exact = [(c, its) for c, its in hits if unique_subset(its, amount) is not None]
+            exact = [(c, s) for c, its in hits if (s := unique_subset(its, amount)) is not None]
             if len(exact) == 1:
-                cid, its = exact[0]
-                combo = unique_subset(its, amount)
+                cid, subset = exact[0]
                 return proposal(
                     "numero_variante",
                     "numero fattura scritto in un altro formato",
                     cid,
-                    [(i, i.residual) for i in combo],
+                    [(i, i.residual) for i in subset],
                 )
             partial = [(c, its) for c, its in hits if amount < sum((i.residual for i in its), ZERO)]
             if not exact and len(partial) == 1:
@@ -859,12 +859,12 @@ class Reconciler:
         self.session.flush()
 
     def mark_refunded(self, tx: BankTransaction, d: Decision) -> None:
-        credit_result = self.session.scalar(
+        credit_result = self.session.scalars(  # c'è sempre: è il movimento restituito
             select(ReconciliationResult).where(
                 ReconciliationResult.tenant_id == self.tenant.id,
                 ReconciliationResult.bank_transaction_id == d.related_transaction_id,
             )
-        )
+        ).one()
         credit_result.outcome = Out.REFUNDED
         credit_result.related_transaction_id = tx.id
         credit_result.reason = (credit_result.reason or "") + "; restituito al cliente"
