@@ -90,7 +90,7 @@ def show(session, msg: Message) -> None:
     print(msg.body_text or "")
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> None:  # noqa: C901  # un ramo per comando
     parser = argparse.ArgumentParser(description="Risposte dei clienti: classificazione e coda")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("classifica", "coda", "mostra", "chiudi", "riclassifica", "collega",

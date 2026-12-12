@@ -134,7 +134,7 @@ def parse_targets(values: list[str]) -> list[tuple[int, Decimal | None]]:
     return out
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> None:  # noqa: C901  # un ramo per comando
     parser = argparse.ArgumentParser(description="Riconciliazione incassi")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("esegui", "coda", "conferma", "rifiuta", "abbina", "ignora", "annulla", "iban"):

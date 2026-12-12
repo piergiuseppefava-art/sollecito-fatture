@@ -80,7 +80,7 @@ def _read(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def evaluate(session: Session, cfg: TenantConfig, tenant: Tenant, folder: Path) -> Evaluation:
+def evaluate(session: Session, cfg: TenantConfig, tenant: Tenant, folder: Path) -> Evaluation:  # noqa: C901  # misura sui dati sintetici
     truth = folder / "verita"
     movements = {(r["conto"], r["riferimento"]): r for r in _read(truth / "movimenti.csv")}
     truth_allocs: dict[tuple[str, str], list[tuple]] = defaultdict(list)

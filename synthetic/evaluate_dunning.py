@@ -128,7 +128,7 @@ class Evaluation:
     notices: Counter = field(default_factory=Counter)  # avvisi per tipo
 
 
-def evaluate(
+def evaluate(  # noqa: C901  # misura sui dati sintetici
     session: Session,
     cfg: TenantConfig,
     tenant: Tenant,

@@ -38,7 +38,13 @@ target-version = "py312"
 extend-exclude = ["alembic/versions"]  # migrazioni generate, congelate
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+# C901: complessità oltre 15 vietata per le funzioni nuove; le 15 di oggi sono escluse una
+# per una con `# noqa: C901` (terza revisione, blocco 4). Che le esclusioni siano proprio
+# quelle (né di più né di meno) lo controlla tests/core/test_complexity.py.
+select = ["E", "F", "I", "B", "UP", "C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
 
 [tool.mypy]
 python_version = "3.12"

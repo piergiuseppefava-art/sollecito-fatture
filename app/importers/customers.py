@@ -151,7 +151,7 @@ def _email(text: str | None) -> str | None:
     return text.lower() if text else None
 
 
-def handle_customers_csv(
+def handle_customers_csv(  # noqa: C901  # da dividere quando si tocca
     session: Session,
     cfg: TenantConfig,
     tenant: Tenant,

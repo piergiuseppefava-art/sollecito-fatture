@@ -151,7 +151,7 @@ def _friday(d: date) -> date:
     return d + timedelta(days=(4 - d.weekday()) % 7) if d.weekday() <= 4 else d
 
 
-def parse_promised_date(fragment: str | None, received: date) -> date | None:
+def parse_promised_date(fragment: str | None, received: date) -> date | None:  # noqa: C901  # una forma di data per ramo
     """Espressione della data scritta dal cliente -> data, o None se non interpretabile."""
     if not fragment:
         return None

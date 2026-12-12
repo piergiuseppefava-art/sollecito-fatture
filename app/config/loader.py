@@ -455,7 +455,7 @@ def _quiet_period(value: Any, where: str) -> tuple[int, int, int, int]:
     return m1, d1, m2, d2
 
 
-def _dunning(raw: dict, force_all: bool = False) -> DunningConfig:
+def _dunning(raw: dict, force_all: bool = False) -> DunningConfig:  # noqa: C901  # resta com'è (blocco 4)
     levels: list[EscalationLevel] = []
     for i, e in enumerate(raw.get("escalation") or []):
         where = f"dunning.escalation[{i}]"

@@ -153,7 +153,7 @@ def check_camt053(path: Path, account: str, txs: dict[tuple[str, str], Decimal])
     return errors
 
 
-def validate_dataset(out_dir: Path) -> list[str]:
+def validate_dataset(out_dir: Path) -> list[str]:  # noqa: C901  # controllo dei dati sintetici
     from synthetic.generate import load_tenant
 
     errors: list[str] = []

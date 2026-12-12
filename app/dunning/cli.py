@@ -131,7 +131,7 @@ def _amount(text: str | None) -> Decimal | None:
         raise DunningError(f"importo non valido: {text!r}") from exc
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> None:  # noqa: C901  # un ramo per comando
     parser = argparse.ArgumentParser(description="Solleciti: motore di escalation")
     sub = parser.add_subparsers(dest="command", required=True)
     names = ("esegui", "azioni", "pratiche", "approva", "scarta", "blocca", "sblocca", "promessa",

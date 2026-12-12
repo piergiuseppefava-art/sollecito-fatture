@@ -32,7 +32,7 @@ def _pick(rng: Random, case: str, candidates: list, k: int) -> list:
     return rng.sample(candidates, k)
 
 
-def assign_cases(
+def assign_cases(  # noqa: C901  # generatore dei dati sintetici
     rng: Random, params: Params, customers: list[Customer], invoices: list[Document]
 ) -> tuple[list[Document], list[Scenario]]:
     """Segna rate/documenti/clienti con i casi forzati.

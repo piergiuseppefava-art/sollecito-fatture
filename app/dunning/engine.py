@@ -336,7 +336,7 @@ class DunningEngine:
 
     # --- un cliente ----------------------------------------------------------------------
 
-    def _customer(self, st: CustomerState) -> None:
+    def _customer(self, st: CustomerState) -> None:  # noqa: C901  # da dividere quando si tocca
         cid = st.customer_id
         case = self.cases.get(cid)
         self._check_promises(st)

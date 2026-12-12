@@ -302,7 +302,7 @@ class Decision:
         }
 
 
-def decide(
+def decide(  # noqa: C901  # regole in fila, da dividere quando si tocca
     answer: ModelAnswer,
     subject: str | None,
     text: str,

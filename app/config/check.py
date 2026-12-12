@@ -43,7 +43,7 @@ def first_month_end(start: date) -> date:
     raise AssertionError
 
 
-def warnings(cfg: TenantConfig, config_dir: Path = CONFIG_DIR) -> list[str]:
+def warnings(cfg: TenantConfig, config_dir: Path = CONFIG_DIR) -> list[str]:  # noqa: C901  # un avviso per ramo, in fila
     """Cose che il file permette ma che conviene guardare prima di partire."""
     out = []
     dc, mc = cfg.dunning, cfg.messaging
@@ -136,7 +136,7 @@ def delivery_line(cfg: TenantConfig) -> str:
     return text
 
 
-def summary(cfg: TenantConfig) -> str:
+def summary(cfg: TenantConfig) -> str:  # noqa: C901  # resta com'è (blocco 4)
     dc, mc, sc, rc = cfg.dunning, cfg.messaging, cfg.scheduling, cfg.replies
     lines = [f"{cfg.legal_name} ({cfg.slug}) — P.IVA {cfg.vat_country}{cfg.vat_number}", ""]
     add = lines.append

@@ -97,7 +97,7 @@ def print_message(msg: Message, html: bool) -> None:
     print(msg.body_html if html else msg.body_text)
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> None:  # noqa: C901  # un ramo per comando
     parser = argparse.ArgumentParser(description="Messaggi: testi, invio, ricezione")
     sub = parser.add_subparsers(dest="command", required=True)
     names = ("genera", "mostra", "invia", "ricevi", "simula-risposta", "esporta-pec",
