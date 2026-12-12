@@ -74,3 +74,75 @@ jobs:
 
       - name: Test
         run: uv run pytest
+
+  # Messa in servizio (docs/DEPLOY.md): immagine, Compose, giornata, backup e ripristino
+  # verificato come sulla VM, più gli orari dei timer di systemd.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SOLLECITO_ETC: ${{ github.workspace }}/../prova/etc
+      SOLLECITO_BACKUP: ${{ github.workspace }}/../prova/backup
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unità systemd e orari in ora di Roma (anche col cambio dell'ora)
+        run: |
+          cd deploy/systemd
+          systemd-analyze verify ./sollecito-giornata.service ./sollecito-giornata.timer \
+            ./sollecito-backup.service ./sollecito-backup.timer ./sollecito-avviso@.service
+          check() { systemd-analyze calendar --base-time="$1" "$2" | grep -q "(in UTC): $3"; }
+          check "2026-03-28 12:00 UTC" "*-*-* 08:00:00 Europe/Rome" "Sun 2026-03-29 06:00:00 UTC"
+          check "2026-10-24 12:00 UTC" "*-*-* 08:00:00 Europe/Rome" "Sun 2026-10-25 07:00:00 UTC"
+          check "2026-10-24 12:00 UTC" "*-*-* 15:00:00 Europe/Rome" "Sat 2026-10-24 13:00:00 UTC"
+          check "2026-03-28 12:00 UTC" "*-*-* 02:30:00 Europe/Rome" "Sun 2026-03-29 00:30:00 UTC"
+
+      - name: Immagine senza segreti
+        run: |
+          docker compose -f deploy/compose.yaml build
+          docker run --rm --entrypoint sh sollecito:latest -c \
+            'id -u | grep -qx 10001 && test ! -e /app/.env && test ! -e /app/tests && test ! -e /app/config/tenants'
+          ! docker history --no-trunc --format '{{.CreatedBy}}' sollecito:latest \
+            | grep -iE 'password|token|api_key|database_url'
+
+      - name: Segreti e configurazione di prova (usa e getta)
+        run: |
+          set -eu
+          mkdir -p "$SOLLECITO_ETC"/segreti/app "$SOLLECITO_ETC"/segreti/proprietario \
+            "$SOLLECITO_ETC"/config/tenants "$SOLLECITO_BACKUP"
+          pw=$(openssl rand -hex 16); apw=$(openssl rand -hex 16)
+          own="$SOLLECITO_ETC/segreti/proprietario"; app="$SOLLECITO_ETC/segreti/app"
+          printf '%s' "$pw" > "$own/POSTGRES_PASSWORD"
+          printf 'postgresql+psycopg://sollecito:%s@db:5432/sollecito' "$pw" > "$own/DATABASE_URL"
+          printf 'postgresql://sollecito:%s@db:5432/postgres' "$pw" > "$own/PG_ADMIN_URL"
+          printf 'postgresql+psycopg://sollecito_app:%s@db:5432/sollecito' "$apw" > "$own/DATABASE_URL_APP"
+          cp "$own/DATABASE_URL_APP" "$app/"
+          openssl rand -hex 32 > "$app/WEBHOOK_TOKEN"
+          cp config/tenants/lorvani.yaml "$SOLLECITO_ETC/config/tenants/"
+          cp config/servizio.yaml "$SOLLECITO_ETC/config/"
+          chmod -R a+rX "$SOLLECITO_ETC"; chmod 777 "$SOLLECITO_BACKUP"
+
+      - name: Avvio, giornata, backup e ripristino verificato
+        run: |
+          set -euo pipefail
+          dc() { docker compose -f deploy/compose.yaml "$@"; }
+          dc up -d --wait web
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/ready | grep -q pronto
+          dc run --rm -T backup python -m synthetic.generate --small --seed 11 > /dev/null
+          dc run --rm -T backup python -m app.importers.cli dataset --tenant lorvani \
+            /app/data/synthetic/seed-11 > /dev/null
+          dc --profile attivita run --rm -T giornata | tee giornata.txt
+          grep -q "Invio fermo: estratti conto non aggiornati" giornata.txt
+          dc --profile attivita run --rm -T giornata > /dev/null  # rilanciata: nessun errore
+          dc --profile attivita run --rm -T backup
+          dc exec -T db psql -U sollecito -d postgres -qc 'CREATE DATABASE sollecito_ripristino'
+          name=$(ls "$SOLLECITO_BACKUP" | head -1)
+          dc --profile attivita run --rm -T backup sh -c "PGPASSWORD=\$(cat /run/secrets/POSTGRES_PASSWORD) \
+            python -m scripts.ops.ripristina /backup/$name \
+            --verso postgresql+psycopg://sollecito@db/sollecito_ripristino --file /backup/ripristino-file"
+
+      - name: Registro dei container
+        if: failure()
+        run: docker compose -f deploy/compose.yaml logs --no-color | tail -200
