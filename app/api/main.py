@@ -25,14 +25,17 @@ import logging
 import os
 import time
 from collections.abc import Callable, Iterator
+from functools import cache
 from typing import Annotated, Any
 
 from fastapi import BackgroundTasks, Body, Depends, FastAPI, Header, HTTPException, Query
+from fastapi.responses import JSONResponse
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
 from app import logs
 from app.api.limits import BodyLimit
-from app.db import get_session
+from app.db import database_url, get_session
 from app.replies.actions import classify_all
 from app.replies.inbound import (
     InboundResult,
@@ -139,7 +142,32 @@ def _answer(result: InboundResult) -> dict[str, Any]:
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    """Il processo risponde (non tocca il database: con il database giù non va riavviato)."""
     return {"stato": "ok"}
+
+
+READY_ARGS = {"connect_timeout": 2}
+
+
+@cache
+def ready_engine() -> Engine:
+    """Una connessione piccola e con un limite di tempo, solo per /ready."""
+    return create_engine(database_url(), hide_parameters=True, pool_size=1, max_overflow=0,
+                         pool_pre_ping=True, connect_args=READY_ARGS)  # fmt: skip
+
+
+@app.get("/ready")
+def ready() -> JSONResponse:
+    """Pronto a lavorare: il database risponde entro 2 secondi. Nessun dettaglio dell'errore
+    nella risposta (indirizzi, utenti): chi amministra lo trova nei log."""
+    try:
+        with ready_engine().connect() as conn:
+            conn.execute(text("SET LOCAL statement_timeout = 2000"))
+            conn.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001 - qualunque errore: non pronto
+        log.warning("database non raggiungibile: %s", type(exc).__name__)
+        return JSONResponse({"stato": "database non raggiungibile"}, status_code=503)
+    return JSONResponse({"stato": "pronto"})
 
 
 @app.post("/webhooks/inbound/mailpit", dependencies=[Depends(dev_only), Depends(check_token)])
