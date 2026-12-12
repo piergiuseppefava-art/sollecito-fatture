@@ -40,6 +40,9 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON alembic_version FROM {APP_ROLE};
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {APP_ROLE};
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {APP_ROLE};
+IF to_regprocedure('sollecito_analyze()') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION sollecito_analyze() TO {APP_ROLE};
+END IF;
 END IF;
 END $$;
 """
@@ -82,6 +85,13 @@ def get_session(test: bool = False) -> Session:
 
 TENANT_SETTING = "sollecito.tenant_id"
 _SET_TENANT = text("SELECT set_config(:name, :value, true)")  # true: vale per la transazione
+
+
+def refresh_statistics(session: Session) -> None:
+    """ANALYZE delle tabelle scritte dalle importazioni (`sollecito_analyze()`, migrazione
+    d7e1f3a9c204): vale anche per l'utente dell'app, che non è proprietario. Nella stessa
+    transazione: le statistiche contano anche le righe appena scritte."""
+    session.execute(text("SELECT sollecito_analyze()"))
 
 
 def bind_tenant(session: Session, tenant_id: int) -> None:

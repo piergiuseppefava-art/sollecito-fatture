@@ -161,3 +161,13 @@ def test_l_azienda_si_ricorda_a_ogni_transazione(engine):
                 owner.execute(text("DELETE FROM customers WHERE tenant_id = :t"), {"t": tenant})
                 owner.execute(text("DELETE FROM tenants WHERE id = :t"), {"t": tenant})
     app_engine.dispose()
+
+
+def test_l_app_aggiorna_le_statistiche_solo_con_la_funzione(app_conn):
+    """L'utente dell'app non è proprietario: un ANALYZE diretto verrebbe saltato (solo un
+    avviso). `sollecito_analyze()` lo fa per lui su un elenco fisso di tabelle; non può
+    cambiarla né sostituirla."""
+    app_conn.execute(text("SELECT sollecito_analyze()"))
+    assert denied(app_conn, "CREATE OR REPLACE FUNCTION sollecito_analyze() RETURNS void "
+                            "LANGUAGE sql AS 'SELECT 1'")  # fmt: skip
+    assert denied(app_conn, "ALTER FUNCTION sollecito_analyze() SECURITY INVOKER")

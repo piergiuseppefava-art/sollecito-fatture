@@ -21,7 +21,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.config import ConfigError, TenantConfig, load_tenant_config, sync_tenant
-from app.db import get_session
+from app.db import get_session, refresh_statistics
 from app.importers import bank, report
 from app.importers.common import FileResult, run_file
 from app.importers.customers import handle_customers_csv
@@ -52,7 +52,10 @@ def invoice_files(paths: list[Path]) -> list[Path]:
     return out
 
 
-def import_invoices(session: Session, cfg: TenantConfig, tenant: Tenant, paths: list[Path]):
+def import_invoices(session: Session, cfg: TenantConfig, tenant: Tenant, paths: list[Path],
+                    analyze: bool = True):  # fmt: skip
+    """`analyze`: statistiche aggiornate alla fine (chi importa più cose insieme lo fa una
+    volta sola, in fondo)."""
     results = []
     for path in invoice_files(paths):
         if path.suffix.lower() == ".csv":
@@ -64,6 +67,8 @@ def import_invoices(session: Session, cfg: TenantConfig, tenant: Tenant, paths: 
                 run_file(session, cfg, tenant, path, SourceKind.FATTURAPA_XML, handle_fatturapa)
             )
     link_pending_credit_notes(session, tenant)
+    if analyze:
+        refresh_statistics(session)
     session.commit()
     return results
 
@@ -73,7 +78,13 @@ def import_customers(session, cfg, tenant, path: Path) -> FileResult:
 
 
 def import_bank(
-    session, cfg, tenant, path: Path, account: str | None = None, until: date | None = None
+    session,
+    cfg,
+    tenant,
+    path: Path,
+    account: str | None = None,
+    until: date | None = None,
+    analyze: bool = True,
 ) -> FileResult:
     """Estratto conto (CSV o camt.053, riconosciuto dal contenuto): importazione idempotente,
     poi la data fino a cui arriva (`until` indicata a mano, altrimenti dal file)."""
@@ -83,6 +94,8 @@ def import_bank(
         kind, handler = SourceKind.BANK_STATEMENT_CSV, bank.make_handler(account)
     result = run_file(session, cfg, tenant, path, kind, handler)
     bank.record_statement(session, cfg, tenant, path, account, until, result)
+    if analyze:
+        refresh_statistics(session)
     return result
 
 
@@ -125,13 +138,14 @@ def import_dataset(session: Session, cfg: TenantConfig, tenant: Tenant, folder: 
     files = dataset_files(cfg, folder)
     if files["anagrafica"]:
         results.append(import_customers(session, cfg, tenant, files["anagrafica"][0]))
-    results += import_invoices(session, cfg, tenant, files["fatture"])
+    results += import_invoices(session, cfg, tenant, files["fatture"], analyze=False)
     for path in files["estratti"]:
-        results.append(import_bank(session, cfg, tenant, path))
+        results.append(import_bank(session, cfg, tenant, path, analyze=False))
     # Scadenze mancanti e note di credito, poi riconciliazione degli incassi
     # (entrambe idempotenti: rilanciate non cambiano nulla).
     update_schedule(session, cfg, tenant)
     reconcile(session, cfg, tenant, llm=proposer_from_config(cfg))
+    refresh_statistics(session)  # una volta, dopo anche le allocazioni
     session.commit()
     return results
 

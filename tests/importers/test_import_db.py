@@ -365,3 +365,36 @@ def test_codice_gestionale_con_partita_iva_diversa_non_abbina(
         )
     )
     assert stored.vat_number == original_vat
+
+
+# --- statistiche del pianificatore dopo l'importazione ---------------------------------------
+
+
+def _estimated(session, table: str) -> float:
+    """Righe stimate dal pianificatore: le cambia solo ANALYZE. I dati del test non sono
+    salvati, quindi l'autovacuum non li vede: se la stima è giusta, l'ha fatto l'import."""
+    return session.scalar(text("SELECT reltuples FROM pg_class WHERE oid = CAST(:t AS regclass)"),
+                          {"t": table})  # fmt: skip
+
+
+def _rows(session, table: str) -> int:
+    return session.scalar(text(f"SELECT count(*) FROM {table}"))  # noqa: S608 (nome fisso)
+
+
+def test_statistiche_aggiornate_dopo_le_fatture_e_gli_estratti(session, cfg, tenant,
+                                                               small_dataset):  # fmt: skip
+    """Senza statistiche, subito dopo un'importazione grande, gli elenchi passano da 25 ms a
+    9 s (blocco 2 della terza revisione): ogni importazione fa ANALYZE alla fine."""
+    files = cli.dataset_files(cfg, small_dataset)
+    cli.import_invoices(session, cfg, tenant, files["fatture"])
+    for table in ("invoices", "installments"):
+        assert _estimated(session, table) == _rows(session, table) > 0, table
+    cli.import_bank(session, cfg, tenant, files["estratti"][0])
+    assert _estimated(session, "bank_transactions") == _rows(session, "bank_transactions") > 0
+
+
+def test_statistiche_aggiornate_dopo_il_dataset_con_la_riconciliazione(session, cfg, tenant,
+                                                                     small_dataset):  # fmt: skip
+    cli.import_dataset(session, cfg, tenant, small_dataset)
+    for table in ("customers", "invoices", "installments", "bank_transactions", "allocations"):
+        assert _estimated(session, table) == _rows(session, table) > 0, table

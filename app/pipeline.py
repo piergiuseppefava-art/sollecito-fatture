@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
+from app.db import refresh_statistics
 from app.dunning.engine import DayResult, run_day
 from app.importers.cli import import_bank
 from app.importers.common import FileResult
@@ -59,9 +60,10 @@ def import_bank_statement(
     """Estratto conto caricato: importazione (idempotente), scadenze, riconciliazione.
     `until`: "aggiornato al" indicato da chi carica (altrimenti dal file)."""
     path = save_upload(cfg, filename, data)
-    result = import_bank(session, cfg, tenant, path, account, until)
+    result = import_bank(session, cfg, tenant, path, account, until, analyze=False)
     update_schedule(session, cfg, tenant)
     run = reconcile(session, cfg, tenant, llm=proposer_from_config(cfg))
+    refresh_statistics(session)  # dopo anche le allocazioni della riconciliazione
     return result, run
 
 
