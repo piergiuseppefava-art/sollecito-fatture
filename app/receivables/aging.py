@@ -166,8 +166,15 @@ def installment_lines(
     """
     cal = get_calendar("IT", cfg.scheduling.holidays_subdivision)
     alloc = _allocated_as_of(tenant_id, as_of if payments_as_of is None else payments_as_of)
+    allocated_sql = func.coalesce(alloc.c.allocated, 0)
+    # Colonne, non oggetti ORM: con decine di migliaia di rate costruirli era metà del tempo.
     query = (
-        select(Installment, Invoice, alloc.c.allocated, alloc.c.pending)
+        select(
+            Installment.id, Installment.invoice_id, Invoice.customer_id, Invoice.document_type,
+            Invoice.number, Invoice.issue_date, Installment.seq, Installment.due_date,
+            Installment.due_date_source, Installment.payment_method, Installment.amount,
+            allocated_sql, alloc.c.pending,
+        )
         .join(
             Invoice,
             (Invoice.tenant_id == Installment.tenant_id) & (Invoice.id == Installment.invoice_id),
@@ -180,36 +187,44 @@ def installment_lines(
             Invoice.number,
             Installment.seq,
         )
-    )
+    )  # fmt: skip
     if customer_id is not None:
         query = query.where(Invoice.customer_id == customer_id)
+    if open_only:  # le pagate le scarta il database (stesso calcolo del residuo qui sotto)
+        query = query.where(Installment.amount - allocated_sql > 0)
+    thresholds = cfg.scheduling.aging_buckets
+    effective_of: dict[date, date] = {}  # molte rate scadono lo stesso giorno
     lines = []
-    for inst, inv, allocated, pending in session.execute(query):
-        allocated = Decimal(allocated or 0)
-        residual = inst.amount - allocated
-        if open_only and residual <= 0:
-            continue
-        effective = cal.effective_due_date(inst.due_date) if inst.due_date else None
-        days = (as_of - effective).days if effective else None
+    for (inst_id, invoice_id, cust_id, doc_type, number, issue_date, seq, due, due_source,
+         method, amount, allocated, pending) in session.execute(query):  # fmt: skip
+        allocated = Decimal(allocated)
+        residual = amount - allocated
+        if due is None:
+            effective = days = None
+        else:
+            effective = effective_of.get(due)
+            if effective is None:
+                effective = effective_of[due] = cal.effective_due_date(due)
+            days = (as_of - effective).days
         lines.append(
             InstallmentLine(
-                installment_id=inst.id,
-                invoice_id=inv.id,
-                customer_id=inv.customer_id,
-                document_type=inv.document_type,
-                number=inv.number,
-                issue_date=inv.issue_date,
-                seq=inst.seq,
-                due_date=inst.due_date,
+                installment_id=inst_id,
+                invoice_id=invoice_id,
+                customer_id=cust_id,
+                document_type=doc_type,
+                number=number,
+                issue_date=issue_date,
+                seq=seq,
+                due_date=due,
                 effective_due_date=effective,
-                due_date_source=inst.due_date_source,
-                payment_method=inst.payment_method,
-                amount=inst.amount,
+                due_date_source=due_source,
+                payment_method=method,
+                amount=amount,
                 allocated=allocated,
                 residual=residual,
                 pending=Decimal(pending or 0),
                 days_overdue=max(days, 0) if days is not None else None,
-                bucket=bucket_for(days, cfg.scheduling.aging_buckets) if residual > 0 else "pagata",
+                bucket=bucket_for(days, thresholds) if residual > 0 else "pagata",
             )
         )
     return lines

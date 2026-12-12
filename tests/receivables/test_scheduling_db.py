@@ -273,3 +273,40 @@ def test_nota_di_credito_parziale_riduce_prima_la_rata_piu_vecchia(session, make
         .where(Allocation.credit_note_id == note.id)
     ).all()
     assert applied == [(2, D("300.00"))]
+
+
+# --- lettura delle rate (blocco 2 della terza revisione, strada a) ----------------------------
+
+
+def test_rate_lette_come_tuple_e_aperte_filtrate_dal_database(session, cfg, tenant,
+                                                              small_dataset):  # fmt: skip
+    """Con 22.480 fatture metà del tempo andava a costruire oggetti ORM; e `open_only` li
+    leggeva tutti per scartare in Python le rate pagate (due su tre)."""
+    from sqlalchemy import event
+
+    cli.import_dataset(session, cfg, tenant, small_dataset)
+    day = date(2026, 4, 30)
+    every = installment_lines(session, cfg, tenant.id, day)
+    fetched, built = [], []
+
+    def count(conn, cursor, statement, *args):
+        if "FROM installments" in statement:
+            fetched.append(cursor.rowcount)
+
+    def load(target, context):
+        built.append(target)
+
+    event.listen(session.bind, "after_cursor_execute", count)
+    event.listen(Installment, "load", load)
+    event.listen(Invoice, "load", load)
+    try:
+        session.expunge_all()  # oggetti già in sessione non si ricostruirebbero
+        open_lines = installment_lines(session, cfg, tenant.id, day, open_only=True)
+    finally:
+        event.remove(session.bind, "after_cursor_execute", count)
+        event.remove(Installment, "load", load)
+        event.remove(Invoice, "load", load)
+    assert built == []  # nessun oggetto ORM costruito
+    assert open_lines == [x for x in every if x.residual > 0]  # stesse righe, stesso ordine
+    assert 0 < len(open_lines) < len(every)
+    assert fetched == [len(open_lines)]  # dal database solo le aperte
