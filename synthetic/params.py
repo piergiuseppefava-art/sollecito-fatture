@@ -69,6 +69,15 @@ class Params:
         """Data di riferimento: l'estratto conto arriva fin qui."""
         return self.end
 
+    def scaled(self, factor: int) -> "Params":
+        """N volte clienti, fatture al mese e fatturato (misure su volumi grandi); mesi,
+        termini e quote restano: lo stesso tipo di dati, solo di più."""
+        lo, hi = self.invoices_per_month
+        return replace(self, n_customers=self.n_customers * factor,
+                       n_foreign=self.n_foreign * factor,
+                       invoices_per_month=(lo * factor, hi * factor),
+                       annual_revenue=self.annual_revenue * factor)  # fmt: skip
+
     @classmethod
     def small(cls) -> "Params":
         """Scenario ridotto per i test automatici."""

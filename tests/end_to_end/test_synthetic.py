@@ -311,3 +311,16 @@ def test_nomi_coperti_stessi_dati(small_dataset, tmp_path):
         if len(surname) > 4 and surname not in {"CONSTRUCTIONS", "STAHLBAU"}:
             assert surname not in statements, surname
     assert "SANGALLI" not in statements and "FORNITORE " in statements
+
+
+def test_scala_moltiplica_le_dimensioni_non_le_quote():
+    """`--scala N` (misure del blocco 2): N volte clienti, fatture e fatturato; stessi mesi,
+    termini e quote, quindi lo stesso tipo di dati, solo di più."""
+    base = Params()
+    big = base.scaled(10)
+    assert (big.n_customers, big.n_foreign) == (400, 20)
+    assert big.invoices_per_month == (1500, 2500)
+    assert big.annual_revenue == base.annual_revenue * 10
+    assert (big.months, big.terms_mix, big.profile_shares) == (
+        base.months, base.terms_mix, base.profile_shares)  # fmt: skip
+    assert base.scaled(1) == base

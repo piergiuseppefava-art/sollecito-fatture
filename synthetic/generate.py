@@ -182,13 +182,20 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="nomi dei clienti e dei referenti coperti (video, presentazioni)",
     )
+    parser.add_argument("--scala", type=int, default=1, metavar="N",
+                        help="N volte clienti e fatture (misure su volumi grandi)")  # fmt: skip
     args = parser.parse_args(argv)
     params = Params.for_tenant(args.tenant, load_tenant(args.tenant), small=args.small)
+    if args.scala < 1:
+        parser.error("--scala: almeno 1")
+    params = params.scaled(args.scala)
     name = f"seed-{args.seed}" if args.tenant == "lorvani" else f"{args.tenant}-seed-{args.seed}"
     if args.estratti != "csv":
         name += f"-{args.estratti}"
     if args.nomi_coperti:
         name += "-coperto"
+    if args.scala > 1:
+        name += f"-x{args.scala}"
     out_dir = args.out or ROOT / "data" / "synthetic" / name
     _prepare_out_dir(out_dir, args.force)
     manifest = generate(args.seed, params, out_dir, args.estratti, masked=args.nomi_coperti)

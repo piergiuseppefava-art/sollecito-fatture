@@ -2551,3 +2551,28 @@ Regole dell'utente: prima un test che fallisce, poi la correzione, poi `ruff che
   permesso di aggiornare `web_sessions` (verificato su principale e demo).
   Con questo è chiuso il punto «scadenza della sessione per inattività» tra gli aperti.
 - Test: 804 passati, `ruff` e `alembic check` puliti. Commit locali, nessun push.
+
+### Terza revisione, blocco 2: passi 1-3 e misure (2026-12-12)
+
+L'utente ha confermato solo i passi 1-3 del piano (misura, ordine stabile, guardia di
+equivalenza), poi stop per decidere tra (a) interventi economici e (b) riscrittura in SQL.
+Correzioni dell'utente per i passi successivi: `lower()` con una collation Unicode (quella
+del database o "und-x-icu") e `COLLATE "C"` solo per l'ordinamento; la guardia resta per
+sempre tra stato calcolato in Python e in SQL.
+- **Ordine stabile:** a pari merito decide l'id, nello stesso verso (fatture, clienti,
+  scadenzario). Test: 34 casi, tutti falliti prima.
+- **Guardia di equivalenza** (`tests/web/test_web_list_equivalence.py`): pagine di oggi
+  contro una copia congelata di filtri, ordinamento e paginazione sopra `invoice_rows`,
+  `due_rows`, `customer_rows`; ogni stato presente nel dataset, nomi con accenti e ß.
+  Passa per costruzione (nessuna riscrittura ancora); verificata introducendo tre errori
+  (spareggio, confine dell'importo, `lower` al posto di `casefold`): li prende tutti.
+  Scoperta: senza `ANALYZE` dopo un'importazione nella stessa transazione `invoice_rows`
+  impiega 9 s invece di 25 ms (piani senza statistiche): la guardia fa `ANALYZE`.
+- **Misura:** `synthetic.generate --scala 10` (22.480 fatture, 400 clienti, 25.701 rate,
+  dati validi) e `scripts/misure/liste.py` (database di test, salvato e `ANALYZE`;
+  proprietario e `sollecito_app` con RLS; mediana di 5). Importazione e riconciliazione:
+  9 minuti. Tempi (RLS): fatture 811 ms, scadenzario 607, clienti 611; `installment_lines`
+  640. La RLS non costa quasi nulla. Profilo della pagina fatture: ~120 ms nel database,
+  ~450 ms a costruire 48.000 oggetti ORM, il resto in cicli Python e ordinamento. Sonde:
+  la stessa lettura come tuple 93 ms; aggregazione per fattura in SQL con pagina e totali
+  86 ms (limite inferiore della strada b). Rate aperte: 9.029 su 25.701.
