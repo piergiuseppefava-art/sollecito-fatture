@@ -2750,3 +2750,74 @@ Docker in CI. Poi il blocco 4.
 
 Restano prima dei dati reali: HTTPS (proxy sulla VM), DNS dell'invio, copia fuori sede
 cifrata dei backup, accordi sulla privacy. Poi il blocco 4 (piano da proporre).
+
+### Terza revisione, blocco 3: chiusura (2026-12-12)
+
+**Commit del blocco 3**, in ordine:
+
+- `81a4df3` Data di lavoro in Europe/Rome (`app/clock.py`)
+- `2755bd4` Giornata: un unico comando idempotente per ogni azienda
+- `923c45e` Giornata e pulsante Invia: blocco esclusivo per azienda
+- `5fb389e` Invio: finestra oraria `messaging.send_window` (08:00-18:00)
+- `b1ba4a2` Log JSON senza dati personali
+- `d42ebe9` `/ready` separato da `/health`
+- `b64f834` Segreti da file montati, mai nell'immagine
+- `e19cbf5` Backup e ripristino verificato
+- `6052a2c` Avviso all'amministratore quando un servizio non riesce
+- `d6cb26c` Progresso: blocco 3, passi 1-8
+- `1ef0d9b` Giornata: azienda configurata ma non importata si salta senza errore
+- `e9d1d3a` Messa in servizio: Dockerfile, Compose, timer di systemd, journald
+- `8bc8692` CI: job Docker con giornata, backup e ripristino verificato
+- `ded30ed` Progresso: blocco 3, passo 9
+- `e18c546` Prova in locale: immagine costruita con BuildKit (docker-buildx)
+- `8c7142a` README: limiti aggiornati alla messa in servizio
+- `f097e95` CI e timer: orari controllati in UTC, backup alle 3:30
+- `51ef273` DEPLOY: prova completa in locale, passo per passo
+
+**Esito della CI.**
+
+- Passi 1-8 (`d6cb26c`): verde.
+- Passo 9 (`ded30ed`): `test` verde, `docker` fallito al primo passo.
+  `systemd-analyze calendar` scrive la riga «(in UTC)» solo se la macchina non è in UTC.
+  Il runner è in UTC; colima, dove l'avevo provato, era in ora di Roma.
+- Corretto in `f097e95`: il controllo gira con `TZ=UTC` e legge «Next elapse». Provato prima
+  in locale con systemd 255, 258 e 259.
+- Con il controllo corretto è emerso un errore vero: il backup delle 2:30 il 29/3/2026 non
+  sarebbe partito. Quell'ora a Roma non esiste e systemd salta al giorno dopo; a ottobre c'è
+  due volte. Il backup ora parte alle **3:30**; le righe sopra che dicono 2:30 valgono fino a
+  questo commit. Aggiunto un test: nessun timer tra le 2 e le 3.
+- `f097e95`: verde, compresi entrambi i job. Nel job `docker`: `/health` e `/ready`, giornata
+  con «Invio fermo: estratti conto non aggiornati», backup, «Ripristino verificato».
+- Dopo `f097e95` solo documentazione.
+
+**Builder.**
+
+- Installato `docker-buildx`; l'immagine si costruisce con BuildKit come in CI.
+- Confronto con il vecchio builder: stessa configurazione, utente 10001, `TZ=Europe/Rome`,
+  stessi file e librerie (impronte uguali), nessun segreto nella storia dell'immagine.
+
+**Test:** 940, più quello lento sull'anno intero.
+
+**Punti aperti.**
+
+- Prima dei dati reali:
+  - HTTPS (proxy sulla VM);
+  - record DNS dell'invio;
+  - copia fuori sede e cifrata dei backup;
+  - accordi sulla privacy (DPA) con l'azienda;
+  - un account d'invio del servizio per gli avvisi. Oggi gli avvisi passano dal trasporto
+    dell'azienda indicata in `config/servizio.yaml`: con Mailpit restano nel registro.
+- Prova a mano della sequenza «Prova completa in locale» di `docs/DEPLOY.md`.
+- Mai provati su una VM vera:
+  - timer che scattano davvero;
+  - `OnFailure=` fino all'email;
+  - permessi `chown 10001` delle cartelle dei segreti.
+  Finora solo `systemd-analyze` (sintassi e orari) e Compose in locale e in CI.
+- Limiti che restano:
+  - una sola VM;
+  - nessun monitoraggio esterno oltre all'email d'avviso;
+  - dati solo sintetici;
+  - il webhook con configurazione non valida risponde 503 senza avviso (solo log).
+- Immagine di 589 MB. `/etc/timezone` dell'immagine dice UTC: non conta, perché `TZ` e
+  `app/clock.py` usano Europe/Rome in modo esplicito.
+- Blocco 4 (mypy, funzioni lunghe): piano da proporre e far confermare prima di iniziare.
