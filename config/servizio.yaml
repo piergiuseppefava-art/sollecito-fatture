@@ -1,0 +1,12 @@
+# Configurazione del servizio (non di un'azienda): chi lo amministra.
+# In produzione si monta il file vero al posto di questo (docs/DEPLOY.md);
+# `SOLLECITO_SERVIZIO` per un altro percorso.
+
+avvisi:
+  # Chi riceve l'email quando la giornata (o il backup) non riesce: OnFailure= del servizio
+  # systemd, `python -m app.alerts`.
+  destinatario: "amministratore@sollecito.example"
+  # Di quale azienda usare trasporto e mittente verificato (in sviluppo: Mailpit). Un
+  # account del servizio a parte sarebbe più pulito ma va verificato come quelli delle
+  # aziende: per il pilota basta questo.
+  via_azienda: lorvani
