@@ -131,7 +131,8 @@ Per ricevere le risposte dai webhook di Mailpit:
 ### In produzione
 
 Il server non va mai esposto direttamente su internet: davanti ci va un proxy HTTPS (per esempio
-Caddy o nginx) sullo stesso computer.
+Caddy o nginx) sullo stesso computer. Su una VM con Docker Compose e i timer di systemd
+(giornata, backup, avvisi): `docs/DEPLOY.md`.
 
 ```bash
 # .env: SOLLECITO_AMBIENTE=produzione, WEBHOOK_TOKEN (32+ caratteri), URL dei database ..._APP
@@ -219,5 +220,6 @@ Indice completo in [`docs/README.md`](docs/README.md). I principali:
 | `docs/PROGRESSO.md` | Cosa è fatto, decisioni prese, cosa resta aperto, fase per fase |
 | `docs/ONBOARDING.md` | Questionario e procedura per configurare una nuova azienda |
 | `docs/GDPR.md` | Dati personali: cosa c'è, cosa è già fatto, cosa fare prima del pilota |
+| `docs/DEPLOY.md` | Messa in servizio su una VM: Docker Compose, timer di systemd, backup e ripristino |
 | `docs/DEMO.md` | Copione della demo dal vivo |
 | `docs/GUIDA.md` | Guida in 12 fasi con cui è stato costruito il prototipo |

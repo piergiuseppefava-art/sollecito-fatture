@@ -1,0 +1,12 @@
+# Email all'amministratore con le ultime righe del registro del servizio fallito (%i).
+# Destinatario in /etc/sollecito/config/servizio.yaml (app/alerts.py). Nessun OnFailure
+# qui: un avviso che non parte non ne lancia un altro (resta nel registro).
+[Unit]
+Description=Sollecito: avviso all'amministratore per %i
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sollecito
+ExecStart=/bin/sh -c 'journalctl -u %i -n 80 -o cat --no-pager | /usr/bin/docker compose -f deploy/compose.yaml run --rm -T avviso python -m app.alerts --unita %i'

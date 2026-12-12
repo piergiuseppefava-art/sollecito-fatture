@@ -1,0 +1,109 @@
+# Il servizio su una VM: database, migrazioni, server web; giornata, backup e avvisi li
+# lanciano i timer di systemd (deploy/systemd/) con `docker compose run`.
+# Guida: docs/DEPLOY.md. Percorsi sulla VM (si cambiano con le variabili qui sotto):
+#   /etc/sollecito/segreti/app/          segreti dell'app (DATABASE_URL_APP, WEBHOOK_TOKEN, ...)
+#   /etc/sollecito/segreti/proprietario/ segreti del proprietario (POSTGRES_PASSWORD, DATABASE_URL,
+#                                        PG_ADMIN_URL e DATABASE_URL_APP: crea l'utente dell'app)
+#   /etc/sollecito/config/               tenants/*.yaml e servizio.yaml
+#   /etc/sollecito/ambiente.env          impostazioni non segrete (MAIL_TRANSPORT, ...)
+#   /var/backups/sollecito/              backup
+# Un file per segreto, col nome della variabile (app/secret_files.py), leggibile dall'uid
+# 10001 dei container. Il server web non vede mai i segreti del proprietario.
+
+name: sollecito
+
+x-log: &log
+  driver: journald
+  options:
+    tag: "sollecito-{{.Name}}"
+
+x-app: &app
+  image: sollecito:latest
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  env_file:
+    - path: ${SOLLECITO_ETC:-/etc/sollecito}/ambiente.env
+      required: false
+  environment:
+    SOLLECITO_AMBIENTE: produzione
+  logging: *log
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sollecito
+      POSTGRES_DB: sollecito
+      POSTGRES_PASSWORD_FILE: /run/secrets/POSTGRES_PASSWORD
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ${SOLLECITO_ETC:-/etc/sollecito}/segreti/proprietario:/run/secrets:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sollecito -d sollecito"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *log
+
+  # Utente dell'app (password da DATABASE_URL_APP) e migrazioni, come proprietario; a ogni
+  # avvio, idempotente. Il server web parte solo se riesce.
+  migrate:
+    <<: *app
+    command: ["sh", "-c", "python -m scripts.db.ruolo_app && alembic upgrade head"]
+    volumes:
+      - ${SOLLECITO_ETC:-/etc/sollecito}/segreti/proprietario:/run/secrets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - dati:/app/data
+      - ${SOLLECITO_ETC:-/etc/sollecito}/config/tenants:/app/config/tenants:ro
+      - ${SOLLECITO_ETC:-/etc/sollecito}/config/servizio.yaml:/app/config/servizio.yaml:ro
+      - ${SOLLECITO_ETC:-/etc/sollecito}/segreti/app:/run/secrets:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  giornata:
+    <<: *app
+    profiles: ["attivita"]
+    command: ["python", "-m", "app.daily", "--tutte"]
+    volumes:
+      - dati:/app/data
+      - ${SOLLECITO_ETC:-/etc/sollecito}/config/tenants:/app/config/tenants:ro
+      - ${SOLLECITO_ETC:-/etc/sollecito}/config/servizio.yaml:/app/config/servizio.yaml:ro
+      - ${SOLLECITO_ETC:-/etc/sollecito}/segreti/app:/run/secrets:ro
+
+  backup:
+    <<: *app
+    profiles: ["attivita"]
+    command: ["python", "-m", "scripts.ops.backup", "--cartella", "/backup"]
+    volumes:
+      - dati:/app/data
+      - ${SOLLECITO_ETC:-/etc/sollecito}/config/tenants:/app/config/tenants:ro
+      - ${SOLLECITO_ETC:-/etc/sollecito}/segreti/proprietario:/run/secrets:ro
+      - ${SOLLECITO_BACKUP:-/var/backups/sollecito}:/backup
+
+  # Email all'amministratore quando giornata o backup non riescono: le ultime righe del
+  # registro arrivano da stdin (deploy/systemd/sollecito-avviso@.service).
+  avviso:
+    <<: *app
+    profiles: ["attivita"]
+    stdin_open: true
+    command: ["python", "-m", "app.alerts", "--unita", "sconosciuta"]
+    volumes:
+      - ${SOLLECITO_ETC:-/etc/sollecito}/config/tenants:/app/config/tenants:ro
+      - ${SOLLECITO_ETC:-/etc/sollecito}/config/servizio.yaml:/app/config/servizio.yaml:ro
+      - ${SOLLECITO_ETC:-/etc/sollecito}/segreti/app:/run/secrets:ro
+
+volumes:
+  pgdata:
+  dati:

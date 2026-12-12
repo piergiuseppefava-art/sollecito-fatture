@@ -1,0 +1,14 @@
+# Alle 8 il motore prepara e invia ciò che era approvato; alle 15 invia ciò che è stato
+# approvato in mattinata. Ora di Roma anche col cambio dell'ora. Persistent: se la VM era
+# spenta, la giornata parte all'accensione (e fuori da messaging.send_window prepara ma
+# non invia).
+[Unit]
+Description=Sollecito: giornata alle 8 e alle 15 (ora di Roma)
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Europe/Rome
+OnCalendar=*-*-* 15:00:00 Europe/Rome
+Persistent=true
+
+[Install]
+WantedBy=timers.target

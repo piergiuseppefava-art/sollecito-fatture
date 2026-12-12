@@ -1,0 +1,15 @@
+# La giornata di tutte le aziende (python -m app.daily --tutte), dal timer.
+# Uscita 75: un'altra giornata era in corso (pg_try_advisory_lock), non è un errore.
+# Se non riesce: email all'amministratore (sollecito-avviso@.service).
+[Unit]
+Description=Sollecito: giornata di lavoro di tutte le aziende
+Requires=docker.service
+After=docker.service network-online.target
+OnFailure=sollecito-avviso@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sollecito
+ExecStart=/usr/bin/docker compose -f deploy/compose.yaml run --rm -T giornata
+SuccessExitStatus=75
+TimeoutStartSec=2h

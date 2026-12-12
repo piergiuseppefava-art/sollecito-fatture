@@ -118,6 +118,10 @@ e rispetta il criterio "Finita quando" di ogni fase.
   (in `data/synthetic/valbruna-seed-42`) · misura senza toccare il database principale:
   `uv run python -m synthetic.evaluate_reconciliation data/synthetic/valbruna-seed-42 --tenant valbruna --importa --test-db`
   (uguale per `evaluate_dunning` e `review_messages`)
+- Giornata (tutti i passi, per ogni azienda): `uv run python -m app.daily --tenant lorvani [--oggi ...]`
+  o `--tutte` (uscita 75: già in corso) · backup: `uv run python -m scripts.ops.backup`
+  · ripristino verificato su un database vuoto: `uv run python -m scripts.ops.ripristina CARTELLA --verso URL`
+  · messa in servizio (Docker Compose, timer di systemd, prova in locale con colima): `docs/DEPLOY.md`
 - Dati personali: `docs/GDPR.md` · anonimizzazione dei messaggi oltre
   `privacy.messages_retention_months`: `uv run python -m app.privacy.cli anonimizza --tenant SLUG [--esegui]`
 - Demo (Fase 12): copione `docs/DEMO.md`, video `docs/video/VIDEO.md`

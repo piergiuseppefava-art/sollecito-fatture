@@ -1,0 +1,12 @@
+# Backup del database e dei file (scripts/ops/backup.py), tenuti 14 giorni.
+[Unit]
+Description=Sollecito: backup del database e dei file
+Requires=docker.service
+After=docker.service
+OnFailure=sollecito-avviso@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sollecito
+ExecStart=/usr/bin/docker compose -f deploy/compose.yaml run --rm -T backup
+TimeoutStartSec=1h

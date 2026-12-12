@@ -1,0 +1,9 @@
+[Unit]
+Description=Sollecito: backup ogni notte alle 2:30 (ora di Roma)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 Europe/Rome
+Persistent=true
+
+[Install]
+WantedBy=timers.target
