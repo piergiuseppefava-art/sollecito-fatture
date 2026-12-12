@@ -474,3 +474,36 @@ def test_nuovo_in_sola_lettura(client, session, tenant, customer, two):
     assert "Crea e approva" not in client.get(f"/solleciti/nuovo?cliente={customer.id}").text
     assert client.post("/solleciti/nuovo", headers=h).status_code == 403
     assert client.post("/solleciti/nuovo/anteprima", headers=h).status_code == 403
+
+
+# --- blocco della giornata -------------------------------------------------------------------
+
+
+def test_dopo_l_invio_dal_pulsante_la_giornata_prende_il_blocco(client, session, cfg, tenant,
+                                                               proposal, sender):  # fmt: skip
+    """Il blocco di sessione resterebbe sulla connessione tornata nel pool: il pulsante lo
+    libera con pg_advisory_unlock, e la giornata subito dopo lo trova libero."""
+    from app.locks import tenant_lock
+
+    approve(session, tenant, proposal, "giulia@lorvani.example", DAY)
+    h = log_in(client, session, tenant)
+    r = client.post("/solleciti/invia", headers=h)
+    assert toast(r)[0] == "1 sollecito inviato"
+    with tenant_lock(session.get_bind(), tenant.id) as free:
+        assert free is True
+
+
+def test_pulsante_mentre_la_giornata_lavora(client, session, cfg, tenant, proposal, sender):
+    from app.locks import tenant_lock
+
+    approve(session, tenant, proposal, "giulia@lorvani.example", DAY)
+    h = log_in(client, session, tenant)
+    with tenant_lock(session.get_bind(), tenant.id) as free:
+        assert free
+        r = client.post("/solleciti/invia", headers=h)
+    text, kind = toast(r)
+    assert kind == "err" and "giornata in corso" in text and not sender.sent
+    session.refresh(proposal)
+    assert proposal.status == ActionStatus.APPROVED  # partirà dopo
+    r = client.post("/solleciti/invia", headers=h)
+    assert toast(r)[0] == "1 sollecito inviato"

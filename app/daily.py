@@ -14,7 +14,11 @@ La giornata NON importa file: fatture ed estratti conto arrivano dall'interfacci
 comandi d'importazione (docs/DEPLOY.md). Se gli estratti non sono aggiornati, motore e invio
 restano fermi e il riepilogo dice perché.
 
-Codici di uscita: 0 tutto fatto, 1 almeno un'azienda non è riuscita.
+Una giornata per azienda alla volta (`app.locks`): se un'altra la sta già facendo, questa
+rinuncia subito ("giornata già in corso"). Lo stesso blocco lo prende il pulsante «Invia».
+
+Codici di uscita: 0 tutto fatto, 1 almeno un'azienda non è riuscita, 75 nessun errore ma
+almeno un'azienda era già occupata (il servizio systemd lo considera riuscito).
 """
 
 import argparse
@@ -33,6 +37,7 @@ from app.config import ConfigError, TenantConfig, load_tenant_config
 from app.config.loader import CONFIG_DIR
 from app.db import bind_tenant, get_session
 from app.dunning.engine import run_day
+from app.locks import tenant_lock
 from app.messaging.cli import generate
 from app.messaging.compose import Composer
 from app.messaging.opening import opening_from_config
@@ -48,6 +53,7 @@ from app.sending.transport import Sender, sender_from_env
 
 log = logging.getLogger(__name__)
 ACTOR = "giornata"
+EXIT_BUSY = 75  # EX_TEMPFAIL: riprovare più tardi
 
 
 @dataclass
@@ -75,6 +81,7 @@ class TenantDay:
     day: date
     steps: list[StepResult] = field(default_factory=list)
     error: str | None = None  # l'azienda non è partita (configurazione, azienda assente)
+    busy: bool = False  # un'altra giornata di questa azienda era in corso: niente fatto
     sending_stopped: str | None = None  # perché oggi non si invia (estratti, festivo, ...)
 
     @property
@@ -85,6 +92,8 @@ class TenantDay:
         head = f"{self.slug} · giornata del {self.day:%d/%m/%Y}"
         if self.error:
             return [f"{head}: non eseguita ({self.error})"]
+        if self.busy:
+            return [f"{head}: giornata già in corso, niente fatto"]
         out = [head]
         for s in self.steps:
             counts = ", ".join(f"{k} {v}" for k, v in s.counts.items() if v)
@@ -217,19 +226,33 @@ def tenant_slugs() -> list[str]:
     return sorted(p.stem for p in CONFIG_DIR.glob("*.yaml"))
 
 
-def run(slugs: list[str], day: date, tools: Tools | None = None,
-        session_factory: Callable[[], Session] = get_session) -> list[TenantDay]:  # fmt: skip
-    """La giornata di più aziende: una sessione per azienda, un errore non ferma le altre."""
+def run(tenants: list[str | TenantConfig], day: date, tools: Tools | None = None,
+        session_factory: Callable[[], Session] = get_session,
+        steps: list[tuple[str, Callable]] | None = None,
+        lock_bind=None) -> list[TenantDay]:  # fmt: skip
+    """La giornata di più aziende (slug o configurazioni): una sessione e un blocco per
+    azienda, un errore non ferma le altre."""
     days = []
-    for slug in slugs:
+    for item in tenants:
         try:
-            cfg = load_tenant_config(slug)
+            cfg = load_tenant_config(item) if isinstance(item, str) else item
         except ConfigError as exc:
-            days.append(TenantDay(slug, day, error=f"configurazione non valida: {exc}"))
+            days.append(TenantDay(str(item), day, error=f"configurazione non valida: {exc}"))
             continue
         session = session_factory()
         try:
-            days.append(run_tenant(session, cfg, day, tools))
+            tenant_id = session.scalar(select(Tenant.id).where(Tenant.slug == cfg.slug))
+            if tenant_id is None:
+                days.append(TenantDay(cfg.slug, day, error="azienda non presente: importare "
+                                                           "prima i dati"))  # fmt: skip
+                continue
+            session.rollback()  # la giornata parte da una transazione nuova, dopo il blocco
+            with tenant_lock(lock_bind or session.get_bind(), tenant_id) as free:
+                if not free:
+                    log.warning("giornata già in corso", extra={"azienda": cfg.slug})
+                    days.append(TenantDay(cfg.slug, day, busy=True))
+                    continue
+                days.append(run_tenant(session, cfg, day, tools, steps))
         finally:
             session.close()
     return days
@@ -246,7 +269,9 @@ def main(argv: list[str] | None = None) -> int:
     days = run(tenant_slugs() if args.tutte else args.tenant, day)
     for d in days:
         print("\n".join(d.lines()))
-    return 0 if all(d.ok for d in days) else 1
+    if not all(d.ok for d in days):
+        return 1
+    return EXIT_BUSY if any(d.busy for d in days) else 0
 
 
 if __name__ == "__main__":

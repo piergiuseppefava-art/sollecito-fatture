@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app import pipeline
 from app.dunning import personalized
 from app.dunning.engine import DunningError, approve
+from app.locks import tenant_lock
 from app.messaging.compose import ComposeError, Composer, task_sheet
 from app.messaging.edit import VARIABLES, Draft, EditError, prepare_edit, text_html
 from app.models import Customer, DunningAction, Invoice, Message
@@ -251,10 +252,20 @@ def approve_action(c: Ctx, action: DunningAction) -> str:
     return "Approvato: partirà con il prossimo invio"
 
 
+DAY_RUNNING = "giornata in corso, riprova tra poco"
+
+
 def send(c: Ctx, only: set[int] | None = None, confirmed: bool = False) -> DispatchResult:
-    return pipeline.send_messages(c.db, c.cfg, c.tenant, c.day, sender_from_env(),
-                                  confirmed_by=c.login.user.email if confirmed else None,
-                                  only=only)  # fmt: skip
+    """Con il blocco della giornata (`app.locks`): mai insieme al comando della giornata.
+    Il commit si fa prima di liberarlo."""
+    with tenant_lock(c.db.get_bind(), c.tenant.id) as free:
+        if not free:
+            return DispatchResult(c.day, not_allowed=DAY_RUNNING)
+        result = pipeline.send_messages(c.db, c.cfg, c.tenant, c.day, sender_from_env(),
+                                        confirmed_by=c.login.user.email if confirmed else None,
+                                        only=only)  # fmt: skip
+        c.db.commit()
+        return result
 
 
 def sent_text(r: DispatchResult) -> tuple[str, str]:
