@@ -172,7 +172,9 @@ def apply(rows: list[InvoiceRow], f: Filters, with_status: bool = True) -> list[
 
 
 def ordered(rows: list[InvoiceRow], f: Filters) -> list[InvoiceRow]:
-    return sorted(rows, key=SORT_KEYS[f.sort], reverse=f.desc)
+    """A pari merito decide l'id, nello stesso verso: l'ordine di una pagina è definito."""
+    key = SORT_KEYS[f.sort]
+    return sorted(rows, key=lambda r: (key(r), r.invoice_id), reverse=f.desc)
 
 
 @dataclass

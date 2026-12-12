@@ -160,7 +160,9 @@ def apply(rows: list[DueRow], f: Filters, *, with_tab: bool = True,
 
 
 def ordered(rows: list[DueRow], f: Filters) -> list[DueRow]:
-    return sorted(rows, key=SORT_KEYS[f.sort], reverse=f.desc)
+    """A pari merito decide l'id della rata, nello stesso verso: ordine definito."""
+    key = SORT_KEYS[f.sort]
+    return sorted(rows, key=lambda r: (key(r), r.line.installment_id), reverse=f.desc)
 
 
 def _sum(rows: list[DueRow]) -> Decimal:

@@ -110,7 +110,9 @@ def apply(rows: list[CustomerRow], f: Filters, with_status: bool = True) -> list
 
 
 def ordered(rows: list[CustomerRow], f: Filters) -> list[CustomerRow]:
-    return sorted(rows, key=SORT_KEYS[f.sort], reverse=f.desc)
+    """A pari merito decide l'id, nello stesso verso: l'ordine di una pagina è definito."""
+    key = SORT_KEYS[f.sort]
+    return sorted(rows, key=lambda r: (key(r), r.id), reverse=f.desc)
 
 
 def list_context(c: Ctx, params) -> dict:
