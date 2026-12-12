@@ -20,6 +20,11 @@ from dotenv import load_dotenv
 from sqlalchemy import Connection, Engine, create_engine, event, text
 from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 
+from app.secret_files import load_secret_files
+
+# Ordine: variabili d'ambiente, file montati (/run/secrets: produzione), poi .env (sviluppo;
+# nell'immagine non c'è, vedi .dockerignore). Nessuno dei due sovrascrive l'ambiente.
+load_secret_files()
 load_dotenv()
 
 

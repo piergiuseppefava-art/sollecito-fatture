@@ -1,0 +1,24 @@
+# Nell'immagine solo il codice: niente segreti, niente dati, niente configurazione delle
+# aziende (si monta in sola lettura). Test: tests/core/test_secrets.py.
+
+# Segreti: arrivano da variabili d'ambiente o file montati (/run/secrets), mai dall'immagine
+.env
+.env.*
+
+# Dati (database, archivio dei file importati, caricamenti, dataset, video)
+data/
+video/
+
+# Configurazione delle aziende: montata in sola lettura dal server
+config/tenants/
+
+# Sviluppo
+.git/
+.github/
+.venv/
+.pytest_cache/
+.ruff_cache/
+**/__pycache__/
+*.py[cod]
+docs/
+tests/
