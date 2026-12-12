@@ -81,6 +81,14 @@ class DunningError(ValueError):
     pass
 
 
+def required[T](value: T | None, what: str) -> T:
+    """Un campo facoltativo nel database che in questo punto c'è sempre (lo garantisce il
+    flusso): se manca è un errore del programma, non un dato da sostituire con un ripiego."""
+    if value is None:
+        raise RuntimeError(f"{what}: valore mancante")
+    return value
+
+
 EXCLUDED_REASON = "escluso dal sollecito automatico"
 
 
@@ -234,7 +242,7 @@ class DunningEngine:
                     Customer.erp_code.in_(list(self.dc.excluded_customers)),
                 )
             ):
-                self.excluded[cid] = self.dc.excluded_customers[code]
+                self.excluded[cid] = self.dc.excluded_customers[required(code, "codice ERP")]
         self.invoice_holds = {h.invoice_id for h in holds if h.invoice_id is not None}
 
         self.promises: dict[int, list[Promise]] = defaultdict(list)
@@ -277,7 +285,7 @@ class DunningEngine:
                 .where(DunningAction.tenant_id == tid, DunningAction.dunning_case_id.in_(case_ids))
                 .order_by(DunningAction.id)
             ):
-                self.actions[a.dunning_case_id].append(a)
+                self.actions[required(a.dunning_case_id, "pratica dell'azione")].append(a)
 
         self.with_email = set(
             s.scalars(
@@ -352,7 +360,7 @@ class DunningEngine:
                     cid, case, Outcome.RIBA_WAITING, "Ri.Ba. in attesa dell'esito della banca"
                 )
             elif case is not None:
-                outcome = CaseOutcome.PAID if st.amount <= 0 else CaseOutcome.BELOW_THRESHOLD
+                outcome: str = CaseOutcome.PAID if st.amount <= 0 else CaseOutcome.BELOW_THRESHOLD
                 self._close(case, outcome)
             elif st.amount > 0:
                 self._decide(
@@ -470,15 +478,17 @@ class DunningEngine:
             return Outcome.DISCARDED, reason
         done = [a for a in history if a.status in EFFECTIVE]
         if not done:
-            first_due = min(x.effective_due_date for x in st.dunnable)
-            return Step(levels[0], False, first_due + timedelta(days=levels[0].days_from_due))
+            first_due = min(required(x.effective_due_date, "scadenza") for x in st.dunnable)
+            days = required(levels[0].days_from_due, "giorni dalla scadenza del primo livello")
+            return Step(levels[0], False, first_due + timedelta(days=days))
         last = done[-1]
         idx = self.levels.get(last.level)
         if idx is None:
             return Outcome.UNKNOWN_LEVEL, f"livello {last.level} non più in configurazione"
         if idx + 1 >= len(levels):
             return Outcome.LAST_LEVEL, f"ultimo livello ({last.level}) raggiunto"
-        due = last.decided_on + timedelta(days=levels[idx + 1].days_after_previous)
+        gap = required(levels[idx + 1].days_after_previous, "giorni dal livello precedente")
+        due = required(last.decided_on, "data dell'azione eseguita") + timedelta(days=gap)
         same_level = 0
         for a in reversed(done):
             if a.level != last.level:
@@ -547,7 +557,7 @@ class DunningEngine:
         }
 
     def _issues(self, cid: int, channel: str | None, credit: Decimal) -> list[str]:
-        issues = []
+        issues: list[str] = []
         if channel == "email" and cid not in self.with_email:
             issues.append(ActionIssue.NO_EMAIL)
         if channel == "pec" and cid not in self.with_pec:
@@ -602,7 +612,7 @@ class DunningEngine:
                     installment_id=x.installment_id,
                     due_date=x.due_date,
                     residual=x.residual,
-                    days_overdue=(self.today - x.effective_due_date).days,
+                    days_overdue=(self.today - required(x.effective_due_date, "scadenza")).days,
                 )
             )
         self.result.actions[level] += 1
@@ -841,7 +851,7 @@ def approve(
     action.status = ActionStatus.APPROVED
     action.decided_by, action.decided_on, action.decision_note = who, on, note
     if action.dunning_case_id is not None:
-        case = session.get(DunningCase, action.dunning_case_id)
+        case = session.get_one(DunningCase, action.dunning_case_id)  # chiave esterna
         case.current_level = action.level
     session.flush()
     _person_event(session, tenant, who, "dunning_action_approved", action, note, on)

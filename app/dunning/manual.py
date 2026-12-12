@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import TenantConfig
-from app.dunning.engine import ACTOR, DunningError, approve, discard
+from app.dunning.engine import ACTOR, DunningError, approve, discard, required
 from app.models import (
     Contact,
     Customer,
@@ -356,7 +356,7 @@ def _confirm_promise(
                 installment_id=x.installment_id,
                 due_date=x.due_date,
                 residual=x.residual,
-                days_overdue=(on - x.effective_due_date).days,
+                days_overdue=(on - required(x.effective_due_date, "scadenza")).days,
             )
         )
     session.add(

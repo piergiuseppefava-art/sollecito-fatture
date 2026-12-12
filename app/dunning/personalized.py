@@ -28,6 +28,7 @@ from app.dunning.engine import (
     DunningError,
     Step,
     approve,
+    required,
 )
 from app.messaging.compose import Composer
 from app.messaging.edit import edit_message
@@ -94,7 +95,7 @@ def options(session: Session, cfg: TenantConfig, tenant: Tenant, customer_id: in
         if isinstance(step, Step):
             suggested = step.level.level
 
-    channels = []
+    channels: list[str] = []
     has_email = session.scalar(
         select(Contact.id).where(Contact.tenant_id == tenant.id, Contact.customer_id == customer_id,
                                  Contact.active, Contact.email.is_not(None)).limit(1)
@@ -146,7 +147,7 @@ def create(session: Session, cfg: TenantConfig, tenant: Tenant, customer_id: int
                            if channel in (MessageChannel.EMAIL, MessageChannel.PEC)
                            else "scegli il canale")  # fmt: skip
 
-    engine = opts.engine
+    engine = required(opts.engine, "motore delle opzioni")
     st = engine._state(customer_id)
     case = engine.cases.get(customer_id) or engine._open(customer_id)
     repeat = any(a.level == lv.level and a.status in EFFECTIVE for a in engine.actions[case.id])
