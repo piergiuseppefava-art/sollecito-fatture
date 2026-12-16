@@ -1,5 +1,14 @@
 # Sollecito: accounts-receivable automation for Italian manufacturers
 
+
+
+
+
+
+Uploading sollecito_fatture_lancio_github.mp4…
+
+
+
 [![Tests](https://github.com/piergiuseppefava-art/sollecito-fatture/actions/workflows/test.yml/badge.svg)](https://github.com/piergiuseppefava-art/sollecito-fatture/actions/workflows/test.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791)
