@@ -187,8 +187,8 @@ This is a prototype, and it is honest to say where it stops:
 Built by Piergiuseppe Fava with **Claude Code** as the coding agent (the commits say so). The
 work followed a 12-phase plan ([`docs/GUIDA.md`](docs/GUIDA.md)) in which every phase has a
 measurable "done when" criterion; I made the product and design decisions and checked each
-phase against its criterion before moving on. The decision log, phase by phase, is in
-[`docs/PROGRESSO.md`](docs/PROGRESSO.md) (Italian).
+phase against its criterion before moving on. The key design decisions, with their
+trade-offs and measured results, are summarised in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 ## Run it locally (macOS)
 
