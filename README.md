@@ -1,16 +1,6 @@
 # Sollecito: accounts-receivable automation for Italian manufacturers
 
-
-
 https://github.com/user-attachments/assets/9eed236b-2e37-4880-afa3-8526ae68e37c
-
-
-
-
-
-
-
-
 
 [![Tests](https://github.com/piergiuseppefava-art/sollecito-fatture/actions/workflows/test.yml/badge.svg)](https://github.com/piergiuseppefava-art/sollecito-fatture/actions/workflows/test.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)

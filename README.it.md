@@ -175,8 +175,8 @@ Ogni parte ha i suoi comandi da terminale (`--help` per l'elenco completo; tutti
 | Testi e invio | `uv run python -m app.messaging.cli` | `genera`, `mostra`, `invia`, `ricevi`, `esporta-pec` |
 | Risposte | `uv run python -m app.replies.cli` | `classifica`, `coda`, `collega`, `chiudi` |
 
-Le misure sulla verità del dataset sintetico sono in `synthetic/evaluate_*.py`. L'elenco completo
-dei comandi, con le opzioni, è in `CLAUDE.md`.
+Le misure sulla verità del dataset sintetico sono in `synthetic/evaluate_*.py`. Le opzioni di ogni
+comando si vedono con `--help`; le guide d'uso sono elencate in [`docs/README.md`](docs/README.md).
 
 ### Struttura delle cartelle
 
@@ -214,7 +214,6 @@ scripts/
 tests/               test automatici, nelle stesse cartelle di app/ (+ web/, database/,
                      end_to_end/ e fixtures/)
 docs/                documentazione: indice in docs/README.md
-video/hyperframes/   video di lancio di 45 secondi (HyperFrames)
 ```
 
 ### Documentazione
